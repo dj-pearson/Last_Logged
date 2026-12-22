@@ -1,0 +1,79 @@
+{
+  "categories": [
+    {
+      "colorHex": "#4A90D9",
+      "iconName": "house.fill",
+      "id": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0001",
+      "isDefault": true,
+      "name": "Home Maintenance",
+      "sortOrder": 0
+    },
+    {
+      "colorHex": "#1A8A7A",
+      "iconName": "leaf.fill",
+      "id": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0002",
+      "isDefault": false,
+      "name": "Balcony",
+      "sortOrder": 1
+    }
+  ],
+  "completionLogs": [
+    {
+      "completedAt": "2026-06-12T17:45:00.250Z",
+      "id": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0201",
+      "notes": "Bought at Caf\u00e9 \"Verde\", 2 bags\nNext time: MERV 11",
+      "trackerItemId": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0101"
+    },
+    {
+      "completedAt": "2026-03-10T08:00:00.000Z",
+      "id": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0202",
+      "trackerItemId": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0101"
+    },
+    {
+      "completedAt": "2025-10-01T12:30:00.000Z",
+      "id": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0203",
+      "notes": "Cut back by a third",
+      "trackerItemId": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0103"
+    }
+  ],
+  "exportedAt": "2026-07-01T09:00:00.000Z",
+  "platform": "ios",
+  "schemaVersion": 1,
+  "trackerItems": [
+    {
+      "categoryId": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0001",
+      "createdAt": "2026-01-05T10:00:00.000Z",
+      "iconName": "fan.fill",
+      "id": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0101",
+      "isArchived": false,
+      "lastCompletedAt": "2026-06-12T17:45:00.250Z",
+      "name": "HVAC Filter",
+      "reminderIntervalDays": 90,
+      "sortOrder": 0,
+      "updatedAt": "2026-06-12T17:45:02.007Z"
+    },
+    {
+      "categoryId": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0002",
+      "createdAt": "2026-02-01T10:00:00.000Z",
+      "iconName": "drop.fill",
+      "id": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0102",
+      "isArchived": false,
+      "name": "Water the herbs",
+      "reminderIntervalDays": null,
+      "sortOrder": 0,
+      "updatedAt": "2026-02-01T10:00:00.000Z"
+    },
+    {
+      "categoryId": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0002",
+      "createdAt": "2025-09-01T10:00:00.000Z",
+      "iconName": "leaf.fill",
+      "id": "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0103",
+      "isArchived": true,
+      "lastCompletedAt": "2025-10-01T12:30:00.000Z",
+      "name": "Prune the roses",
+      "reminderIntervalDays": 365,
+      "sortOrder": 1,
+      "updatedAt": "2026-04-02T07:15:30.500Z"
+    }
+  ]
+}

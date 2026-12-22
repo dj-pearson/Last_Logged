@@ -145,6 +145,45 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(settings.noticeMessage, "Trackers added: 1. History entries added: 1.")
     }
 
+    // MARK: - docs/data-file.md
+
+    private func sample() throws -> Data {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "data-file-sample", withExtension: "json"))
+        return try Data(contentsOf: url)
+    }
+
+    func testTheSampleFileIsWhatThisAppWrites() throws {
+        let written = try JSONSerialization.jsonObject(with: ExportDocument.read(try sample()).json())
+        XCTAssertEqual(written as? NSDictionary, try JSONSerialization.jsonObject(with: try sample()) as? NSDictionary)
+    }
+
+    func testTheSampleFileImportsAndExportsUnchanged() throws {
+        try SettingsViewModel(modelContext: phone.context).importData(try sample())
+        let before = try ExportDocument.read(try sample())
+        let after = try Backup.document(in: phone.context)
+        XCTAssertEqual(try phone.categories().count, 7, "Home Maintenance was here already")
+        XCTAssertEqual(after.completionLogs, before.completionLogs)
+        XCTAssertEqual(Set(after.trackerItems.map(\.id)), Set(before.trackerItems.map(\.id)))
+        for old in before.trackerItems {
+            let new = try XCTUnwrap(after.trackerItems.first { $0.id == old.id })
+            XCTAssertEqual(new.name, old.name)
+            XCTAssertEqual(new.iconName, old.iconName)
+            XCTAssertEqual(new.isArchived, old.isArchived)
+            XCTAssertEqual(new.createdAt, old.createdAt)
+            XCTAssertEqual(new.reminderIntervalDays, old.reminderIntervalDays)
+            XCTAssertEqual(new.lastCompletedAt, old.lastCompletedAt)
+        }
+    }
+
+    /// Android has to come to the same id, or a file imported on both phones doubles up.
+    func testTheDocumentedIdForAnAccount() throws {
+        let id = ExportDocument.importedId(
+            try XCTUnwrap(UUID(uuidString: "0b6f0f5a-1c1e-4b52-9a43-2f1d5a7c0101")),
+            owner: try XCTUnwrap(UUID(uuidString: "11111111-2222-4333-8444-555555555555"))
+        )
+        XCTAssertEqual(id.uuidString.lowercased(), "7c5f8634-f5be-8014-b68c-a8399dbb477b")
+    }
+
     func testTheSpreadsheetFile() throws {
         try fill(phone)
         let csv = try Backup.document(in: phone.context).historyCSV()
