@@ -70,14 +70,22 @@ jobs:
           ')
           read -r PHONE PAD <<< "$UDID"
           [ -n "$PHONE" ] && [ -n "$PAD" ] || { echo "::error::No iPhone and iPad simulator available"; xcrun simctl list; exit 1; }
-          echo "DESTINATION=platform=iOS Simulator,id=$PHONE" >> "$GITHUB_ENV"
-          echo "IPAD=platform=iOS Simulator,id=$PAD" >> "$GITHUB_ENV"
-          # Some of the pictures go on the website and in the store.
-          for DEVICE in "$PHONE" "$PAD"; do
-            xcrun simctl bootstatus "$DEVICE" -b
-            xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 \
-              --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4
-          done
+          {
+            echo "PHONE=$PHONE"
+            echo "PAD=$PAD"
+            echo "DESTINATION=platform=iOS Simulator,id=$PHONE"
+            echo "IPAD=platform=iOS Simulator,id=$PAD"
+          } >> "$GITHUB_ENV"
+          # Starts one simulator afresh and stops the others: two at once slow the runner until
+          # launches time out, and an app left over from the last step can't be terminated.
+          # Some of the pictures go on the website, so the status bar is a tidy one.
+          cat > "$RUNNER_TEMP/fresh-simulator.sh" <<'EOF'
+          set -e
+          xcrun simctl shutdown all || true
+          xcrun simctl bootstatus "$1" -b
+          xcrun simctl status_bar "$1" override --time 9:41 --batteryState discharging --batteryLevel 100 \
+            --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4
+          EOF
 
       - name: Cache SwiftPM
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -218,6 +226,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          bash "$RUNNER_TEMP/fresh-simulator.sh" "$PHONE"
           xcodebuild test-without-building \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
@@ -235,6 +244,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          bash "$RUNNER_TEMP/fresh-simulator.sh" "$PAD"
           xcodebuild test-without-building \
             -project "$PROJECT" \
             -scheme "$SCHEME" \

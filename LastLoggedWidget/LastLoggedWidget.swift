@@ -122,6 +122,23 @@ struct LastLoggedWidgetEntryView: View {
         }
     }
 
+    private func block(_ title: LocalizedStringKey, _ text: LocalizedStringKey, icon: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.title2)
+                    .foregroundStyle(Palette.brand.color)
+                    .accessibilityHidden(true)
+            }
+            Spacer(minLength: 0)
+            Text(title).font(.headline)
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder
     private func message(_ title: LocalizedStringKey, _ text: LocalizedStringKey, icon: String) -> some View {
         switch family {
@@ -141,19 +158,13 @@ struct LastLoggedWidgetEntryView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .foregroundStyle(Palette.brand.color)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 0)
-                Text(title).font(.headline).minimumScaleFactor(0.7)
-                Text(text)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .minimumScaleFactor(0.7)
+            // The largest text that still fits whole; the icon goes first.
+            ViewThatFits(in: .vertical) {
+                block(title, text, icon: icon)
+                block(title, text, icon: nil)
+                block(title, text, icon: nil).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                block(title, text, icon: nil).dynamicTypeSize(...DynamicTypeSize.large)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -168,11 +179,14 @@ struct SmallWidgetView: View {
         ViewThatFits(in: .vertical) {
             content(showsElapsed: item.lastCompletedAt != nil)
             content(showsElapsed: false)
+            content(showsElapsed: false, spacing: 0)
+            // The status matters more than the end of a long name.
+            content(showsElapsed: false, spacing: 0, nameLines: 1)
         }
     }
 
-    private func content(showsElapsed: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func content(showsElapsed: Bool, spacing: CGFloat = 4, nameLines: Int = 2) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
             HStack {
                 Image(systemName: SymbolName.drawable(item.iconName))
                     .font(.title3)
@@ -184,7 +198,7 @@ struct SmallWidgetView: View {
             Spacer(minLength: 0)
             Text(item.name)
                 .font(.headline)
-                .lineLimit(2)
+                .lineLimit(nameLines)
                 .minimumScaleFactor(0.8)
                 .privacySensitive()
             WidgetStatus(item: item, date: date, lines: 2).minimumScaleFactor(0.8)
@@ -228,6 +242,8 @@ struct WidgetListView: View {
 struct WidgetRowView: View {
     let item: OverdueItem
     let date: Date
+    // Icons differ in width; the names beside them line up at every text size.
+    @ScaledMetric private var iconWidth = 26
 
     var body: some View {
         HStack(spacing: 10) {
@@ -235,7 +251,7 @@ struct WidgetRowView: View {
                 HStack(spacing: 10) {
                     Image(systemName: SymbolName.drawable(item.iconName))
                         .foregroundStyle(Palette.brand.color)
-                        .frame(minWidth: 24)
+                        .frame(minWidth: iconWidth)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.name)
