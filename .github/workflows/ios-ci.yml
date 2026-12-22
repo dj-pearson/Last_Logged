@@ -23,20 +23,40 @@ concurrency:
 env:
   SCHEME: LastLogged
   PROJECT: LastLogged.xcodeproj
-  DESTINATION: 'platform=iOS Simulator,name=iPhone 16,OS=latest'
 
 jobs:
   build:
     name: Build & Test (no signing)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Pinning an exact Xcode point release breaks whenever GitHub rotates the
+      # image (that is why this job was red). Take the newest stable Xcode 26,
+      # which is also the SDK App Store Connect requires.
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "::error::No Xcode 26 on this runner"; ls /Applications; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      # Device names change with every image too, so ask simctl what exists.
+      - name: Pick a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          key = lambda r: tuple(int(p) for p in r.rsplit("iOS-", 1)[1].split("-"))
+          ios = sorted((r for r in runtimes if ".iOS-" in r), key=key, reverse=True)
+          phones = [d["udid"] for r in ios for d in runtimes[r] if d["name"].startswith("iPhone")]
+          print(phones[0] if phones else "")
+          ')
+          [ -n "$UDID" ] || { echo "::error::No iPhone simulator available"; xcrun simctl list; exit 1; }
+          echo "DESTINATION=platform=iOS Simulator,id=$UDID" >> "$GITHUB_ENV"
 
       - name: Cache SwiftPM
         uses: actions/cache@v4
