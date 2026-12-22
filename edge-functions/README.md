@@ -1,7 +1,7 @@
 # Edge service
 
-A small Node service next to Supabase: account deletion, data export, the RevenueCat webhook, the reminder digest and
-the cleanup job. Routes and their authentication are in [docs/platform-contract.md](../docs/platform-contract.md),
+A small Node service next to Supabase: account deletion, data export, the RevenueCat webhook, the reminder digest,
+the billing replay and the cleanup job. Routes and their authentication are in [docs/platform-contract.md](../docs/platform-contract.md),
 deployment is in [DEPLOYMENT.md](../DEPLOYMENT.md), and every variable is explained in [.env.example](.env.example).
 
 ```bash
@@ -38,12 +38,22 @@ Every day at 03:30 UTC, in batches. Archived trackers and their history are neve
 | Digest claims | 30 days |
 | RevenueCat event records | 400 days |
 
+## Purchases without an account
+
+RevenueCat can report a purchase before we know whose it is: made before signing in, or moved to an anonymous id. The event
+waits in `billing_events` as `unknown_user`. It's applied by the next event that names the anonymous id together with an account,
+or by `replay_unmatched_billing_events()`, which runs every hour at 20 past. Each purchase ends up with one account.
+
 ## Account deletion
 
 `POST /delete-account` deletes the auth user; everything else goes with it in the same transaction by `ON DELETE CASCADE`.
 With `REVENUECAT_SECRET_API_KEY` set it deletes the RevenueCat customer first, and stops with a 502 if that fails, so the
 user can try again. Without the key the RevenueCat record stays, and has to be deleted in their dashboard. Store
 subscriptions aren't cancelled either way. Only the customer can do that.
+
+The iOS app may send `{"apple_authorization_code": "..."}`. With the `APPLE_SIGN_IN_` variables set, the service then trades the code
+for a refresh token and revokes it, after the account is gone. That's best effort: the answer is 200 whatever Apple says, and the
+log has `apple_token_revoked`, `apple_revoke_failed` or `apple_revoke_skipped`, never the code or a token.
 
 ## Data export
 

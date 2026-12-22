@@ -1,7 +1,7 @@
-import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 import apn from "@parse/node-apn";
 import type { PushResult } from "./fcm.js";
+import { readP8Key } from "./p8-key.js";
 import { DIGEST_TTL_SECONDS, digestMessage, OverdueItem } from "./digest-message.js";
 
 export type ApnsEnvironment = "production" | "sandbox";
@@ -16,15 +16,9 @@ export function apnsEnvironment(): ApnsEnvironment {
  * that startup fails instead of the first digest.
  */
 export function loadApnsKey(): string {
-  const content = process.env.APNS_KEY_CONTENT;
-  const pem = content
-    ? content.includes("BEGIN")
-      ? content.replace(/\\n/g, "\n")
-      : Buffer.from(content, "base64").toString("utf8")
-    : readFileSync(process.env.APNS_KEY_PATH || "./certs/AuthKey.p8", "utf8");
-  const { asymmetricKeyType } = crypto.createPrivateKey(pem);
-  if (asymmetricKeyType !== "ec") throw new Error(`expected an EC key, got ${asymmetricKeyType}`);
-  return pem;
+  return readP8Key(
+    process.env.APNS_KEY_CONTENT || readFileSync(process.env.APNS_KEY_PATH || "./certs/AuthKey.p8", "utf8")
+  );
 }
 
 let provider: apn.Provider | null = null;

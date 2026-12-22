@@ -1,3 +1,4 @@
+import { appleSignInConfig } from "./apple-revoke.js";
 import { loadApnsKey } from "./apns.js";
 
 /** A value copied from .env.example and never filled in. */
@@ -85,6 +86,18 @@ function warnOptionalEnv(): void {
     console.warn(
       `[startup] FCM is partially configured; missing: ${missingFcm.join(", ")}. ` +
         "Android pushes will fail until all three are set."
+    );
+  }
+
+  const consequence =
+    "Accounts are still deleted, but Sign in with Apple is not revoked, which App Review asks for.";
+  try {
+    if (!appleSignInConfig()) {
+      console.warn(`[startup] APPLE_SIGN_IN_KEY_ID and APPLE_SIGN_IN_KEY_CONTENT are not set. ${consequence}`);
+    }
+  } catch (err) {
+    console.warn(
+      `[startup] Sign in with Apple is set up wrong: ${err instanceof Error ? err.message : err}. ${consequence}`
     );
   }
 

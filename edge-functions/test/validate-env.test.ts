@@ -32,6 +32,8 @@ describe('validateRequiredEnv', () => {
     for (const key of [...REQUIRED, ...FCM]) delete process.env[key];
     for (const key of REQUIRED) process.env[key] = `real-${key}`;
     process.env.APNS_KEY_CONTENT = APNS_KEY;
+    process.env.APPLE_SIGN_IN_KEY_ID = 'SIWAKEY123';
+    process.env.APPLE_SIGN_IN_KEY_CONTENT = APNS_KEY;
     process.env.APNS_PRODUCTION = 'true';
     process.env.CRON_SECRET = 'a-real-secret';
     delete process.env.APNS_KEY_PATH;
@@ -142,5 +144,15 @@ describe('validateRequiredEnv', () => {
     else process.env.CRON_SECRET = value;
     expect(() => validateRequiredEnv()).not.toThrow();
     expect(warn.mock.calls.some(([line]) => String(line).includes('CRON_SECRET'))).toBe(true);
+  });
+
+  it.each([
+    ['not set', { APPLE_SIGN_IN_KEY_ID: '', APPLE_SIGN_IN_KEY_CONTENT: '' }, 'are not set'],
+    ['half set', { APPLE_SIGN_IN_KEY_ID: '' }, 'APPLE_SIGN_IN_KEY_ID is missing'],
+    ['set to something that is not a key', { APPLE_SIGN_IN_KEY_CONTENT: base64('hello') }, 'set up wrong'],
+  ])('warns, but starts, when the Sign in with Apple key is %s', (_label, env, text) => {
+    Object.assign(process.env, env);
+    expect(() => validateRequiredEnv()).not.toThrow();
+    expect(warn.mock.calls.some(([line]) => String(line).includes(text))).toBe(true);
   });
 });

@@ -125,6 +125,10 @@ Set these on the Coolify application. The service refuses to start when a requir
 | `APNS_KEY_CONTENT` | one of two | Base64 of the `.p8` file |
 | `APNS_KEY_PATH` | one of two | Path of a mounted `.p8` file, if the content isn't set |
 | `APNS_BUNDLE_ID` | no | Defaults to `com.pearsonmedia.lastlogged` |
+| `APPLE_SIGN_IN_KEY_ID` | for iOS | Key ID of the Sign in with Apple key. See [Apple token revocation](#apple-token-revocation) |
+| `APPLE_SIGN_IN_KEY_CONTENT` | for iOS | Base64 of that key's `.p8` file |
+| `APPLE_SIGN_IN_TEAM_ID` | no | Apple team ID. Defaults to `APNS_TEAM_ID` |
+| `APPLE_SIGN_IN_CLIENT_ID` | no | The app's bundle ID. Defaults to `APNS_BUNDLE_ID` |
 | `APNS_PRODUCTION` | yes | `true` for App Store and TestFlight builds, `false` for builds run from Xcode |
 | `FCM_PROJECT_ID` | for Android | `project_id` in the Firebase service account JSON |
 | `FCM_CLIENT_EMAIL` | for Android | `client_email` in the same file |
@@ -137,6 +141,21 @@ Set these on the Coolify application. The service refuses to start when a requir
 | `RATE_LIMIT_STORE` | no | Leave unset in production. `memory` is for local work without a database |
 | `PORT` | no | Defaults to 3000 |
 <!-- /env -->
+
+### Apple token revocation
+
+Apple wants an app with Sign in with Apple to revoke the person's token when they delete their account. The iOS app sends a fresh
+authorization code to `POST /delete-account`, and the service exchanges and revokes it. For that it needs a key of its own:
+
+1. Apple Developer, Certificates, Identifiers & Profiles, Keys, add a key. Tick **Sign in with Apple** and configure it for
+   `com.pearsonmedia.lastlogged`. One key can carry APNs too, but separate ones can be replaced separately.
+2. Download the `.p8` (Apple offers it once), store it in the password manager, and set `APPLE_SIGN_IN_KEY_ID` and
+   `APPLE_SIGN_IN_KEY_CONTENT`.
+3. Restart. The startup log must no longer mention Sign in with Apple.
+
+Check it: delete a test account made with Sign in with Apple. The log shows `apple_token_revoked`, and the app is gone from
+Settings, Apple Account, Sign in with Apple on that phone. Revoking never blocks a deletion. If the log says `apple_revoke_failed`,
+the account is deleted all the same, and the reason (`invalid_client` for a wrong key, team or bundle ID) is in the same line.
 
 ### Deploy
 
@@ -155,6 +174,7 @@ The service schedules its own jobs. Don't add external cron for them.
 | Schedule (UTC) | Job |
 |---|---|
 | `0 * * * *` | Reminder digest, for people whose own reminder hour it is |
+| `20 * * * *` | Billing replay: purchases that arrived before we knew whose they were |
 | `30 3 * * *` | Cleanup of deleted rows after 90 days, and of expired operational rows |
 <!-- /cron -->
 
@@ -415,6 +435,9 @@ Webhooks, pick the failed events and choose **Retry**. Replaying is safe: the se
 processed and an event older than the last one it applied. Don't *disable* the webhook during an outage; events are then
 never sent.
 
+Purchases that arrived before their owner signed in need nothing from you: the service tries them again every hour. To do it now,
+run `SELECT public.replay_unmatched_billing_events();` as the service role.
+
 Purchases keep working on the device through all of this, because the apps read the entitlement from RevenueCat directly.
 
 ### Rotate a secret
@@ -430,6 +453,7 @@ leaves, and yearly.
 | Supabase `JWT_SECRET` | `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, a website deploy, and **new app releases**, since both apps ship the anon key | Signs everyone out, and older app versions stop syncing. Only for a proven leak |
 | Database password | The Supabase stack, the backup job | Restart of the stack |
 | APNs key | `APNS_KEY_ID` with `APNS_KEY_CONTENT` | None. Apple allows two keys, so overlap them |
+| Sign in with Apple key | `APPLE_SIGN_IN_KEY_ID` with `APPLE_SIGN_IN_KEY_CONTENT` | None. Accounts deleted in between aren't revoked at Apple |
 | Firebase service account key | `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` | None if overlapped |
 | Android upload key | The three password and alias secrets | Needs a key reset request in Play Console. Users aren't affected |
 | `PLAY_SERVICE_ACCOUNT_JSON`, `IOS_ASC_KEY_BASE64` with its ID, `CLOUDFLARE_API_TOKEN`, `COOLIFY_API_TOKEN` | Nothing else | None |
