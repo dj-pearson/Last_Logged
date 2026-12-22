@@ -239,7 +239,7 @@ jobs:
       # A key that exists for this job only, so that the emulator accepts the release build.
       - name: Sign a copy for the emulator
         run: |
-          tools="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
+          tools="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smoke-test -alias smoke \
             -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=CI smoke test'
           "$tools/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
