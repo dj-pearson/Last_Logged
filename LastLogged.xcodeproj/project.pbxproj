@@ -176,6 +176,8 @@
 		CEC16D1DACF9CE9DAA9A6BAE /* LogCompletionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* LogCompletionIntent.swift */; };
 		C771840A3634176DEA5C2978 /* WidgetSettingsIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C164C28BFC9482D663AFBB92 /* WidgetSettingsIntent.swift */; };
 		CF82CF7E5A669A33810F2BDE /* UITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4674C5DB759ACA70A12C6C /* UITestCase.swift */; };
+		CA7A18F0268CD19EB2B46E29 /* AcknowledgementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3941515D0C41D3D58B83B9 /* AcknowledgementsView.swift */; };
+		C462AFC1ADDFFA5E03AC0E37 /* Acknowledgements.json in Resources */ = {isa = PBXBuildFile; fileRef = C319510162458D4087432485 /* Acknowledgements.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -362,6 +364,8 @@
 		C8AD82F6B1EDBA05811E8383 /* SymbolName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymbolName.swift; sourceTree = "<group>"; };
 		CDB32665BA4054887D863970 /* HomeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCommands.swift; sourceTree = "<group>"; };
 		CD4674C5DB759ACA70A12C6C /* UITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestCase.swift; sourceTree = "<group>"; };
+		CF3941515D0C41D3D58B83B9 /* AcknowledgementsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcknowledgementsView.swift; sourceTree = "<group>"; };
+		C319510162458D4087432485 /* Acknowledgements.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Acknowledgements.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -446,6 +450,7 @@
 		A30000000000000000000002 /* LastLogged */ = {
 			isa = PBXGroup;
 			children = (
+				C319510162458D4087432485 /* Acknowledgements.json */,
 				BD2283B24F79B130996FF419 /* Purchases */,
 				B642EA8F356D37DD249AADFA /* Reminders */,
 				BFAC0EE68AA089DEEEA0EEA7 /* Sync */,
@@ -551,6 +556,7 @@
 		A30000000000000000000009 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				CF3941515D0C41D3D58B83B9 /* AcknowledgementsView.swift */,
 				C3A20B73F09954329B6B4774 /* ArchiveView.swift */,
 				C2FB3072027C8E14E8E5D6AD /* CategoriesView.swift */,
 				A2000000000000000000001D /* AuthView.swift */,
@@ -868,6 +874,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C462AFC1ADDFFA5E03AC0E37 /* Acknowledgements.json in Resources */,
 				A10000000000000000000003 /* Assets.xcassets in Resources */,
 				A10000000000000000000035 /* PrivacyInfo.xcprivacy in Resources */,
 				A1000000000000000000003E /* Localizable.xcstrings in Resources */,
@@ -930,6 +937,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CA7A18F0268CD19EB2B46E29 /* AcknowledgementsView.swift in Sources */,
 				C771840A3634176DEA5C2978 /* WidgetSettingsIntent.swift in Sources */,
 				CEC16D1DACF9CE9DAA9A6BAE /* LogCompletionIntent.swift in Sources */,
 				C1BD8FCE158F9AAD20B57030 /* LastLoggedWidget.swift in Sources */,

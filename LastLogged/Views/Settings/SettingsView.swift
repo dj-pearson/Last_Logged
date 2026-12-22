@@ -40,6 +40,7 @@ struct SettingsView: View {
                 viewModel = SettingsViewModel(modelContext: modelContext)
             }
         }
+        .task { await RevenueCatService.shared.refreshStore() }
         .sheet(isPresented: Binding(
             get: { viewModel?.showingAuth ?? false },
             set: { viewModel?.showingAuth = $0 }
@@ -234,7 +235,9 @@ struct SettingsView: View {
             case .free:
                 Button("See Premium") { viewModel.showingPaywall = true }
             case .premium:
-                Button("Manage Subscription") { isManagingSubscription = true }
+                if RevenueCatService.shared.subscriptionStore == .appStore {
+                    Button("Manage Subscription") { isManagingSubscription = true }
+                }
             case .lifetime:
                 // Paid once. There is nothing to manage or cancel.
                 EmptyView()
@@ -255,8 +258,9 @@ struct SettingsView: View {
         } header: {
             Text("Subscription")
         } footer: {
-            if RevenueCatService.shared.subscriptionTier == .premium {
-                Text("If you subscribed on Android, manage it in Google Play.")
+            if RevenueCatService.shared.subscriptionTier == .premium,
+               RevenueCatService.shared.subscriptionStore == .googlePlay {
+                Text("You subscribed on Android. Change or cancel it there, in Google Play.")
             }
         }
     }
@@ -426,6 +430,10 @@ struct SettingsView: View {
 
             Link(destination: AppLinks.support) {
                 Label("Contact Support", systemImage: "questionmark.circle")
+            }
+
+            NavigationLink { AcknowledgementsView() } label: {
+                Label("Open Source Licenses", systemImage: "chevron.left.forwardslash.chevron.right")
             }
         }
     }

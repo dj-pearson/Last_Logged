@@ -231,6 +231,7 @@ final class FakePurchases: PurchasesClient {
     var tiers: [String: SubscriptionTier] = [:]
     var anonymousTier = SubscriptionTier.free
     var restoredTier = SubscriptionTier.free
+    var store: SubscriptionStore?
     var failure: SyncFailure?
     private(set) var logIns: [String] = []
     private(set) var logOuts = 0
@@ -247,6 +248,11 @@ final class FakePurchases: PurchasesClient {
     func currentTier() async throws -> SubscriptionTier {
         if let failure { throw failure }
         return user.flatMap { tiers[$0] } ?? anonymousTier
+    }
+
+    func currentStore() async throws -> SubscriptionStore? {
+        if let failure { throw failure }
+        return store
     }
 
     func logIn(_ appUserId: String) async throws -> SubscriptionTier {

@@ -49,7 +49,13 @@ final class PaywallModel {
             if !offers.contains(where: { $0.plan == selected }) { selected = offers[0].plan }
             state = .ready(offers)
         } catch {
-            state = .failed(PurchaseFailure(error).localizedDescription)
+            let failure = PurchaseFailure(error)
+            // "The App Store couldn't complete that" is about a purchase. Nobody bought anything yet.
+            state = .failed(
+                failure == .other
+                    ? String(localized: "We couldn't load the plans from the App Store. Please try again.")
+                    : failure.localizedDescription
+            )
         }
     }
 

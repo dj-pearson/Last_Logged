@@ -148,6 +148,8 @@ final class ScreenTests: XCTestCase {
     func testForms() async throws {
         let home = HomeViewModel(modelContext: phone.context, isPremium: { false })
         try await show("new-tracker", AddTrackerView(viewModel: home))
+        let item = try XCTUnwrap(phone.trackers().first)
+        try await show("log-with-date", QuickLogSheet(item: item) { _, _ in true })
         try await show("templates", TemplatePickerView(viewModel: home))
     }
 
@@ -162,6 +164,7 @@ final class ScreenTests: XCTestCase {
         signUp.errorMessage = AuthViewModel.sanitizeAuthError(URLError(.notConnectedToInternet))
         try await show("account-sign-up", AuthView(viewModel: signUp))
         try await show("reminder-offer", ReminderOfferView())
+        try await show("licenses", NavigationStack { AcknowledgementsView() })
     }
 
     func testPaywall() async throws {

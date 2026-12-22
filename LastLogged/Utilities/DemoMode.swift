@@ -104,6 +104,7 @@ struct DemoPurchases: PurchasesClient {
     func configure() {}
     func identifiedUser() async -> String? { nil }
     func currentTier() async throws -> SubscriptionTier { isPremium ? .premium : .free }
+    func currentStore() async throws -> SubscriptionStore? { nil }
     func logIn(_ appUserId: String) async throws -> SubscriptionTier { try await currentTier() }
     func logOut() async throws -> SubscriptionTier { try await currentTier() }
     func restore() async throws -> SubscriptionTier { try await currentTier() }

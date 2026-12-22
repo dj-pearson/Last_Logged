@@ -41,6 +41,18 @@ final class RevenueCatServiceTests: XCTestCase {
         XCTAssertFalse(service.isPremium)
     }
 
+    func testKnowsWhereTheSubscriptionWasBought() async {
+        let (service, _) = service(cached: .premium)
+        await service.refreshStore()
+        XCTAssertEqual(service.subscriptionStore, .appStore, "no answer leaves Apple's sheet in place")
+        client.store = .googlePlay
+        await service.refreshStore()
+        XCTAssertEqual(service.subscriptionStore, .googlePlay)
+        client.failure = .offline
+        await service.refreshStore()
+        XCTAssertEqual(service.subscriptionStore, .googlePlay)
+    }
+
     func testRestoreUpdatesTheTier() async throws {
         let (service, _) = service()
         client.restoredTier = .premium

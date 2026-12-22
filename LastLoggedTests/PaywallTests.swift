@@ -74,7 +74,10 @@ final class PaywallTests: XCTestCase {
         let model = model()
         client.failure = .offline
         await model.load()
-        guard case .failed = model.state else { return XCTFail("\(model.state)") }
+        XCTAssertEqual(
+            model.state, .failed("We couldn't load the plans from the App Store. Please try again."),
+            "nobody tried to buy anything yet"
+        )
         XCTAssertNil(model.selectedOffer)
 
         client.failure = nil

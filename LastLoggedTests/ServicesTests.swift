@@ -24,6 +24,24 @@ final class FakeActivityHost: LiveActivityHost {
 
 @MainActor
 final class ServicesTests: XCTestCase {
+    // MARK: - Licenses
+
+    /// The simulator can read the checkout the tests were built from.
+    func testEveryPackageIsAcknowledged() throws {
+        struct Resolved: Decodable {
+            struct Pin: Decodable { let identity: String }
+            let pins: [Pin]
+        }
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let file = root.appending(
+            path: "LastLogged.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+        )
+        let packages = try JSONDecoder().decode(Resolved.self, from: Data(contentsOf: file)).pins.map(\.identity)
+        let shown = Acknowledgement.load()
+        XCTAssertEqual(Set(shown.map(\.package)), Set(packages))
+        XCTAssertTrue(shown.allSatisfy { $0.text.contains("Copyright") && $0.text.count > 900 })
+    }
+
     // MARK: - Live Activity
 
     func testOneActivityAtATimeForFiveMinutes() async throws {

@@ -9,6 +9,14 @@ enum SubscriptionTier: String, Sendable {
     case lifetime
 }
 
+/// Where a subscription was bought, which is the only place it can be changed or cancelled.
+enum SubscriptionStore: Sendable {
+    case appStore
+    case googlePlay
+    /// Granted by us, for one. There is nothing to manage.
+    case other
+}
+
 // MARK: - The SDK, behind a protocol
 
 enum PurchaseOutcome: Equatable, Sendable {
@@ -28,6 +36,8 @@ protocol PurchasesClient: Sendable {
     /// nil while the SDK is using an anonymous id.
     func identifiedUser() async -> String?
     func currentTier() async throws -> SubscriptionTier
+    /// nil without an active subscription.
+    func currentStore() async throws -> SubscriptionStore?
     func logIn(_ appUserId: String) async throws -> SubscriptionTier
     func logOut() async throws -> SubscriptionTier
     func restore() async throws -> SubscriptionTier
@@ -79,6 +89,9 @@ final class RevenueCatService {
     nonisolated static let entitlementId = "premium"
 
     private(set) var subscriptionTier: SubscriptionTier
+
+    /// Means something only while the tier is `.premium`.
+    private(set) var subscriptionStore = SubscriptionStore.appStore
 
     var isPremium: Bool { subscriptionTier != .free }
 
@@ -147,6 +160,11 @@ final class RevenueCatService {
         if let tier = try? await client.currentTier() { set(tier) }
     }
 
+    /// Settings asks when it opens. Without an answer, what it knew stands.
+    func refreshStore() async {
+        if let store = try? await client.currentStore() { subscriptionStore = store }
+    }
+
     private func set(_ tier: SubscriptionTier) {
         let changed = tier != subscriptionTier
         subscriptionTier = tier
@@ -197,6 +215,16 @@ final class RevenueCatClient: NSObject, PurchasesClient, PurchasesDelegate {
 
     func currentTier() async throws -> SubscriptionTier {
         Self.tier(from: try await sdk.customerInfo())
+    }
+
+    func currentStore() async throws -> SubscriptionStore? {
+        guard let entitlement = try await sdk.customerInfo().entitlements[RevenueCatService.entitlementId],
+              entitlement.isActive else { return nil }
+        switch entitlement.store {
+        case .appStore, .macAppStore: return .appStore
+        case .playStore: return .googlePlay
+        default: return .other
+        }
     }
 
     func logIn(_ appUserId: String) async throws -> SubscriptionTier {
