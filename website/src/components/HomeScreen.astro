@@ -34,6 +34,7 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
             <span class="name">{tracker.name}</span>
             <span data-elapsed><StatusText status={status(tracker)} text={tracker.elapsed} /></span>
             <button type="button" aria-label={`Log ${tracker.name}`}><Icon name="check-circle" /></button>
+            <Icon name="caret-right" weight="bold" class="disclosure" />
           </li>
         ))}
       </ul>
@@ -121,7 +122,7 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
     gap: 0.6rem;
     min-height: 2.75rem;
     padding-left: 0.75rem;
-    padding-right: 0.15rem;
+    padding-right: 0.7rem;
   }
 
   li + li {
@@ -131,6 +132,12 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
   li :global(.row-icon) {
     font-size: 1.125rem;
     color: var(--app-accent);
+  }
+
+  li :global(.disclosure) {
+    font-size: 0.75rem;
+    color: var(--app-label-2);
+    opacity: 0.7;
   }
 
   .name {
@@ -152,6 +159,8 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
     place-items: center;
     width: 2.75rem;
     height: 2.75rem;
+    /* A full-size target whose empty edges don't squeeze the name. */
+    margin-inline: -0.5rem;
     font-size: 1.6rem;
     color: var(--app-log);
     transition: transform 160ms ease-out;

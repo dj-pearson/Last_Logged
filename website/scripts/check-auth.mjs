@@ -150,6 +150,7 @@ try {
   });
 
   await visit('reset, server says expired', `${RESET}#error=access_denied&error_code=otp_expired&error_description=x`, {}, ({ heading }) => heading(GONE));
+  await visit('reset, server refuses without a code', `${RESET}#error=access_denied&error_description=x`, {}, ({ heading }) => heading(GONE));
   for (const [name, query] of [
     ['no token', ''],
     ['cut short', '?token_hash=pkce_01&type=recovery'],
@@ -158,7 +159,6 @@ try {
     ['markup', '?token_hash=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E&type=recovery'],
     ['a session that is not one', '#access_token=abc&type=recovery'],
     ['a code for the phone', '?code=1234'],
-    ['another error', '#error=server_error'],
   ]) {
     await visit(`reset malformed, ${name}`, RESET + query, {}, async ({ calls, check, heading }) => {
       await heading(BROKEN);

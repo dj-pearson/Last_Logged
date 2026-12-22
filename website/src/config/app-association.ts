@@ -26,6 +26,17 @@ export const appleTeamId = process.env.APPLE_TEAM_ID?.trim() || PLACEHOLDER_TEAM
 export const androidCertFingerprint =
   process.env.ANDROID_SHA256_CERT?.trim() || PLACEHOLDER_FINGERPRINT;
 
+// A typo here looks fine to a crawler and is rejected by the phone, so stop it now.
+if (appleTeamId !== PLACEHOLDER_TEAM_ID && !/^[A-Z0-9]{10}$/.test(appleTeamId)) {
+  throw new Error('APPLE_TEAM_ID must be the 10-character Team ID.');
+}
+if (
+  androidCertFingerprint !== PLACEHOLDER_FINGERPRINT &&
+  !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(androidCertFingerprint)
+) {
+  throw new Error('ANDROID_SHA256_CERT must be 32 uppercase hex pairs separated by colons.');
+}
+
 export const isAppleConfigured = appleTeamId !== PLACEHOLDER_TEAM_ID;
 export const isAndroidConfigured = androidCertFingerprint !== PLACEHOLDER_FINGERPRINT;
 

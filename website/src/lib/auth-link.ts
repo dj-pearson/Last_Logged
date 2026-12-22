@@ -14,9 +14,9 @@ export function readLink(search: string, hash: string, allowedTypes: string[]): 
   const fragment = new URLSearchParams(hash.replace(/^#/, ''));
   const get = (name: string) => fragment.get(name) ?? query.get(name);
 
-  if (get('error') || get('error_code')) {
-    return { kind: get('error_code') === 'otp_expired' ? 'expired' : 'invalid' };
-  }
+  // The server followed the link and refused it. Whatever the reason, the answer
+  // is a new link, and older servers send no error_code to tell reasons apart.
+  if (get('error') || get('error_code')) return { kind: 'expired' };
 
   const tokenHash = get('token_hash');
   const type = get('type') ?? '';
