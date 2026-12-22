@@ -250,11 +250,19 @@ final class SupabaseService {
         return .done
     }
 
+    /// Whether `deleteAccount` should be given a code from Apple. Throws when the account
+    /// can't be deleted now anyway, so nobody is sent to Apple's sheet for nothing.
+    func deletionNeedsAppleCode() async throws -> Bool {
+        guard edge.baseURL != nil, accountConflict == nil else { throw AccountError.notAvailable }
+        guard isNetworkAvailable else { throw AccountError.offline }
+        return await gateway.hasAppleIdentity()
+    }
+
     /// Throws `AccountError`. Nothing local changes unless the server confirms.
-    func deleteAccount() async throws {
+    func deleteAccount(appleCode: String? = nil) async throws {
         guard edge.baseURL != nil, accountConflict == nil else { throw AccountError.notAvailable }
         do {
-            try await edge.deleteAccount(accessToken: try await gateway.accessToken())
+            try await edge.deleteAccount(accessToken: try await gateway.accessToken(), appleCode: appleCode)
         } catch let failure as SyncFailure {
             throw AccountError(failure)
         }

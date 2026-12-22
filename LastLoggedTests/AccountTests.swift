@@ -211,6 +211,112 @@ final class AccountTests: XCTestCase {
         XCTAssertGreaterThan(phone.device.clears, 0)
     }
 
+    /// What the server was asked, in order.
+    private final class Requests: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: [[String: String]] = []
+        var bodies: [[String: String]] { lock.withLock { stored } }
+
+        func record(_ request: URLRequest) {
+            let body = request.httpBody.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+            lock.withLock { stored.append(body ?? [:]) }
+        }
+
+        func edge() -> EdgeFunctions {
+            EdgeFunctions(baseURL: URL(string: "https://edge.example.com")) { request in
+                self.record(request)
+                return (Data(), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+        }
+    }
+
+    private struct Cancelled: Error {}
+
+    func testAnAppleAccountSendsAFreshCode() async throws {
+        let requests = Requests()
+        let phone = try Phone(database, edge: requests.edge())
+        phone.gateway.usesApple = true
+        await phone.signIn(Account())
+        let settings = SettingsViewModel(modelContext: phone.context, account: phone.service)
+
+        XCTAssertNil(settings.deleteAccount { "early" }, "DELETE wasn't typed")
+        settings.deleteConfirmationText = "DELETE"
+        await settings.deleteAccount { "fresh-code" }?.value
+        XCTAssertEqual(requests.bodies, [["apple_authorization_code": "fresh-code"]])
+        XCTAssertFalse(phone.service.isSignedIn)
+        XCTAssertFalse(settings.isDeletingAccount)
+        XCTAssertNotNil(settings.noticeMessage)
+    }
+
+    func testCancellingApplesSheetAsksFirst() async throws {
+        let requests = Requests()
+        let phone = try Phone(database, edge: requests.edge())
+        phone.gateway.usesApple = true
+        await phone.signIn(Account())
+        _ = try phone.addTracker("Oil")
+        let settings = SettingsViewModel(modelContext: phone.context, account: phone.service)
+        settings.deleteConfirmationText = "DELETE"
+        await settings.deleteAccount { throw Cancelled() }?.value
+
+        XCTAssertTrue(settings.asksToDeleteWithoutApple)
+        XCTAssertNil(settings.lastError)
+        XCTAssertFalse(settings.isDeletingAccount)
+        XCTAssertTrue(requests.bodies.isEmpty)
+        XCTAssertTrue(phone.service.isSignedIn)
+        XCTAssertEqual(try phone.trackers().count, 1)
+
+        await settings.deleteAccountWithoutApple()?.value
+        XCTAssertEqual(requests.bodies, [[:]])
+        XCTAssertFalse(phone.service.isSignedIn)
+    }
+
+    func testAnEmailAccountNeverSeesApplesSheet() async throws {
+        let requests = Requests()
+        let phone = try Phone(database, edge: requests.edge())
+        await phone.signIn(Account())
+        let settings = SettingsViewModel(modelContext: phone.context, account: phone.service)
+        settings.deleteConfirmationText = "DELETE"
+        await settings.deleteAccount {
+            XCTFail("asked Apple")
+            return ""
+        }?.value
+        XCTAssertEqual(requests.bodies, [[:]])
+        XCTAssertFalse(phone.service.isSignedIn)
+    }
+
+    func testOfflineFailsBeforeApplesSheet() async throws {
+        let phone = try Phone(database, edge: edge(status: 200))
+        phone.gateway.usesApple = true
+        await phone.signIn(Account())
+        phone.service.networkDidChange(isAvailable: false)
+        let settings = SettingsViewModel(modelContext: phone.context, account: phone.service)
+        settings.deleteConfirmationText = "DELETE"
+        await settings.deleteAccount {
+            XCTFail("asked Apple")
+            return ""
+        }?.value
+        XCTAssertEqual(settings.lastError, AccountError.offline.localizedDescription)
+        XCTAssertTrue(phone.service.isSignedIn)
+    }
+
+    // MARK: - Clear All Data
+
+    func testClearAllDataClearsTheAccountToo() async throws {
+        let phone = try Phone(database), account = Account()
+        await phone.signIn(account)
+        TrackerStore.logCompletion(for: try phone.addTracker("Oil"), in: phone.context)
+        await phone.service.sync()
+        XCTAssertEqual(database.liveRows(.logs).count, 1)
+
+        SettingsViewModel(modelContext: phone.context, account: phone.service).clearAllData()
+        await phone.service.sync()
+        XCTAssertTrue(database.liveRows(.trackers).isEmpty)
+        XCTAssertTrue(database.liveRows(.logs).isEmpty)
+        XCTAssertEqual(database.rows(.trackers).count, 1, "a tombstone, for the other devices")
+        XCTAssertEqual(database.liveRows(.categories).count, 6)
+        XCTAssertTrue(phone.service.isSignedIn)
+    }
+
     func testAFailedDeletionChangesNothing() async throws {
         let phone = try Phone(database, edge: edge(status: 500))
         await phone.signIn(Account())
@@ -243,6 +349,8 @@ final class EdgeFunctionsTests: XCTestCase {
         let edge = EdgeFunctions(baseURL: base) { request in
             XCTAssertEqual(request.httpMethod, "POST")
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer abc")
+            XCTAssertEqual(request.timeoutInterval, 60)
+            XCTAssertNil(request.httpBody)
             return (Data(), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
         try await edge.deleteAccount(accessToken: "abc")

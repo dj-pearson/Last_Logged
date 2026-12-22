@@ -11,6 +11,8 @@ protocol AccountGateway: SyncBackend {
     func refreshSession() async throws
 
     func signInWithApple(idToken: String, nonce: String, fullName: String?) async throws -> AuthUser
+    /// Whether the signed-in account can be opened with Sign in with Apple.
+    func hasAppleIdentity() async -> Bool
     func signIn(email: String, password: String) async throws -> AuthUser
     /// nil when the address has to be confirmed first.
     func signUp(email: String, password: String, agreedToTermsAt: Date?) async throws -> AuthUser?

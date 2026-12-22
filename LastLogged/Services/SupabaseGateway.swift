@@ -66,6 +66,14 @@ final class SupabaseGateway: AccountGateway {
         return AuthUser(id: session.user.id, email: session.user.email)
     }
 
+    func hasAppleIdentity() async -> Bool {
+        // Asked fresh: the stored session doesn't know about an identity that was linked
+        // on another device.
+        let fresh = try? await client.auth.user()
+        guard let user = fresh ?? client.auth.currentUser else { return false }
+        return user.identities?.contains { $0.provider == Provider.apple.rawValue } ?? false
+    }
+
     func signIn(email: String, password: String) async throws -> AuthUser {
         let session = try await client.auth.signIn(email: email, password: password)
         return AuthUser(id: session.user.id, email: session.user.email)

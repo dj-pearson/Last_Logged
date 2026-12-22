@@ -5,23 +5,24 @@ import SwiftData
 @Observable
 final class SettingsViewModel {
     private let modelContext: ModelContext
+    private let account: SupabaseService
 
     // MARK: - Account State (reads from singletons)
 
     var isSignedIn: Bool {
-        SupabaseService.shared.isSignedIn
+        account.isSignedIn
     }
 
     var userEmail: String? {
-        SupabaseService.shared.currentUserEmail
+        account.currentUserEmail
     }
 
     var isSessionExpired: Bool {
-        SupabaseService.shared.session.isExpired
+        account.session.isExpired
     }
 
-    var syncStatusText: String { SupabaseService.shared.statusText }
-    var syncStatusIcon: String { SupabaseService.shared.statusIcon }
+    var syncStatusText: String { account.statusText }
+    var syncStatusIcon: String { account.statusIcon }
 
     var subscriptionTierLabel: String {
         switch RevenueCatService.shared.subscriptionTier {
@@ -44,6 +45,8 @@ final class SettingsViewModel {
     var exportedFile: ExportedFile?
     var isClearingData = false
     var isDeletingAccount = false
+    /// Set when Apple's sheet gave no code, while asking whether to delete anyway.
+    var asksToDeleteWithoutApple = false
     var isSigningOut = false
     /// Set while asking whether to sign out and lose this many changes.
     var unsentAtSignOut: Int?
@@ -77,8 +80,9 @@ final class SettingsViewModel {
 
     // MARK: - Init
 
-    init(modelContext: ModelContext) {
+    init(modelContext: ModelContext, account: SupabaseService = .shared) {
         self.modelContext = modelContext
+        self.account = account
     }
 
     // MARK: - Actions
@@ -87,7 +91,7 @@ final class SettingsViewModel {
     func signOut(discardingUnsent: Bool = false) {
         isSigningOut = true
         Task {
-            switch await SupabaseService.shared.signOut(discardingUnsent: discardingUnsent) {
+            switch await account.signOut(discardingUnsent: discardingUnsent) {
             case .done: noticeMessage = String(localized: "account.notice.signedOut")
             case .unsentChanges(let count): unsentAtSignOut = count
             }
@@ -95,22 +99,56 @@ final class SettingsViewModel {
         }
     }
 
-    func deleteAccount() {
+    /// Shows Apple's sheet and returns its authorization code.
+    typealias AppleCodeRequest = @MainActor () async throws -> String
+
+    /// Apple wants its token revoked along with the account, and only the user can get
+    /// the code for that. Not getting one is no reason to keep the account, so then the
+    /// user decides.
+    @discardableResult
+    func deleteAccount(requestAppleCode: @escaping AppleCodeRequest) -> Task<Void, Never>? {
         guard deleteConfirmationText == "DELETE" else {
             lastError = String(localized: "account.error.typeDelete")
-            return
+            return nil
         }
+        deleteConfirmationText = ""
+        return delete { [account] in
+            guard try await account.deletionNeedsAppleCode() else { return .delete(appleCode: nil) }
+            do {
+                return .delete(appleCode: try await requestAppleCode())
+            } catch {
+                return .ask
+            }
+        }
+    }
+
+    @discardableResult
+    func deleteAccountWithoutApple() -> Task<Void, Never>? {
+        delete { .delete(appleCode: nil) }
+    }
+
+    private enum DeletionStep {
+        case delete(appleCode: String?)
+        case ask
+    }
+
+    private func delete(_ prepare: @escaping @MainActor () async throws -> DeletionStep) -> Task<Void, Never>? {
+        guard !isDeletingAccount else { return nil }
         isDeletingAccount = true
         lastError = nil
-        Task {
+        return Task {
             do {
-                try await SupabaseService.shared.deleteAccount()
-                noticeMessage = String(localized: "account.notice.deleted")
+                switch try await prepare() {
+                case .delete(let code):
+                    try await account.deleteAccount(appleCode: code)
+                    noticeMessage = String(localized: "account.notice.deleted")
+                case .ask:
+                    asksToDeleteWithoutApple = true
+                }
             } catch {
                 lastError = (error as? AccountError ?? .server).localizedDescription
                 AnalyticsService.shared.trackError("delete_account_failed", error: error)
             }
-            deleteConfirmationText = ""
             isDeletingAccount = false
         }
     }
@@ -143,7 +181,7 @@ final class SettingsViewModel {
             lastError = String(localized: "error.clearFailed")
             AnalyticsService.shared.trackError("clear_data_failed", error: error)
         }
-        SupabaseService.shared.localDataChanged()
+        account.localDataChanged()
         isClearingData = false
     }
 

@@ -67,6 +67,13 @@ final class FakeDatabase {
         }
     }
 
+    /// The weekly job that forgets rows deleted more than 90 days ago.
+    func purgeTombstones() {
+        for table in SyncTable.allCases {
+            tables[table] = tables[table]?.filter { $0.value["deleted_at"] is NSNull }
+        }
+    }
+
     func pull<R: SyncRow>(_: R.Type, userId: UUID, from position: PullPosition, limit: Int) throws -> [R] {
         pullCount += 1
         if let failure = pullFailures[R.table]?.popFirst() { throw failure }
@@ -139,6 +146,9 @@ final class FakeGateway: AccountGateway {
     func signInWithApple(idToken: String, nonce: String, fullName: String?) async throws -> AuthUser {
         try XCTUnwrap(nextUser)
     }
+
+    var usesApple = false
+    func hasAppleIdentity() async -> Bool { usesApple }
 
     var signInFailure: (any Error)?
     func signIn(email: String, password: String) async throws -> AuthUser {

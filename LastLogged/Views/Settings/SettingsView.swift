@@ -1,3 +1,4 @@
+import AuthenticationServices
 import StoreKit
 import SwiftUI
 import SwiftData
@@ -8,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.authorizationController) private var authorizationController
     @State private var viewModel: SettingsViewModel?
     @State private var isManagingSubscription = false
     @State private var isImporting = false
@@ -70,7 +72,7 @@ struct SettingsView: View {
             ))
             .autocapitalization(.allCharacters)
             Button("Delete Permanently", role: .destructive) {
-                viewModel?.deleteAccount()
+                viewModel?.deleteAccount(requestAppleCode: appleCode)
             }
             .disabled(viewModel?.deleteConfirmationText != "DELETE")
             Button("Cancel", role: .cancel) {
@@ -78,6 +80,15 @@ struct SettingsView: View {
             }
         } message: {
             Text("This will permanently delete your account and all associated data. This action cannot be undone. Type DELETE to confirm.")
+        }
+        .alert("Delete Without Apple?", isPresented: Binding(
+            get: { viewModel?.asksToDeleteWithoutApple ?? false },
+            set: { viewModel?.asksToDeleteWithoutApple = $0 }
+        )) {
+            Button("Delete Permanently", role: .destructive) { viewModel?.deleteAccountWithoutApple() }
+            Button("Keep Account", role: .cancel) {}
+        } message: {
+            Text("Apple didn't confirm, so nothing was deleted yet. You can still delete your account. Last Logged will then stay in your Apple Account's list of apps until you remove it there, under Sign in with Apple.")
         }
         .confirmationDialog(
             "Sign Out and Lose Changes?",
@@ -104,6 +115,16 @@ struct SettingsView: View {
         ) {
             Button("OK") {}
         }
+    }
+
+    private struct NoAppleCode: Error {}
+
+    private func appleCode() async throws -> String {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        guard case .appleID(let credential) = try await authorizationController.performRequest(request),
+              let code = credential.authorizationCode.flatMap({ String(data: $0, encoding: .utf8) })
+        else { throw NoAppleCode() }
+        return code
     }
 
     // MARK: - Settings Form
@@ -362,7 +383,7 @@ struct SettingsView: View {
             .tint(UrgencyLevel.overdue.color)
             .foregroundStyle(UrgencyLevel.overdue.color)
             .disabled(viewModel.isClearingData)
-            .accessibilityHint("Permanently deletes all trackers and history")
+            .accessibilityHint("Permanently deletes all trackers, history and your own categories")
             .confirmationDialog(
                 "Clear All Data?",
                 isPresented: Binding(
@@ -375,7 +396,7 @@ struct SettingsView: View {
                     viewModel.clearAllData()
                 }
             } message: {
-                Text("This permanently deletes all your trackers and history. If you are signed in, it deletes them from your account and your other devices too.")
+                Text("This permanently deletes all your trackers, their history and the categories you made. If you're signed in, it deletes them from your account and your other devices too.")
             }
         } header: {
             Text("Data")
@@ -404,7 +425,7 @@ struct SettingsView: View {
             }
 
             Link(destination: AppLinks.support) {
-                Label("Contact Support", systemImage: "envelope")
+                Label("Contact Support", systemImage: "questionmark.circle")
             }
         }
     }

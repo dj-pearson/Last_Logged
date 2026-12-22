@@ -23,12 +23,18 @@ struct EdgeFunctions: Sendable {
 
     /// Succeeds only when the server confirms with a 200. Anything else leaves the
     /// account, and the local data, as they were.
-    func deleteAccount(accessToken: String) async throws {
+    ///
+    /// - Parameter appleCode: lets the server revoke the user's Apple token. Apple's
+    ///   codes work once and for five minutes, so ask for a new one each time.
+    func deleteAccount(accessToken: String, appleCode: String? = nil) async throws {
         guard let url = url(for: .deleteAccount) else { throw AccountError.notAvailable }
-        var request = URLRequest(url: url, timeoutInterval: 30)
+        var request = URLRequest(url: url, timeoutInterval: 60)
         request.httpMethod = "POST"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let appleCode {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(["apple_authorization_code": appleCode])
+        }
 
         let status: Int
         do {
