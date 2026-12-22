@@ -81,6 +81,17 @@ final class SyncPolicyTests: XCTestCase {
         XCTAssertEqual(SyncPolicy.advancedCursor(cursor, seen: nil), cursor)
     }
 
+    func testOnlyALongAbsenceNeedsEverythingAgain() {
+        let now = Date(timeIntervalSince1970: 1_000_000_000)
+        func away(days: Double) -> Bool {
+            SyncPolicy.needsFullResync(lastSyncedAt: now.addingTimeInterval(-days * 86_400), now: now)
+        }
+        XCTAssertFalse(away(days: 0))
+        XCTAssertFalse(away(days: 89.9))
+        XCTAssertTrue(away(days: 90))
+        XCTAssertFalse(SyncPolicy.needsFullResync(lastSyncedAt: nil, now: now), "the first sync has its own rules")
+    }
+
     func testOnlyAnUnsentNewerEditBeatsTheServer() {
         let old = Date(timeIntervalSince1970: 1), new = Date(timeIntervalSince1970: 2)
         XCTAssertTrue(SyncPolicy.keepsLocalRow(hasUnsentEdit: true, localEdit: new, remoteEdit: old))

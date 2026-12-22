@@ -9,6 +9,15 @@ enum SyncPolicy {
     /// when its transaction starts, not when it becomes visible.
     static let cursorOverlap: TimeInterval = 5 * 60
 
+    /// The server forgets deletions after this long, so a phone that has been away
+    /// longer can't learn about them from the cursor on.
+    static let tombstoneLifetime: TimeInterval = 90 * 86_400
+
+    static func needsFullResync(lastSyncedAt: Date?, now: Date) -> Bool {
+        guard let lastSyncedAt else { return false }
+        return now.timeIntervalSince(lastSyncedAt) >= tombstoneLifetime
+    }
+
     /// Last edit wins. A local row survives a pull only when it has an edit the
     /// server hasn't seen and that edit is newer.
     static func keepsLocalRow(hasUnsentEdit: Bool, localEdit: Date, remoteEdit: Date) -> Bool {

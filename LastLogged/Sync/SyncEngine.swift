@@ -32,7 +32,11 @@ final class SyncEngine {
     func run(authId: UUID, userId: UUID) async throws -> Report {
         let state = try ownedState(authId)
         let isFirstPass = state.needsFullPull
-        let start = (state.categoryCursor, state.trackerCursor, state.logCursor)
+        // The stored cursors stay as they are until the pass has succeeded, so a full
+        // pull that fails halfway starts over.
+        let isResync = SyncPolicy.needsFullResync(lastSyncedAt: state.lastSyncedAt, now: Date())
+        let start: (Date?, Date?, Date?) = isResync
+            ? (nil, nil, nil) : (state.categoryCursor, state.trackerCursor, state.logCursor)
         var report = Report()
 
         let categories = try await pull(TrackerCategory.self, since: start.0, authId: authId, userId: userId)
@@ -40,6 +44,11 @@ final class SyncEngine {
         let logs = try await pull(CompletionLog.self, since: start.2, authId: authId, userId: userId)
         report.pulled = categories.ids.count + trackers.ids.count + logs.ids.count
 
+        if isResync {
+            try dropForgottenRows(
+                categoryIds: categories.ids, trackerIds: trackers.ids, logIds: logs.ids
+            )
+        }
         try mergeDuplicateCategories(remoteIds: categories.ids, isFirstPass: isFirstPass)
         if isFirstPass {
             try dropRepeatedStarters(remoteIds: trackers.ids)
@@ -131,6 +140,49 @@ final class SyncEngine {
     }
 
     // MARK: - Reconcile
+
+    /// After a full pull, a synced row the server didn't send was deleted elsewhere so
+    /// long ago that the server has forgotten it. Unsent changes stay, and are moved off
+    /// anything that is gone.
+    private func dropForgottenRows(categoryIds: Set<UUID>, trackerIds: Set<UUID>, logIds: Set<UUID>) throws {
+        try dropForgotten(TrackerCategory.self, except: categoryIds)
+        try dropForgotten(TrackerItem.self, except: trackerIds)
+        try dropForgotten(CompletionLog.self, except: logIds)
+
+        let liveTrackers = try context.fetch(TrackerStore.liveTrackers())
+        let trackersLeft = Set(liveTrackers.map(\.id))
+        // The server refuses a log without its tracker, and nobody could see it here.
+        for log in try context.fetch(TrackerStore.liveLogs())
+        where !trackersLeft.contains(log.trackerItemId) && !trackerIds.contains(log.trackerItemId) {
+            discard(log, isKnownToServer: false)
+        }
+
+        var categories = try context.fetch(TrackerStore.liveCategories())
+        let categoriesLeft = Set(categories.map(\.id))
+        let homeless = liveTrackers.filter {
+            !categoriesLeft.contains($0.categoryId) && !categoryIds.contains($0.categoryId)
+        }
+        guard !homeless.isEmpty else { return }
+        if categories.isEmpty {
+            DataSeeder.insertDefaultCategories(in: context)
+            categories = try context.fetch(TrackerStore.liveCategories())
+        }
+        for tracker in homeless {
+            tracker.categoryId = categories[0].id
+            tracker.markEdited()
+        }
+    }
+
+    private func dropForgotten<Model: SyncableModel>(_: Model.Type, except ids: Set<UUID>) throws {
+        // An unsent deletion of something the server doesn't have is already done.
+        for model in try context.fetch(Model.notSynced()) where model.deletedAt != nil && !ids.contains(model.id) {
+            model.syncStatus = .synced
+        }
+        for model in try context.fetch(Model.withStatus(.synced))
+        where model.deletedAt == nil && !ids.contains(model.id) {
+            discard(model, isKnownToServer: false)
+        }
+    }
 
     private func mergeDuplicateCategories(remoteIds: Set<UUID>, isFirstPass: Bool) throws {
         let categories = try context.fetch(TrackerStore.liveCategories())

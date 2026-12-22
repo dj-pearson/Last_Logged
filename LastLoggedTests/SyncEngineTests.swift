@@ -256,6 +256,111 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(try second.categories().count, 6)
     }
 
+    // MARK: - Away for 90 days
+
+    /// Two phones share "Oil" and "Filter", each logged once. While the second is away
+    /// the first deletes "Oil", and the server forgets that it ever existed.
+    private func phoneThatMissedADeletion(
+        before change: (Phone) throws -> Void = { _ in }
+    ) async throws -> (first: Phone, second: Phone) {
+        let first = try await signedInPhone()
+        for name in ["Oil", "Filter"] {
+            TrackerStore.logCompletion(for: try first.addTracker(name), in: first.context)
+        }
+        await first.service.sync()
+        let second = try await signedInPhone()
+        XCTAssertEqual(try second.logs().count, 2)
+        try change(second)
+        try second.context.save()
+
+        let oil = try XCTUnwrap(first.trackers().first { $0.name == "Oil" })
+        try TrackerStore.deleteTracker(oil, in: first.context)
+        await first.service.sync()
+        database.purgeTombstones()
+        return (first, second)
+    }
+
+    private func wasAway(_ phone: Phone, days: Double) throws {
+        try SyncState.current(in: phone.context).lastSyncedAt = Date(timeIntervalSinceNow: -days * 86_400)
+        try phone.context.save()
+    }
+
+    func testALongAbsenceDropsWhatTheServerHasForgotten() async throws {
+        let (_, second) = try await phoneThatMissedADeletion()
+        try wasAway(second, days: 91)
+        database.resetCounters()
+        await second.service.sync()
+
+        XCTAssertNil(second.service.lastFailure)
+        XCTAssertEqual(try second.trackers().map(\.name), ["Filter"])
+        XCTAssertEqual(try second.logs().count, 1)
+        XCTAssertEqual(try second.categories().count, 6)
+        XCTAssertTrue(database.pushes.isEmpty, "nothing deleted is sent back")
+        XCTAssertEqual(second.service.unsentCount, 0)
+    }
+
+    func testAShortAbsenceDropsNothing() async throws {
+        let (_, second) = try await phoneThatMissedADeletion()
+        try wasAway(second, days: 80)
+        await second.service.sync()
+        XCTAssertEqual(try second.trackers().count, 2)
+    }
+
+    func testAFailedResyncStartsOver() async throws {
+        let (_, second) = try await phoneThatMissedADeletion()
+        try wasAway(second, days: 91)
+        database.pullFailures[.logs] = [.permanent("http_400")]
+        await second.service.sync()
+        XCTAssertEqual(try second.trackers().count, 2, "nothing is dropped on half the evidence")
+
+        await second.service.sync()
+        XCTAssertEqual(try second.trackers().map(\.name), ["Filter"])
+    }
+
+    func testUnsentWorkSurvivesALongAbsence() async throws {
+        var forgottenLog: UUID?
+        let (_, second) = try await phoneThatMissedADeletion { phone in
+            let oil = try XCTUnwrap(phone.trackers().first { $0.name == "Oil" })
+            let filter = try XCTUnwrap(phone.trackers().first { $0.name == "Filter" })
+            forgottenLog = TrackerStore.logCompletion(for: oil, in: phone.context).id
+            // Only the log is unsent, as when another phone has sent the tracker since.
+            oil.syncStatus = .synced
+            TrackerStore.logCompletion(for: filter, in: phone.context)
+            _ = try phone.addTracker("Haircut")
+        }
+        try wasAway(second, days: 91)
+        await second.service.sync()
+
+        XCTAssertEqual(Set(try second.trackers().map(\.name)), ["Filter", "Haircut"])
+        XCTAssertEqual(try second.logs().count, 2)
+        XCTAssertEqual(database.liveRows(.trackers).count, 2)
+        XCTAssertNil(database.row(.logs, try XCTUnwrap(forgottenLog)), "its tracker is gone")
+        XCTAssertEqual(second.service.unsentCount, 0)
+    }
+
+    func testATrackerWhoseCategoryIsForgottenMovesToAnother() async throws {
+        let first = try await signedInPhone()
+        let attic = try TrackerStore.createCategory(
+            name: "Attic", iconName: "house.fill", colorHex: "#1A8A7A", in: first.context
+        )
+        try first.context.save()
+        await first.service.sync()
+        let second = try await signedInPhone()
+        let item = try second.addTracker("Dust")
+        item.categoryId = attic.id
+        try second.context.save()
+
+        try TrackerStore.deleteCategory(attic, movingTrackersTo: try first.categories()[0], in: first.context)
+        await first.service.sync()
+        database.purgeTombstones()
+        try wasAway(second, days: 91)
+        await second.service.sync()
+
+        XCTAssertEqual(try second.categories().count, 6)
+        XCTAssertTrue(try second.categories().map(\.id).contains(item.categoryId))
+        XCTAssertNotNil(database.row(.trackers, item.id))
+    }
+
     // MARK: - Second device
 
     func testTwoFreshPhonesEndUpWithSixCategories() async throws {
