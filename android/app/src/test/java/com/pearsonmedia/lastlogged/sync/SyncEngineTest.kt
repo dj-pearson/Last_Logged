@@ -360,7 +360,12 @@ class SyncEngineTest {
         val mine = phone.repository.createItem("Offline edit", "cat", 30, "checklist")
         server.tables.getValue(SyncTables.LOGS).remove("log-00001")
 
-        phone.clock += com.pearsonmedia.lastlogged.data.sync.SyncEngine.MAX_CURSOR_AGE_MS + 1
+        // A moment short of 90 days the cursor still works, and says nothing of missing rows.
+        phone.clock += 90 * 86_400_000L - 1
+        phone.syncAs(ALICE)
+        assertEquals(2, phone.repository.getLogCountForTracker("item"))
+
+        phone.clock += 90 * 86_400_000L
         phone.syncAs(ALICE)
         assertEquals(1, phone.repository.getLogCountForTracker("item"))
         assertNotNull(phone.repository.getItemById(mine.id))

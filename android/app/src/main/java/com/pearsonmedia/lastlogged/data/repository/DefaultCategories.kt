@@ -2,6 +2,7 @@ package com.pearsonmedia.lastlogged.data.repository
 
 import androidx.room.withTransaction
 import com.pearsonmedia.lastlogged.data.local.AppDatabase
+import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.util.CategoryTemplates
 import java.util.UUID
@@ -32,6 +33,22 @@ object DefaultCategories {
             db.syncDao().upsertCategories(missing)
             (live + missing).associate { it.name to it.id }
         }
+
+    /** The server and the export file both require a category on every tracker. */
+    suspend fun fileUncategorized(db: AppDatabase, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        val items = db.syncDao().getItemsWithoutCategory()
+        if (items.isEmpty()) return@withTransaction
+        val general = generalCategoryId(db, now)
+        db.syncDao().upsertItems(
+            items.map {
+                it.copy(
+                    categoryId = general,
+                    syncStatus = SyncStatus.PENDING,
+                    updatedAt = maxOf(now, it.updatedAt + 1)
+                )
+            }
+        )
+    }
 
     /** The server refuses a tracker without a category, so this is the fallback. */
     suspend fun generalCategoryId(db: AppDatabase, now: Long = System.currentTimeMillis()): String =

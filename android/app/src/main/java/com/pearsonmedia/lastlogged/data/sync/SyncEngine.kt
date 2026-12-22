@@ -43,13 +43,13 @@ class SyncEngine(
 
         // The server purges tombstones after 90 days. A phone that was away for long
         // may have missed some, so it reads everything and drops what's gone.
-        val isStale = state.lastSyncedAt != null && clock() - state.lastSyncedAt > MAX_CURSOR_AGE_MS
+        val isStale = state.lastSyncedAt != null && clock() - state.lastSyncedAt >= MAX_CURSOR_AGE_MS
         val pull = Pull(since = state.cursor?.takeUnless { isStale }?.let(::overlapStart))
         pull.run()
         if (isStale && pull.orphans == 0) pull.dropRowsMissingOnServer()
 
         if (state.cursor == null) mergeFirstSync()
-        fileUncategorized()
+        DefaultCategories.fileUncategorized(db, clock())
 
         val push = Push(userId)
         push.run()
@@ -257,24 +257,6 @@ class SyncEngine(
 
     private fun TrackerItem.isStarter() = STARTER_NAMES.any { it.sameNameAs(name) }
 
-    /** The server requires a category on every tracker. */
-    private suspend fun fileUncategorized() {
-        val items = dao.getItemsWithoutCategory()
-        if (items.isEmpty()) return
-        db.withTransaction {
-            val general = DefaultCategories.generalCategoryId(db, clock())
-            dao.upsertItems(
-                dao.getItemsWithoutCategory().map {
-                    it.copy(
-                        categoryId = general,
-                        syncStatus = SyncStatus.PENDING,
-                        updatedAt = maxOf(clock(), it.updatedAt + 1)
-                    )
-                }
-            )
-        }
-    }
-
     // --- Push ---
 
     private inner class Push(private val userId: String) {
@@ -339,7 +321,7 @@ class SyncEngine(
         private const val TAG = "SyncEngine"
         const val PAGE_SIZE = 500
         const val PUSH_BATCH = 200
-        internal val MAX_CURSOR_AGE_MS = Duration.ofDays(60).toMillis()
+        internal val MAX_CURSOR_AGE_MS = Duration.ofDays(90).toMillis()
 
         /** Covers rows whose transaction committed after a later one was read. */
         private val CURSOR_OVERLAP = Duration.ofMinutes(5)

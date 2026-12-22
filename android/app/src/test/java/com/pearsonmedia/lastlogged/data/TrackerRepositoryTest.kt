@@ -9,6 +9,7 @@ import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.util.CategoryTemplates
 import org.junit.Assert.fail
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import com.pearsonmedia.lastlogged.sync.inMemoryDatabase
 import io.mockk.mockk
 import kotlinx.coroutines.flow.first
@@ -20,6 +21,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.pearsonmedia.lastlogged.repoFile
+import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class TrackerRepositoryTest {
@@ -183,6 +186,42 @@ class TrackerRepositoryTest {
         repository.clock = { 1_004 * day }
         assertEquals(0, repository.observeStats(item.id).first().streak)
         assertEquals(150, repository.countLogsBeyond(10))
+    }
+
+    @Test
+    fun `usual gap and streak match the cases shared with iOS`() = runBlocking {
+        val day = 86_400_000L
+        val vectors = JSONObject(repoFile("LastLoggedTests/stats-vectors.json").readText())
+        suspend fun check(name: String, interval: Int?, logs: List<Double>, expected: List<Pair<Double, LogStats>>) {
+            repository.clock = { 9_000 * day }
+            val item = repository.createItem(name, null, interval, "air")
+            logs.forEach { repository.logCompletionAt(item.id, 1_000 * day + (it * day).roundToLong()) }
+            for ((now, stats) in expected) {
+                repository.clock = { 1_000 * day + (now * day).roundToLong() }
+                assertEquals("$name, day $now", stats, repository.observeStats(item.id).first())
+            }
+        }
+
+        val cases = vectors.getJSONArray("cases")
+        assertTrue(cases.length() >= 10)
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONObject(i)
+            fun int(key: String) = if (case.isNull(key)) null else case.getInt(key)
+            val logs = case.getJSONArray("logs")
+            check(
+                case.getString("name"), int("interval"), List(logs.length()) { logs.getDouble(it) },
+                listOf(case.getDouble("now") to LogStats(int("total")!!, int("streak")!!, int("average")))
+            )
+        }
+
+        val generated = vectors.getJSONObject("generated")
+        fun expected(streak: String) =
+            LogStats(generated.getInt("total"), generated.getInt(streak), generated.getInt("average"))
+        check(
+            "generated", generated.getInt("interval"),
+            List(150) { 1_000.0 - 2 * it } + List(10) { 600.0 - 2 * it },
+            listOf(1_000.0 to expected("streakAt1000"), 1_004.0 to expected("streakAt1004"))
+        )
     }
 
     @Test
