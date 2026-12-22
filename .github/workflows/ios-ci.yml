@@ -114,8 +114,12 @@ jobs:
       # build-for-testing compiles both the app and LastLoggedTests, so a
       # separate build step would just duplicate the work.
       - name: Build & Run Tests
+        env:
+          # xcodebuild hands this to the tests as SCREENSHOT_DIR.
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
         run: |
           set -o pipefail
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
           xcodebuild test \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
@@ -152,6 +156,14 @@ jobs:
                       print(body["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
           EOF
           done
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
 
       - name: Upload test results
         if: always()

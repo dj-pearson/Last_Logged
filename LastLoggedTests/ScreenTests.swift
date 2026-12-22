@@ -1,0 +1,163 @@
+import SwiftData
+import SwiftUI
+import XCTest
+@testable import LastLogged
+
+/// Puts the main screens in a real window, in both appearances and at the largest
+/// text size. CI keeps the pictures, so a change can be looked at without a Mac.
+@MainActor
+final class ScreenTests: XCTestCase {
+    private var phone: Phone!
+
+    override func setUp() async throws {
+        phone = try Phone(FakeDatabase())
+        try fill()
+    }
+
+    override func tearDown() async throws {
+        // Let the last screen go before its database does.
+        try await Task.sleep(for: .milliseconds(200))
+        phone = nil
+    }
+
+    private func fill() throws {
+        let categories = try phone.categories()
+        func add(_ name: String, _ icon: String, category: UUID, every days: Int?, daysAgo: [Int]) throws {
+            let item = try TrackerStore.createTrackers(
+                [.init(name: name, categoryId: category, reminderIntervalDays: days, iconName: icon)],
+                isPremium: true, in: phone.context
+            )[0]
+            for day in daysAgo {
+                TrackerStore.logCompletion(
+                    for: item, at: Date().addingTimeInterval(-Double(day) * 86_400), in: phone.context
+                )
+            }
+        }
+        try add("Oil Change", "oilcan.fill", category: categories[2].id, every: 90, daysAgo: Array(stride(from: 100, to: 1400, by: 100)))
+        try add("Haircut", "scissors", category: categories[3].id, every: 42, daysAgo: [3])
+        try add("Call Parents", "phone.fill", category: UUID(), every: 14, daysAgo: [])
+        try phone.context.save()
+    }
+
+    private func show(_ name: String, _ view: some View, largeText: Bool = true) async throws {
+        try await capture(name, view)
+        try await capture("\(name)-dark", view, dark: true)
+        if largeText { try await capture("\(name)-large", view, size: .accessibility3) }
+    }
+
+    private func capture(
+        _ name: String, _ view: some View, dark: Bool = false, size: DynamicTypeSize = .large
+    ) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
+        window.rootViewController = UIHostingController(
+            rootView: view.dynamicTypeSize(size).modelContainer(phone.container)
+        )
+        window.windowLevel = .alert + 2
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(700))
+
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let data = try XCTUnwrap(image.pngData())
+        XCTAssertGreaterThan(data.count, 10_000, "\(name) looks empty")
+        if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
+            try data.write(to: URL(filePath: directory).appending(path: "\(name).png"))
+        }
+    }
+
+    // MARK: - Screens
+
+    func testOnboarding() async throws {
+        for page in 0...2 {
+            let viewModel = OnboardingViewModel(
+                modelContext: phone.context, defaults: UserDefaults(suiteName: "screens")!, isPremium: { false }
+            )
+            viewModel.groups.flatMap(\.starters).prefix(2).forEach(viewModel.toggle)
+            viewModel.currentPage = page
+            try await show("onboarding-\(page + 1)", OnboardingView(viewModel: viewModel))
+        }
+    }
+
+    func testHome() async throws {
+        try await show("home", HomeView())
+    }
+
+    func testDetail() async throws {
+        let item = try XCTUnwrap(phone.trackers().first { $0.name == "Oil Change" })
+        try await show("detail", NavigationStack { TrackerDetailView(item: item) })
+    }
+
+    func testForms() async throws {
+        let home = HomeViewModel(modelContext: phone.context, isPremium: { false })
+        try await show("new-tracker", AddTrackerView(viewModel: home))
+        try await show("templates", TemplatePickerView(viewModel: home))
+    }
+
+    func testSettingsAndAccount() async throws {
+        try await show("settings", SettingsView())
+        try await show("account", AuthView())
+        try await show("reminder-offer", ReminderOfferView())
+    }
+
+    func testPaywall() async throws {
+        let client = FakePurchases()
+        let year = BillingPeriod(value: 1, unit: .year), month = BillingPeriod(value: 1, unit: .month)
+        let trial = IntroOffer(
+            kind: .freeTrial, priceText: "$0.00", period: BillingPeriod(value: 1, unit: .week), periodCount: 1
+        )
+        client.available = [
+            PlanOffer(plan: .annual, price: 24.99, priceText: "$24.99", currencyCode: "USD", period: year, intro: trial),
+            PlanOffer(plan: .monthly, price: 3.99, priceText: "$3.99", currencyCode: "USD", period: month, intro: trial),
+            PlanOffer(plan: .lifetime, price: 59.99, priceText: "$59.99", currencyCode: "USD", period: nil, intro: nil),
+        ]
+        func model() -> PaywallModel {
+            PaywallModel(purchases: RevenueCatService(client: client, cache: CacheBox().cache))
+        }
+        try await show("paywall", PaywallView(model: model()))
+        client.failure = .offline
+        try await show("paywall-offline", PaywallView(model: model()), largeText: false)
+        client.failure = nil
+        client.outcome = .pending
+        let pending = model()
+        await pending.load()
+        await pending.buy()
+        try await show("paywall-pending", PaywallView(model: pending), largeText: false)
+    }
+
+    /// Sheets and alerts are above anything drawn inside the app's own window.
+    func testTheLockIsAWindowAboveEverything() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let defaults = UserDefaults(suiteName: "screens-lock")!
+        defaults.set(true, forKey: "biometricLockEnabled")
+        let lock = BiometricService(authenticator: DenyingAuthenticator(), defaults: defaults)
+        let windows = AppLockWindows(lock: lock)
+        windows.start()
+        lock.didEnterBackground()
+
+        let cover = try XCTUnwrap(scene.windows.filter { !$0.isHidden }.max { $0.windowLevel < $1.windowLevel })
+        XCTAssertGreaterThan(cover.windowLevel, .alert)
+        XCTAssertTrue(cover.accessibilityViewIsModal)
+        XCTAssertEqual(cover.bounds.size, scene.screen.bounds.size)
+        try await Task.sleep(for: .milliseconds(500))
+        let image = UIGraphicsImageRenderer(bounds: cover.bounds).image { _ in
+            cover.drawHierarchy(in: cover.bounds, afterScreenUpdates: true)
+        }
+        if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
+            try image.pngData()?.write(to: URL(filePath: directory).appending(path: "locked.png"))
+        }
+
+        // Leave nothing over the other tests.
+        defaults.removeObject(forKey: "biometricLockEnabled")
+        cover.isHidden = true
+        withExtendedLifetime(windows) {}
+    }
+}
+
+private struct DenyingAuthenticator: DeviceAuthenticator {
+    let method = UnlockMethod.faceID
+    func authenticate(reason: String) async -> Bool { false }
+}

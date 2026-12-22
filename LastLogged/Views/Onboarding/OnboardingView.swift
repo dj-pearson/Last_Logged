@@ -6,6 +6,10 @@ struct OnboardingView: View {
     @State private var viewModel: OnboardingViewModel?
     @State private var showingAuth = false
 
+    init(viewModel: OnboardingViewModel? = nil) {
+        _viewModel = State(initialValue: viewModel)
+    }
+
     var body: some View {
         Group {
             if let viewModel {

@@ -2,7 +2,11 @@ import SwiftUI
 
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var model = PaywallModel()
+    @State private var model: PaywallModel
+
+    init(model: PaywallModel = PaywallModel()) {
+        _model = State(initialValue: model)
+    }
 
     var body: some View {
         NavigationStack {

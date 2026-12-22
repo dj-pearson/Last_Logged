@@ -123,6 +123,7 @@
 		B06D18B69A0E084156E6DD32 /* PaywallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEA7847A4D35927743CB69CF /* PaywallTests.swift */; };
 		B072AF0F7F0E3A5D03F0F8ED /* AppLockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B522D5D4E5FD955FAEC1A93B /* AppLockTests.swift */; };
 		B316D567759DA9B56F0663D9 /* DeepLinkRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF4739DB2A4B79A2F0DC3DD /* DeepLinkRouterTests.swift */; };
+		B18657A71881735AE8A829B0 /* ScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A46F5C0D8182E43892AD38 /* ScreenTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -258,6 +259,7 @@
 		BEA7847A4D35927743CB69CF /* PaywallTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallTests.swift; sourceTree = "<group>"; };
 		B522D5D4E5FD955FAEC1A93B /* AppLockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockTests.swift; sourceTree = "<group>"; };
 		BAF4739DB2A4B79A2F0DC3DD /* DeepLinkRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkRouterTests.swift; sourceTree = "<group>"; };
+		B3A46F5C0D8182E43892AD38 /* ScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -291,6 +293,7 @@
 		A3000000000000000000001A /* LastLoggedTests */ = {
 			isa = PBXGroup;
 			children = (
+				B3A46F5C0D8182E43892AD38 /* ScreenTests.swift */,
 				BAF4739DB2A4B79A2F0DC3DD /* DeepLinkRouterTests.swift */,
 				B522D5D4E5FD955FAEC1A93B /* AppLockTests.swift */,
 				BEA7847A4D35927743CB69CF /* PaywallTests.swift */,
@@ -703,6 +706,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B18657A71881735AE8A829B0 /* ScreenTests.swift in Sources */,
 				B316D567759DA9B56F0663D9 /* DeepLinkRouterTests.swift in Sources */,
 				B072AF0F7F0E3A5D03F0F8ED /* AppLockTests.swift in Sources */,
 				B06D18B69A0E084156E6DD32 /* PaywallTests.swift in Sources */,
