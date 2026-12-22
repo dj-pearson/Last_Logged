@@ -148,19 +148,35 @@ class SyncEngine(
             db.withTransaction { touchedItems.forEach { dao.recomputeLastCompleted(it) } }
         }
 
-        /** Only after a full read. Unsynced rows stay, and so do trackers with unsynced logs. */
+        /**
+         * Only after a full read. A row the server doesn't send was deleted so long ago that it
+         * has forgotten it. Unsynced rows stay, moved off a category that is gone. Entries go
+         * with their tracker: the server would refuse them.
+         */
         suspend fun dropRowsMissingOnServer() = db.withTransaction {
-            val logs = dao.getAllLogs()
-            logs.filter { it.syncStatus == SyncStatus.SYNCED && it.id !in seen }
+            // An unsent deletion of something the server doesn't have is already done.
+            fun isForgotten(id: String, status: SyncStatus, deletedAt: Long?) =
+                id !in seen && (status == SyncStatus.SYNCED || deletedAt != null)
+            dao.getAllLogs().filter { isForgotten(it.id, it.syncStatus, it.deletedAt) }
                 .forEach { dao.hardDeleteLog(it.id) }
-            val keep = logs.filter { it.syncStatus != SyncStatus.SYNCED }.map { it.trackerItemId }.toSet()
-            dao.getAllItems()
-                .filter { it.syncStatus == SyncStatus.SYNCED && it.id !in seen && it.id !in keep }
+            dao.getAllItems().filter { isForgotten(it.id, it.syncStatus, it.deletedAt) }
                 .forEach { dao.hardDeleteItem(it.id) }
-            val used = dao.getAllItems().mapNotNull { it.categoryId }.toSet()
-            dao.getAllCategories()
-                .filter { it.syncStatus == SyncStatus.SYNCED && it.id !in seen && it.id !in used }
+            dao.getAllCategories().filter { isForgotten(it.id, it.syncStatus, it.deletedAt) }
                 .forEach { dao.hardDeleteCategory(it.id) }
+
+            val categories = dao.getAllCategories()
+            val known = categories.map { it.id }.toSet()
+            val homeless = dao.getAllItems().filter { it.categoryId != null && it.categoryId !in known }
+            if (homeless.isEmpty()) return@withTransaction
+            if (categories.none { it.deletedAt == null }) DefaultCategories.seed(db, clock())
+            val first = dao.getAllCategories().filter { it.deletedAt == null }.minBy { it.sortOrder }.id
+            dao.upsertItems(
+                homeless.map {
+                    it.copy(
+                        categoryId = first, syncStatus = SyncStatus.PENDING, updatedAt = maxOf(clock(), it.updatedAt + 1)
+                    )
+                }
+            )
         }
 
         private fun accepts(row: RemoteRow, localStatus: SyncStatus?, localEditedAt: Long?): Boolean {

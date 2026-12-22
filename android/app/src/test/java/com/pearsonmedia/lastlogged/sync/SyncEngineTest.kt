@@ -391,6 +391,30 @@ class SyncEngineTest {
         assertNotNull(phone.repository.getItemById(mine.id))
     }
 
+    @Test
+    fun `unsent work survives a long absence and reaches the server`() = runBlocking {
+        val attic = phone.repository.createCategory("Attic", "house.fill", "#1A8A7A")!!
+        val gone = phone.repository.createItem("Gone", null, 30, "checklist")
+        phone.syncAs(ALICE)
+        // Offline: an entry on one tracker, and a new one in a category of its own.
+        phone.repository.logCompletion(gone.id)
+        val dust = phone.repository.createItem("Dust", attic.id, 30, "checklist")
+        phone.repository.logCompletion(dust.id)
+        // Both were deleted elsewhere, so long ago that the server has forgotten them.
+        server.tables.getValue(SyncTables.TRACKERS).remove(gone.id)
+        server.tables.getValue(SyncTables.CATEGORIES).remove(attic.id)
+
+        phone.clock += 91 * 86_400_000L
+        assertEquals(0, phone.syncAs(ALICE).rejected)
+
+        assertEquals(listOf("Dust"), phone.repository.getActiveItems().first().map { it.name })
+        assertNull(phone.dao.getCategory(attic.id))
+        assertNotNull(phone.dao.getCategory(phone.repository.getItemById(dust.id)!!.categoryId!!))
+        assertEquals(listOf(dust.id), server.rows(SyncTables.TRACKERS).map { it.text("id") })
+        assertEquals(listOf(dust.id), server.rows(SyncTables.LOGS).map { it.text("tracker_item_id") })
+        assertEquals(0, phone.dao.countUnsynced())
+    }
+
     // --- Accounts ---
 
     @Test
