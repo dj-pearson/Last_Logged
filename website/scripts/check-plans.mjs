@@ -15,7 +15,7 @@ function number(source, pattern, label) {
 }
 
 const site = read('../src/config/site.ts');
-const swift = read('../../LastLogged/Views/Components/PaywallView.swift');
+const swift = read('../../LastLogged/Utilities/FreeTierLimits.swift');
 const kotlin = read('../../android/app/src/main/java/com/pearsonmedia/lastlogged/service/RevenueCatService.kt');
 
 for (const [what, sitePattern, swiftPattern, kotlinPattern] of [
