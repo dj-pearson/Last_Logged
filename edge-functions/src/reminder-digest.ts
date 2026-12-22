@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type apn from "@parse/node-apn";
 import { supabase } from "./supabase.js";
+import { cronAuth } from "./middleware.js";
 import { log, logError, logWarn } from "./logger.js";
 import {
   buildDigestNotification,
@@ -214,7 +215,7 @@ export async function sendReminderDigests(): Promise<{
   return stats;
 }
 
-reminderDigest.post("/send-reminder-digest", async (c) => {
+reminderDigest.post("/send-reminder-digest", cronAuth(), async (c) => {
   log("digest_start", {}, c);
   const stats = await sendReminderDigests();
   log("digest_complete", stats, c);

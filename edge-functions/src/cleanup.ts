@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { supabase } from "./supabase.js";
+import { cronAuth } from "./middleware.js";
 import { log, logError } from "./logger.js";
 
 export const cleanup = new Hono();
@@ -86,7 +87,7 @@ export async function runCleanup(): Promise<{
   return stats;
 }
 
-cleanup.post("/cleanup-old-data", async (c) => {
+cleanup.post("/cleanup-old-data", cronAuth(), async (c) => {
   log("cleanup_start", {}, c);
   try {
     const stats = await runCleanup();

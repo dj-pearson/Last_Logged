@@ -1,6 +1,7 @@
 import { Context, Next } from "hono";
 import { logWarn } from "./logger.js";
 import { supabase } from "./supabase.js";
+import { secureCompare } from "./secure-compare.js";
 
 // ============================================================
 // Rate Limiting Middleware (shared store, per-IP)
@@ -211,6 +212,11 @@ export async function requestLogger(c: Context, next: Next) {
 // Cron Secret Authentication (for manual digest triggers)
 // ============================================================
 
+/**
+ * Pass this to the route itself: `router.post(path, cronAuth(), handler)`.
+ * Hono runs middleware in registration order, so a later `router.use(path,
+ * cronAuth())` on a router whose handlers are already registered never runs.
+ */
 export function cronAuth() {
   return async (c: Context, next: Next) => {
     const cronSecret = process.env.CRON_SECRET;
@@ -220,7 +226,7 @@ export function cronAuth() {
     }
 
     const authHeader = c.req.header("Authorization") ?? "";
-    if (authHeader !== `Bearer ${cronSecret}`) {
+    if (!secureCompare(authHeader, `Bearer ${cronSecret}`)) {
       return c.json({ error: "Unauthorized" }, 401);
     }
 
