@@ -49,11 +49,11 @@ Start from a list of templates or type your own.
 
 HOW IT WORKS
 • One tap logs it. Add a note or pick an earlier date if you need to
-• An icon and a color show what's on track, due soon and overdue
+• Colors show what's on track, due soon and overdue
 • Reminders at any interval from one day up
 • Home Screen widgets show what's overdue, and the larger ones log with a tap
 • A Live Activity confirms what you just logged
-• The history of each tracker, with your usual gap between logs
+• The history of each tracker, with the date of each log
 
 YOURS TO KEEP
 • Works without a connection and without an account

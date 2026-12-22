@@ -9,7 +9,7 @@ as it is. Sizes were checked against Apple's and Google's own pages in December 
 |---|---|---|
 | 1 | Home, trackers in several categories, one of them overdue | When did I last…? |
 | 2 | Home straight after a tap, with the undo message showing | One tap logs it |
-| 3 | Tracker detail with a few months of history | See how long it really takes you |
+| 3 | Tracker detail with a few months of history | Every time you did it |
 | 4 | Home screen with a widget | Overdue, at a glance |
 | 5 | The template list | Start from a list, or type your own |
 | 6 | A reminder on the lock screen | A nudge when it's due |

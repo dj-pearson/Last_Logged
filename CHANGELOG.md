@@ -10,7 +10,7 @@ The first release of the iOS app, the Android app, the backend and lastlogged.co
 ### Apps
 
 - Log a tracker with one tap, undo it, add a note, or pick an earlier date.
-- See what's on track, due soon and overdue, with an icon and words as well as color.
+- See at a glance what's on track, due soon and overdue.
 - Reminders at any interval, home screen widgets, and a Live Activity on iOS.
 - Optional account with sync between iPhone, iPad and Android. Everything works offline and signed out.
 - Free plan with five active trackers and the last ten entries of each. Premium lifts both limits and adds the larger widgets.
