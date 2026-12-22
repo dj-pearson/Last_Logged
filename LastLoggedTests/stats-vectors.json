@@ -1,0 +1,19 @@
+{
+  "about": "Shared by the statistics tests of the iOS and Android apps. Logs and now are days since an arbitrary start, as decimals; interval is the reminder in days.",
+  "cases": [
+    {"name": "nothing logged", "interval": 30, "logs": [], "now": 10, "total": 0, "streak": 0, "average": null},
+    {"name": "one log", "interval": 30, "logs": [5], "now": 10, "total": 1, "streak": 1, "average": null},
+    {"name": "one log, long ago", "interval": 30, "logs": [5], "now": 51, "total": 1, "streak": 0, "average": null},
+    {"name": "every gap in time", "interval": 7, "logs": [30, 23, 16, 9], "now": 31, "total": 4, "streak": 4, "average": 7},
+    {"name": "exactly one and a half intervals still counts", "interval": 2, "logs": [10, 7, 4], "now": 13, "total": 3, "streak": 3, "average": 3},
+    {"name": "just over breaks it", "interval": 2, "logs": [10, 6.9, 4], "now": 12, "total": 3, "streak": 1, "average": 3},
+    {"name": "no reminder uses the usual gap", "interval": null, "logs": [30, 20, 10, 0], "now": 40, "total": 4, "streak": 4, "average": 10},
+    {"name": "no reminder and one log never lapses", "interval": null, "logs": [0], "now": 5000, "total": 1, "streak": 1, "average": null},
+    {"name": "the same day averages to at least one", "interval": 1, "logs": [3.1, 3.05, 3], "now": 3.2, "total": 3, "streak": 3, "average": 1},
+    {"name": "order of the logs doesn't matter", "interval": 7, "logs": [9, 30, 16, 23], "now": 31, "total": 4, "streak": 4, "average": 7}
+  ],
+  "generated": {
+    "about": "The case in Android's TrackerRepositoryTest: 150 logs at 1000 - 2i and 10 at 600 - 2i, every 2 days.",
+    "interval": 2, "total": 160, "average": 3, "streakAt1000": 150, "streakAt1004": 0
+  }
+}
