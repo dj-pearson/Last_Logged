@@ -54,9 +54,15 @@ enum ReminderScheduler {
         let plan = isOn ? ReminderPlan(trackers: trackers, time: time, now: now, calendar: calendar) : .empty
 
         // The new ones first. If this is cut short, old reminders are better than none.
-        for reminder in plan.reminders { await center.add(reminder) }
+        // Unless they don't fit next to the old ones: past 64, iOS drops whichever fires
+        // last without a word, and that can be one just added.
         let wanted = Set(plan.reminders.map(\.id))
-        center.removePending(await center.pendingIds().filter { !wanted.contains($0) })
+        let pending = await center.pendingIds()
+        let stale = pending.filter { !wanted.contains($0) }
+        let makesRoomFirst = wanted.union(pending).count > ReminderPlan.systemLimit
+        if makesRoomFirst { center.removePending(stale) }
+        for reminder in plan.reminders { await center.add(reminder) }
+        if !makesRoomFirst { center.removePending(stale) }
 
         let asking = Set(
             isOn ? trackers.filter { ReminderPlan.isAsking($0, now: now, calendar: calendar) }.map(\.id) : []

@@ -15,6 +15,8 @@ final class FakeActivityHost: LiveActivityHost {
         self.staleAt = staleAt
     }
     func end(id: String, removeAt: Date?) async {
+        // The system takes a moment, and other work runs meanwhile.
+        for _ in 0..<5 { await Task.yield() }
         active.removeAll { $0.id == id }
         removals.append(removeAt)
     }
@@ -57,6 +59,28 @@ final class ServicesTests: XCTestCase {
 
         host.isAllowed = false
         await manager.show(tracker: item, log: first)
+        XCTAssertTrue(host.active.isEmpty)
+        await manager.endAll()
+    }
+
+    func testTwoQuickLogsShowOnlyTheSecond() async throws {
+        let host = FakeActivityHost()
+        let manager = LiveActivityManager(host: host, sleep: { _ in try await Task.sleep(for: .seconds(60)) })
+        let item = TrackerItem(name: "Oil Change", categoryId: UUID())
+        let logs = (0..<4).map { _ in CompletionLog(trackerItemId: item.id) }
+        await manager.show(tracker: item, log: logs[0])
+
+        let first = Task { await manager.show(tracker: item, log: logs[1]) }
+        let second = Task { await manager.show(tracker: item, log: logs[2]) }
+        await first.value
+        await second.value
+        XCTAssertEqual(host.active.map(\.logId), [logs[2].id])
+
+        // Undone while the one before it is still being taken down.
+        let third = Task { await manager.show(tracker: item, log: logs[3]) }
+        await Task.yield()
+        await manager.logWasUndone(logs[3].id)
+        await third.value
         XCTAssertTrue(host.active.isEmpty)
         await manager.endAll()
     }

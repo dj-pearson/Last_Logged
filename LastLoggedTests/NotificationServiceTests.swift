@@ -20,6 +20,8 @@ final class FakeReminderCenter: ReminderCenter, @unchecked Sendable {
         get { lock.withLock { _delivered } }
         set { lock.withLock { _delivered = newValue } }
     }
+    /// Drop the last to fire past this many, as iOS does.
+    var limit = Int.max
     /// Two runs were adding and removing at the same time.
     var overlapped: Bool { lock.withLock { _overlapped } }
 
@@ -39,6 +41,9 @@ final class FakeReminderCenter: ReminderCenter, @unchecked Sendable {
         lock.withLock {
             running -= 1
             _pending[reminder.id] = reminder
+            if _pending.count > limit, let last = _pending.values.max(by: { $0.fireAt < $1.fireAt }) {
+                _pending[last.id] = nil
+            }
         }
     }
 
@@ -199,6 +204,23 @@ final class NotificationServiceTests: XCTestCase {
         await service.refreshAndWait()
         XCTAssertEqual(service.access, .denied)
         XCTAssertTrue(center.pending.isEmpty)
+    }
+
+    func testAFullListDoesNotPushOutTheReminderJustMoved() async throws {
+        center.limit = ReminderPlan.systemLimit
+        let past = Date().addingTimeInterval(-9 * 86_400)
+        // As many trackers as iOS has places, so there is no spare one for the new date.
+        let items = try (0..<ReminderPlan.systemLimit).map { try phone.addTracker("Tracker \($0)", interval: 10) }
+        for item in items { TrackerStore.logCompletion(for: item, at: past, in: phone.context) }
+        try phone.context.save()
+        await service.refreshAndWait()
+        XCTAssertEqual(Set(center.pending.map(\.trackerId)), Set(items.map(\.id)))
+
+        TrackerStore.logCompletion(for: items[0], in: phone.context)
+        try phone.context.save()
+        await service.refreshAndWait()
+        XCTAssertEqual(center.pending.count, ReminderPlan.systemLimit)
+        XCTAssertTrue(center.pending.contains { $0.trackerId == items[0].id }, "logged last, so due last")
     }
 
     // MARK: - Words

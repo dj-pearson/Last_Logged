@@ -30,6 +30,9 @@ final class LiveActivityManager {
     private let now: () -> Date
     private let sleep: @Sendable (TimeInterval) async throws -> Void
     private var timer: Task<Void, Never>?
+    /// The log about to be shown. Ending the previous activity takes a moment, and
+    /// another log, an undo or a sign-out may come in between.
+    private var upNext: UUID?
 
     init(
         host: any LiveActivityHost,
@@ -47,7 +50,11 @@ final class LiveActivityManager {
         let attributes = LastLoggedActivityAttributes(
             trackerId: tracker.id, logId: log.id, trackerName: tracker.name, iconName: tracker.iconName
         )
-        await endAll()
+        timer?.cancel()
+        upNext = attributes.logId
+        await endRunning()
+        guard upNext == attributes.logId else { return }
+        upNext = nil
         let started = now()
         do {
             try host.start(attributes, loggedAt: started, staleAt: started.addingTimeInterval(Self.lifetime))
@@ -65,6 +72,7 @@ final class LiveActivityManager {
     }
 
     func logWasUndone(_ logId: UUID) async {
+        if upNext == logId { upNext = nil }
         for activity in host.running() where activity.logId == logId {
             await host.end(id: activity.id, removeAt: nil)
         }
@@ -88,6 +96,11 @@ final class LiveActivityManager {
     func endAll() async {
         timer?.cancel()
         timer = nil
+        upNext = nil
+        await endRunning()
+    }
+
+    private func endRunning() async {
         for activity in host.running() { await host.end(id: activity.id, removeAt: nil) }
     }
 
