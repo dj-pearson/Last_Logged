@@ -7,19 +7,40 @@ on:
       - 'website/**'
   workflow_dispatch:
 
+concurrency:
+  group: website-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
   deploy:
-    name: Build & Deploy to Cloudflare Pages
+    name: Build and deploy to Cloudflare Pages
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      deployments: write
+    timeout-minutes: 15
+    environment:
+      name: website-production
+      url: https://lastlogged.com
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
+          persist-credentials: false
+
+      - name: Check configuration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ANDROID_SHA256_CERT: ${{ secrets.ANDROID_SHA256_CERT }}
+        run: |
+          scripts/require-env.sh CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID \
+            APPLE_TEAM_ID ANDROID_SHA256_CERT
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: website/package-lock.json
 
@@ -31,15 +52,20 @@ jobs:
         working-directory: website
         run: npx astro check
 
+      # The site is built here, not by Cloudflare, so variables set in the
+      # Pages dashboard have no effect. The PUBLIC_ values are repository
+      # variables; blank means the app is not in that store yet.
       - name: Build
         working-directory: website
         env:
-          # Generate valid /.well-known association files. REQUIRE_APP_LINKS
-          # makes a placeholder value fail the deploy instead of silently
-          # shipping association files both platforms reject.
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ANDROID_SHA256_CERT: ${{ secrets.ANDROID_SHA256_CERT }}
+          # Turns a placeholder into a build failure instead of an association
+          # file that both platforms reject.
           REQUIRE_APP_LINKS: 'true'
+          PUBLIC_APP_STORE_URL: ${{ vars.PUBLIC_APP_STORE_URL }}
+          PUBLIC_PLAY_STORE_URL: ${{ vars.PUBLIC_PLAY_STORE_URL }}
+          PUBLIC_APPLE_APP_ID: ${{ vars.PUBLIC_APPLE_APP_ID }}
         run: npm run build
 
       - name: Verify app association files
@@ -51,17 +77,14 @@ jobs:
               echo "::error::$f still contains placeholder values"; exit 1
             fi
           done
-          echo "Association files look valid."
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=lastlogged-website
+          command: pages deploy dist --project-name=lastlogged-website --branch=main
           workingDirectory: website
 
       - name: Summary
-        run: |
-          echo "### Website Deployed" >> "$GITHUB_STEP_SUMMARY"
-          echo "lastlogged.com updated via Cloudflare Pages." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "lastlogged.com now serves \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"

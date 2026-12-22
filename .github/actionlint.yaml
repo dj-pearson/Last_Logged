@@ -1,0 +1,6 @@
+paths:
+  # Replaced by the ios-shared-release branch; its script style is not ours to
+  # fix here.
+  .github/workflows/deploy-ios.yml:
+    ignore:
+      - 'shellcheck reported issue.+'
