@@ -28,7 +28,7 @@ data class TrackerForm(
 
     /** Null if the number is missing or the result is outside what the server accepts. */
     val intervalDays: Int?
-        get() = every.toLongOrNull()?.times(unit.days)?.takeIf { it in 1..MAX_INTERVAL_DAYS }?.toInt()
+        get() = every.toLongOrNull()?.takeIf { it in 1..MAX_INTERVAL_DAYS }?.times(unit.days)?.takeIf { it in 1..MAX_INTERVAL_DAYS }?.toInt()
 
     val isReminderValid: Boolean get() = !remind || intervalDays != null
 

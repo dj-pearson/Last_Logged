@@ -84,7 +84,7 @@ class TrackerRepository @Inject constructor(
         val item = TrackerItem(
             id = UUID.randomUUID().toString(),
             name = name,
-            categoryId = categoryId ?: DefaultCategories.generalCategoryId(db, now),
+            categoryId = liveCategoryId(categoryId),
             reminderIntervalDays = reminderIntervalDays?.coerceIn(REMINDER_DAYS),
             iconName = iconName,
             sortOrder = trackerItemDao.nextSortOrder(),
@@ -93,6 +93,21 @@ class TrackerRepository @Inject constructor(
         )
         syncDao.upsertItems(listOf(item))
         return item
+    }
+
+    /** The category can be deleted on another device while the form is open. */
+    private suspend fun liveCategoryId(id: String?): String =
+        id?.takeIf { trackerCategoryDao.getCategoryById(it) != null } ?: DefaultCategories.generalCategoryId(db, clock())
+
+    /**
+     * The server refuses whatever hangs on a row it refused. Once that row is edited, all of
+     * it deserves another try, or a fixed tracker would reach the server without its history.
+     */
+    private suspend fun retryRejected(status: SyncStatus) {
+        if (status != SyncStatus.REJECTED) return
+        syncDao.requeueCategories(all = false)
+        syncDao.requeueItems(all = false)
+        syncDao.requeueLogs(all = false)
     }
 
     /** Inside the transaction, so two taps can't both see the last free place. */
@@ -126,7 +141,7 @@ class TrackerRepository @Inject constructor(
             listOf(
                 current.copy(
                     name = item.name,
-                    categoryId = item.categoryId ?: DefaultCategories.generalCategoryId(db, clock()),
+                    categoryId = liveCategoryId(item.categoryId),
                     reminderIntervalDays = item.reminderIntervalDays?.coerceIn(REMINDER_DAYS),
                     sortOrder = item.sortOrder,
                     iconName = item.iconName,
@@ -135,6 +150,7 @@ class TrackerRepository @Inject constructor(
                 )
             )
         )
+        retryRejected(current.syncStatus)
     }
 
     suspend fun archiveItem(id: String) = write {
@@ -217,10 +233,13 @@ class TrackerRepository @Inject constructor(
         log
     }.also { events.onItemLogged() }
 
-    /** @throws IllegalArgumentException if [completedAt] hasn't happened yet. */
+    /**
+     * @throws IllegalArgumentException if the time is changed to one that hasn't happened yet.
+     * An entry from a phone whose clock runs fast can keep the time it has.
+     */
     suspend fun updateLog(logId: String, completedAt: Long, notes: String?) = write {
-        require(completedAt <= clock()) { "A completion can't be in the future" }
         val log = syncDao.getLog(logId)?.takeIf { it.deletedAt == null } ?: return@write
+        require(completedAt <= clock() || completedAt == log.completedAt) { "A completion can't be in the future" }
         syncDao.upsertLogs(
             listOf(
                 log.copy(
@@ -339,6 +358,7 @@ class TrackerRepository @Inject constructor(
         syncDao.upsertCategories(
             listOf(current.copy(name = name, iconName = iconName, colorHex = colorHex).edited())
         )
+        retryRejected(current.syncStatus)
         true
     }
 

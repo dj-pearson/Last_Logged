@@ -149,13 +149,13 @@ androidComponents {
     }
 }
 
-// Reference images for ScreenshotTest. recordRoborazziDebug writes them and
-// verifyRoborazziDebug compares; a plain test run does neither.
 android.lint {
     // A count next to a noun belongs in <plurals>.
     error += "PluralsCandidate"
 }
 
+// Reference images for ScreenshotTest. recordRoborazziDebug writes them and
+// verifyRoborazziDebug compares; a plain test run does neither.
 roborazzi {
     outputDir.set(file("src/test/screenshots"))
 }

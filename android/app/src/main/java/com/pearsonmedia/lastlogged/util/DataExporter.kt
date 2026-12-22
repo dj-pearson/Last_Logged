@@ -3,8 +3,10 @@ package com.pearsonmedia.lastlogged.util
 import com.pearsonmedia.lastlogged.data.local.entity.CompletionLog
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,6 +28,9 @@ object DataExporter {
 
     /** Bump when the exported shape changes so importers can branch on it. */
     const val SCHEMA_VERSION = 1
+
+    /** Shared from here. Belongs to the account, so it goes when the account does. */
+    fun directory(context: Context): File = File(context.cacheDir, "exports")
 
     private fun isoFormatter(): SimpleDateFormat =
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).apply {

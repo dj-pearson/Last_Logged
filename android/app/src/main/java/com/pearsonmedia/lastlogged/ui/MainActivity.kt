@@ -112,6 +112,8 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun follow(intent: Intent) {
+        // Reopened from Recents: Android sends the old link again, long after it was tapped.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         DeepLinks.parse(intent)?.let { pendingDeepLink = it }
         if (intent.getBooleanExtra(DeepLinks.EXTRA_FROM_WIDGET, false)) analyticsService.trackWidgetTapped()
     }

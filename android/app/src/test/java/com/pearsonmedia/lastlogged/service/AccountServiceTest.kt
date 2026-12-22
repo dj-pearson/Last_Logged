@@ -1,5 +1,7 @@
 package com.pearsonmedia.lastlogged.service
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pearsonmedia.lastlogged.data.sync.RetryPolicy
 import com.pearsonmedia.lastlogged.data.sync.SyncEngine
@@ -8,11 +10,13 @@ import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.sync.FakeSupabase
 import com.pearsonmedia.lastlogged.sync.inMemoryDatabase
 import com.pearsonmedia.lastlogged.sync.text
+import com.pearsonmedia.lastlogged.util.DataExporter
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
@@ -21,17 +25,22 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.io.IOException
 
 private const val ALICE = "alice"
@@ -46,6 +55,8 @@ class AccountServiceTest {
         profiles[BOB] = "user-bob"
         currentAuthId = ALICE
     }
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val export = File(DataExporter.directory(context).apply { mkdirs() }, "export.json").apply { writeText("{}") }
     private val db = inMemoryDatabase()
     private val auth = FakeAuth(AuthState.SignedIn(ALICE, null))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -72,7 +83,7 @@ class AccountServiceTest {
             deletions += request
             respond("", deletionReplies.removeFirst() ?: throw IOException("no route"))
         }),
-        push, revenueCat, notifications, analytics, storage, widget, scope
+        push, revenueCat, notifications, analytics, storage, widget, context, scope
     )
 
     @After
@@ -86,6 +97,7 @@ class AccountServiceTest {
         assertTrue(db.syncDao().getAllLogs().isEmpty())
         assertNull(db.syncDao().getState())
         assertEquals(6, repository.getCategoryCount())
+        assertFalse("the exported copy goes too", export.exists())
         verify { revenueCat.onSignOut() }
         verify { notifications.cancelAllNotifications() }
         assertEquals(AuthState.SignedOut, auth.authState.value)
@@ -207,5 +219,25 @@ class AccountServiceTest {
         deletionReplies += HttpStatusCode.Unauthorized
         assertEquals(DeleteAccountResult.UNAUTHORIZED, account().deleteAccount())
         assertNotNull(repository.getItemById(item.id))
+    }
+
+    @Test
+    fun `leaving the screen mid-deletion doesn't leave the deleted account's data behind`() = runBlocking {
+        repository.createItem("Filter", null, 90, "air")
+        deletionReplies += HttpStatusCode.OK
+        val reached = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        coEvery { push.forgetToken() } coAnswers {
+            reached.complete(Unit)
+            resume.await()
+        }
+        val screen = CoroutineScope(Dispatchers.Default)
+        screen.async { account().deleteAccount() }
+        reached.await()
+        screen.cancel()
+        resume.complete(Unit)
+        withTimeout(5_000) { auth.authState.first { it == AuthState.SignedOut } }
+        verify(timeout = 5_000) { analytics.identify(null) }
+        assertNothingLeft()
     }
 }

@@ -328,6 +328,21 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `fixing a refused tracker sends the history that was refused with it`() = runBlocking {
+        val bad = phone.repository.createItem(" ", null, 30, "checklist")
+        val log = phone.repository.logCompletion(bad.id)
+        phone.syncAs(ALICE)
+        // The server has no tracker for it, so it refuses the entry too.
+        phone.dao.setLogStatus(log.id, log.updatedAt, SyncStatus.REJECTED)
+
+        phone.repository.updateItem(phone.repository.getItemById(bad.id)!!.copy(name = "Fixed"))
+        assertEquals(SyncStatus.PENDING, phone.dao.getLog(log.id)!!.syncStatus)
+        phone.syncAs(ALICE)
+        assertEquals(listOf(log.id), server.rows(SyncTables.LOGS).map { it.text("id") })
+        assertEquals(0, phone.dao.countUnsynced())
+    }
+
+    @Test
     fun `an unreadable row is skipped, not fatal`() = runBlocking {
         seedLogs(2)
         val logs = server.tables.getValue(SyncTables.LOGS)

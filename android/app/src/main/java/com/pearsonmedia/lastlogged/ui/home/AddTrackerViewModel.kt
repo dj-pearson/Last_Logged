@@ -54,7 +54,9 @@ class AddTrackerViewModel @Inject constructor(
     private suspend fun load() {
         val loaded = if (trackerId == null) {
             // Every tracker has a category, so a new one starts in the first.
-            TrackerForm(categoryId = repository.getAllCategories().first { it.isNotEmpty() }.first().id)
+            // Another device may have cleared them all.
+            if (repository.getAllCategories().first().isEmpty()) repository.seedDefaultCategories()
+            TrackerForm(categoryId = repository.getAllCategories().first().firstOrNull()?.id)
         } else {
             repository.getItemById(trackerId)?.let(TrackerForm::of)
         }

@@ -94,10 +94,6 @@ class SettingsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
-    private companion object {
-        const val EXPORT_DIR = "exports"
-    }
-
     init {
         loadSettings()
         observeAuthState()
@@ -215,7 +211,7 @@ class SettingsViewModel @Inject constructor(
                     val (categories, items, logs) = repository.exportSnapshot()
                     val json = DataExporter.buildExportJson(categories, items, logs)
 
-                    val exportDir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
+                    val exportDir = DataExporter.directory(context).apply { mkdirs() }
                     // Only the newest export is kept; stale copies of a user's
                     // full history should not linger in the cache.
                     exportDir.listFiles()?.forEach { it.delete() }
@@ -256,8 +252,10 @@ class SettingsViewModel @Inject constructor(
     fun askToClear() {
         viewModelScope.launch {
             val (_, items, logs) = repository.exportSnapshot()
+            // After a session expires the deletions still wait for the next sign-in.
+            val syncs = _uiState.value.isSignedIn || _uiState.value.sync.sessionExpired
             _uiState.value = _uiState.value.copy(
-                clearPrompt = ClearPrompt(items.size, logs.size, syncs = _uiState.value.isSignedIn)
+                clearPrompt = ClearPrompt(items.size, logs.size, syncs = syncs)
             )
         }
     }

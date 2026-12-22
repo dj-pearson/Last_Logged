@@ -133,7 +133,7 @@ fun LogForm(
 
         OutlinedTextField(
             value = notes,
-            onValueChange = { notes = it.take(InputSanitizer.MAX_NOTES) },
+            onValueChange = { notes = InputSanitizer.limit(it, InputSanitizer.MAX_NOTES) },
             label = { Text(stringResource(R.string.quick_log_notes_label)) },
             supportingText = {
                 Text(stringResource(R.string.characters_used, notes.length, InputSanitizer.MAX_NOTES))

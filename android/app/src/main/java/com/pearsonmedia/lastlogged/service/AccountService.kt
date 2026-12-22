@@ -1,11 +1,17 @@
 package com.pearsonmedia.lastlogged.service
 
+import android.content.Context
 import com.pearsonmedia.lastlogged.data.local.AppDatabase
 import com.pearsonmedia.lastlogged.data.repository.DefaultCategories
 import com.pearsonmedia.lastlogged.data.sync.SyncEngine
 import com.pearsonmedia.lastlogged.di.ApplicationScope
+import com.pearsonmedia.lastlogged.util.DataExporter
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,6 +39,7 @@ class AccountService @Inject constructor(
     private val analyticsService: AnalyticsService,
     private val secureStorageService: SecureStorageService,
     private val widgetUpdater: WidgetUpdater,
+    @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope
 ) {
     private var identifiedAuthId: String? = null
@@ -77,7 +84,16 @@ class AccountService @Inject constructor(
      * [SignOutResult.UnsyncedChanges] without touching anything when some changes
      * couldn't be uploaded, unless [discardUnsynced] is set.
      */
-    suspend fun signOut(discardUnsynced: Boolean = false): SignOutResult {
+    suspend fun signOut(discardUnsynced: Boolean = false): SignOutResult =
+        finishing { uploadAndSignOut(discardUnsynced) }
+
+    /**
+     * Runs [block] to its end even if the screen that asked goes away. Stopping between the
+     * server and the phone would leave the old account's data here with nobody signed in.
+     */
+    private suspend fun <T> finishing(block: suspend () -> T): T = scope.async { block() }.await()
+
+    private suspend fun uploadAndSignOut(discardUnsynced: Boolean): SignOutResult {
         if (!discardUnsynced && db.syncDao().countUnsynced() > 0) syncService.syncNow()
 
         return syncService.withSyncPaused {
@@ -96,7 +112,9 @@ class AccountService @Inject constructor(
      * Deletes the account on the server and, only once that has succeeded,
      * everything about it on this phone.
      */
-    suspend fun deleteAccount(): DeleteAccountResult = syncService.withSyncPaused {
+    suspend fun deleteAccount(): DeleteAccountResult = finishing { deleteEverywhere() }
+
+    private suspend fun deleteEverywhere(): DeleteAccountResult = syncService.withSyncPaused {
         var result = requestDeletion()
         if (result == DeleteAccountResult.UNAUTHORIZED && auth.refreshSession() == RefreshResult.REFRESHED) {
             result = requestDeletion()
@@ -120,6 +138,7 @@ class AccountService @Inject constructor(
     private suspend fun removeLocalAccount() {
         engine.wipe()
         DefaultCategories.seed(db)
+        withContext(Dispatchers.IO) { DataExporter.directory(context).deleteRecursively() }
         notificationService.cancelAllNotifications()
         revenueCatService.onSignOut()
         analyticsService.identify(null)

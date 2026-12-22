@@ -212,12 +212,13 @@ private const val SHOW_OVERDUE = "show_overdue"
 private const val OPEN_TRACKER = "open_tracker"
 
 private fun NavHostController.goHome() {
+    if (currentDestination?.route == NavRoutes.Home.route) return
     if (!popBackStack(NavRoutes.Home.route, inclusive = false)) {
         navigate(NavRoutes.Home.route) { popUpTo(graph.id) { inclusive = true } }
     }
 }
 
-/** Links wait their turn: until setup is finished there's nothing to open. */
+/** Ignored until setup is finished: there's nothing to open yet. */
 private fun NavHostController.open(target: DeepLinks.Target) {
     if (currentDestination?.route == NavRoutes.Onboarding.route) return
     when (target) {

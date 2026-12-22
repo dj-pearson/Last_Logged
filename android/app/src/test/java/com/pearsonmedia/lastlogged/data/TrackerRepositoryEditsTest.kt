@@ -77,6 +77,29 @@ class TrackerRepositoryEditsTest {
     }
 
     @Test
+    fun `an entry from a fast clock can be given a note, but not another future time`() = runBlocking {
+        val item = repository.createItem("Filter", null, 30, "fan.fill")
+        val log = repository.logCompletion(item.id)
+        val ahead = System.currentTimeMillis() + day
+        app.db.syncDao().upsertLogs(listOf(log.copy(completedAt = ahead)))
+        repository.updateLog(log.id, ahead, "Brand X")
+        assertEquals("Brand X", app.db.syncDao().getLog(log.id)!!.notes)
+        assertThrows(Exception::class.java) { runBlocking { repository.updateLog(log.id, ahead + 1, null) } }
+        Unit
+    }
+
+    @Test
+    fun `a tracker saved with a category deleted meanwhile lands in General`() = runBlocking {
+        val (first, second) = repository.getAllCategories().first()
+        val item = repository.createItem("Filter", first.id, 30, "fan.fill")
+        repository.deleteCategory(first.id, second.id)
+        repository.updateItem(repository.getItemById(item.id)!!.copy(name = "Filters", categoryId = first.id))
+        val saved = repository.getItemById(item.id)!!
+        assertEquals("Filters", saved.name)
+        assertEquals(DefaultCategories.GENERAL, repository.getCategoryById(saved.categoryId!!)?.name)
+    }
+
+    @Test
     fun `an archived tracker comes back with its history, or goes for good`() = runBlocking {
         val item = repository.createItem("Filter", null, 30, "fan.fill")
         repository.logCompletionAt(item.id, now - 2 * day)

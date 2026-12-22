@@ -51,5 +51,8 @@ class MainActivityTest {
         val link = Intent(Intent.ACTION_VIEW, Uri.parse(DeepLinks.PREMIUM_URI), context, MainActivity::class.java)
             .putExtra(DeepLinks.EXTRA_FROM_WIDGET, true)
         ActivityScenario.launch<MainActivity>(link).use { waitForText(R.string.paywall_title) }
+        // Reopened from Recents, Android sends the same intent again.
+        val again = Intent(link).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        ActivityScenario.launch<MainActivity>(again).use { waitForText(R.string.empty_state_title) }
     }
 }

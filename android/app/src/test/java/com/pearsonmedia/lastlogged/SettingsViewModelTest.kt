@@ -57,13 +57,15 @@ class SettingsViewModelTest {
     private lateinit var viewModel: SettingsViewModel
     private val state get() = viewModel.uiState.value
 
+    private val signedIn = MutableStateFlow(true)
+
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         viewModel = SettingsViewModel(
             repository = repository,
             supabaseService = mockk<SupabaseService> {
-                every { isSignedIn } returns MutableStateFlow(true)
+                every { isSignedIn } returns signedIn
                 every { currentUserEmail } returns MutableStateFlow("a@example.com")
             },
             accountService = account,
@@ -171,6 +173,17 @@ class SettingsViewModelTest {
         assertNull(state.clearPrompt)
         assertFalse(state.isClearing)
         coVerify(exactly = 1) { repository.clearAllData() }
+    }
+
+    @Test
+    fun `clearing after the session expired still says it reaches other devices`() {
+        coEvery { repository.exportSnapshot() } returns Triple(emptyList(), emptyList(), emptyList())
+        signedIn.value = false
+        viewModel.askToClear()
+        assertEquals(false, state.clearPrompt?.syncs)
+        sync.value = SyncUiState(sessionExpired = true)
+        viewModel.askToClear()
+        assertEquals(true, state.clearPrompt?.syncs)
     }
 
     @Test

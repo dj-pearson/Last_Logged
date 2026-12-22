@@ -43,8 +43,9 @@ object TimeFormatUtil {
         urgencyLevel(item.lastCompletedAt, item.reminderIntervalDays, now)
 
     /**
-     * Counts calendar days, like [ReminderPlan], so a tracker is due here from the morning
-     * its notification arrives. Never logged counts as due.
+     * Counts calendar days, like [ReminderPlan], so a tracker is due here on the day its
+     * notification arrives. Never logged counts as due at once, as on iOS, though the first
+     * notification waits one interval from the day it was created.
      */
     fun urgencyLevel(
         lastCompletedAt: Long?,

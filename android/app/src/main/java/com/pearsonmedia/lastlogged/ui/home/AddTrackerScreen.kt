@@ -171,7 +171,9 @@ private fun TrackerFormFields(
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         OutlinedTextField(
             value = form.name,
-            onValueChange = { name -> onChange { it.copy(name = name.take(InputSanitizer.MAX_TRACKER_NAME)) } },
+            onValueChange = { name ->
+                onChange { it.copy(name = InputSanitizer.limit(name, InputSanitizer.MAX_TRACKER_NAME)) }
+            },
             label = { Text(stringResource(R.string.tracker_name_label)) },
             placeholder = { Text(stringResource(R.string.tracker_name_example)) },
             supportingText = if (remaining < 20) {

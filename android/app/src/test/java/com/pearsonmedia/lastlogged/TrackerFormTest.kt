@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -126,6 +127,8 @@ class TrackerFormTest {
         assertNull(days("", ReminderUnit.DAYS))
         assertNull(days("122", ReminderUnit.MONTHS))
         assertNull(days("99999999999999999999", ReminderUnit.MONTHS))
+        // Times seven it wraps round to 5 in 64 bits.
+        assertNull(days("2635249153387078803", ReminderUnit.WEEKS))
     }
 
     @Test
@@ -140,5 +143,12 @@ class TrackerFormTest {
         assertEquals("database", app.captured.single().first)
         viewModel.update { it.copy(name = "Mow it") }
         assertEquals("typing clears the error", SaveState.EDITING, viewModel.saveState.value)
+    }
+
+    @Test
+    fun `the form opens after another device removed every category`() = runBlocking {
+        app.db.syncDao().deleteAllCategories()
+        val form = app.form().form.await { it != null }!!
+        assertNotNull(app.repository.getCategoryById(form.categoryId!!))
     }
 }

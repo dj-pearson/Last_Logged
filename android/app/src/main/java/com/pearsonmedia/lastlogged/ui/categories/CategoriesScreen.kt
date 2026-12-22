@@ -272,7 +272,7 @@ internal fun CategoryForm(
         OutlinedTextField(
             value = name,
             onValueChange = {
-                name = it.take(InputSanitizer.MAX_CATEGORY_NAME)
+                name = InputSanitizer.limit(it, InputSanitizer.MAX_CATEGORY_NAME)
                 onNameChanged()
             },
             label = { Text(stringResource(R.string.category_name_label)) },
