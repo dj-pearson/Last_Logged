@@ -237,6 +237,26 @@ class SyncEngineTest {
         }
     }
 
+    @Test
+    fun `a log made offline doesn't bring back a tracker deleted elsewhere`() = runBlocking {
+        val item = phone.repository.createItem("Vet", null, 365, "pets")
+        phone.syncAs(ALICE)
+        tablet.syncAs(ALICE)
+
+        phone.clock += 1_000
+        phone.repository.deleteItem(item.id)
+        tablet.clock += 5_000
+        tablet.repository.logCompletion(item.id)
+        phone.syncAs(ALICE)
+        tablet.syncAs(ALICE)
+        phone.syncAs(ALICE)
+
+        for (device in listOf(phone, tablet)) {
+            assertTrue(device.repository.getActiveItems().first().isEmpty())
+            assertTrue("no entry without its tracker", device.repository.exportSnapshot().third.isEmpty())
+        }
+    }
+
     // --- Paging and cursor ---
 
     private fun seedLogs(count: Int) {

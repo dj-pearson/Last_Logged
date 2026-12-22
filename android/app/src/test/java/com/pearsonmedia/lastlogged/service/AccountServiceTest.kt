@@ -153,6 +153,23 @@ class AccountServiceTest {
         assertEquals(1, account.unsyncedChangesAtRisk())
     }
 
+    @Test
+    fun `another account signing in after an ended session doesn't find the last export`() = runBlocking {
+        repository.createItem("Alice's", null, 90, "air")
+        sync.syncNow()
+        auth.authState.value = AuthState.SignedIn(ALICE, null)
+        account().start()
+        coVerify(timeout = 2_000) { push.register() }
+        assertTrue("the same account keeps it", export.exists())
+
+        auth.authState.value = AuthState.SignedOut
+        verify(timeout = 2_000) { analytics.identify(null) }
+        server.currentAuthId = BOB
+        auth.authState.value = AuthState.SignedIn(BOB, null)
+        verify(timeout = 2_000) { revenueCat.identifyUser(BOB) }
+        assertFalse(export.exists())
+    }
+
     // --- Sign-in ---
 
     @Test

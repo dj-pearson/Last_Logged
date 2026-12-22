@@ -108,6 +108,19 @@ class DataImportTest {
     }
 
     @Test
+    fun `a tracker whose category isn't in the file goes to the first one`() = runBlocking {
+        val (categories) = app.repository.apply { seedDefaultCategories() }.exportSnapshot()
+        // Last becomes first.
+        app.repository.reorderCategories(categories.sortedByDescending { it.sortOrder }.map { it.id })
+        val document = ExportDocument.read(sample)
+        app.repository.importData(document.copy(categories = emptyList()))
+        assertEquals(
+            setOf(categories.maxByOrNull { it.sortOrder }!!.id),
+            app.repository.exportSnapshot().second.map { it.categoryId }.toSet()
+        )
+    }
+
+    @Test
     fun `an account gets ids of its own, the same ones each time`() = runBlocking {
         // The example in docs/data-file.md.
         assertEquals(

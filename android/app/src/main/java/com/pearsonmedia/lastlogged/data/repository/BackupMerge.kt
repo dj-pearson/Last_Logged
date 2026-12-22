@@ -40,7 +40,7 @@ internal class BackupMerge(db: AppDatabase, private val quota: TrackerQuota, pri
     suspend fun merge(document: ExportDocument): ImportReport {
         owner = dao.getState()?.ownerAuthId
         val categoryIds = mergeCategories(document.categories)
-        val fallback = liveCategories().first().id
+        val fallback = liveCategories().minBy { it.sortOrder }.id
 
         val stored = dao.getAllItems().associateBy { it.id }.toMutableMap()
         var active = stored.values.count { it.deletedAt == null && !it.isArchived }

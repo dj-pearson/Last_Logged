@@ -139,6 +139,19 @@ class SyncService @Inject constructor(
      */
     suspend fun syncNow(): SyncOutcome = scope.async { mutex.withLock { runPass() } }.await()
 
+    /**
+     * False when an account on this phone may hold rows it has never read, and couldn't read
+     * now. Nothing done here, such as clearing everything, could reach those.
+     */
+    suspend fun hasReadAccount(): Boolean {
+        val session = auth.authState.value
+        val state = syncDao.getState()
+        if (session == AuthState.SignedOut && state?.ownerAuthId == null) return true
+        val isOwner = session !is AuthState.SignedIn || session.authId == state?.ownerAuthId
+        if (isOwner && state?.lastSyncedAt != null) return true
+        return syncNow() == SyncOutcome.Success
+    }
+
     /** For the background worker: waits for the stored session to load first. */
     suspend fun flush(): SyncOutcome {
         withTimeoutOrNull(SESSION_LOAD_TIMEOUT_MS) { auth.authState.first { it != AuthState.Loading } }

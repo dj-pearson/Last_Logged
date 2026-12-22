@@ -44,7 +44,9 @@ class SettingsViewModelTest {
     private val repository = mockk<TrackerRepository>(relaxed = true)
     private val tier = MutableStateFlow(SubscriptionTier.FREE)
     private val sync = MutableStateFlow(SyncUiState())
-    private val syncService = mockk<SyncService>(relaxed = true) { every { uiState } returns sync }
+    private val syncService = mockk<SyncService>(relaxed = true) { every { uiState } returns sync
+        coEvery { hasReadAccount() } returns true
+    }
     private val account = mockk<AccountService>()
     private val scheduler = mockk<com.pearsonmedia.lastlogged.service.ReminderScheduler>(relaxed = true)
     private val context = mockk<Context>(relaxed = true) {
@@ -175,6 +177,16 @@ class SettingsViewModelTest {
         assertNull(state.clearPrompt)
         assertFalse(state.isClearing)
         coVerify(exactly = 1) { repository.clearAllData() }
+    }
+
+    @Test
+    fun `an account that can't be read first isn't cleared`() {
+        coEvery { syncService.hasReadAccount() } returns false
+        viewModel.clearAllData()
+        coVerify(exactly = 0) { repository.clearAllData() }
+        assertEquals("string-${R.string.error_clear_data_unsynced}", state.error)
+        assertFalse(state.isClearing)
+        assertTrue("not a fault to report", captured.isEmpty())
     }
 
     @Test

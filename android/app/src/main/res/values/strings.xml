@@ -264,6 +264,7 @@
     <string name="error_undo_failed">Couldn\'t undo that. Please try again.</string>
     <string name="error_archive_failed">Couldn\'t archive that tracker. Please try again.</string>
     <string name="error_export_failed">Couldn\'t export your data. Please try again.</string>
+    <string name="error_clear_data_unsynced">Your account hasn\'t synced to this phone yet, so nothing was cleared. Check your connection and try again.</string>
     <string name="error_clear_data_failed">Couldn\'t clear your data. Please try again.</string>
     <string name="biometric_too_many_attempts">Too many failed attempts. Please try again later.</string>
 

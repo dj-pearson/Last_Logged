@@ -406,10 +406,13 @@ class TrackerRepository @Inject constructor(
     suspend fun exportSnapshot(): Triple<List<TrackerCategory>, List<TrackerItem>, List<CompletionLog>> =
         db.withTransaction {
             DefaultCategories.fileUncategorized(db, clock())
+            val items = trackerItemDao.getAllItemsOnce()
+            val ids = items.mapTo(HashSet()) { it.id }
             Triple(
                 trackerCategoryDao.getAllCategoriesOnce(),
-                trackerItemDao.getAllItemsOnce(),
-                completionLogDao.getAllLogsOnce()
+                items,
+                // A log can outlive its tracker: made on one phone while another deleted it.
+                completionLogDao.getAllLogsOnce().filter { it.trackerItemId in ids }
             )
         }
 

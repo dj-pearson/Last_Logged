@@ -70,6 +70,35 @@ class SyncServiceTest {
     }
 
     @Test
+    fun `an account counts as read after one good pass`() = runTest {
+        val service = service()
+        // Never synced: a pass that can't run or fails leaves it unread.
+        online.value = false
+        assertFalse(service.hasReadAccount())
+        online.value = true
+        coEvery { engine.sync(any()) } throws SyncException(503, null, "")
+        assertFalse(service.hasReadAccount())
+        coEvery { engine.sync(any()) } returns SyncReport(pulled = 1, pushed = 0, rejected = 0)
+        assertTrue(service.hasReadAccount())
+
+        // Synced before: no pass needed, not even once the session has ended.
+        state.value = SyncState(ownerAuthId = "alice", lastSyncedAt = 1)
+        online.value = false
+        assertTrue(service.hasReadAccount())
+        auth.authState.value = AuthState.SignedOut
+        assertTrue(service.hasReadAccount())
+
+        // Someone else has signed in since, or nobody has an account.
+        auth.authState.value = AuthState.SignedIn("bob", null)
+        assertFalse(service.hasReadAccount())
+        auth.authState.value = AuthState.SignedOut
+        state.value = null
+        assertTrue(service.hasReadAccount())
+        state.value = SyncState(ownerAuthId = "alice")
+        assertFalse(service.hasReadAccount())
+    }
+
+    @Test
     fun `reminder settings go with every pass that works`() = runTest {
         val service = service()
         service.syncNow()

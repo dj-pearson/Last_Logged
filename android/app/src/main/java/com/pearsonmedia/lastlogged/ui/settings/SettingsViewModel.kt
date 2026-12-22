@@ -372,10 +372,22 @@ class SettingsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(clearPrompt = null)
     }
 
+    /**
+     * Only rows that are here can be deleted. An account this phone has never read would
+     * come back whole at the first sync, so it's read first.
+     */
     fun clearAllData() {
+        if (_uiState.value.isClearing) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isClearing = true, clearPrompt = null)
             try {
+                if (!syncService.hasReadAccount()) {
+                    _uiState.value = _uiState.value.copy(
+                        isClearing = false,
+                        error = context.getString(R.string.error_clear_data_unsynced)
+                    )
+                    return@launch
+                }
                 repository.clearAllData()
                 _uiState.value = _uiState.value.copy(isClearing = false)
             } catch (e: Exception) {

@@ -63,7 +63,11 @@ class AccountService @Inject constructor(
         }
     }
 
-    private fun onSignedIn(authId: String) {
+    private suspend fun onSignedIn(authId: String) {
+        // The first sync replaces the rows of an account whose session had ended. Its last
+        // export has to go as well.
+        val owner = db.syncDao().getState()?.ownerAuthId
+        if (owner != null && owner != authId) deleteExports()
         analyticsService.identify(authId)
         revenueCatService.identifyUser(authId)
         // Separate jobs, so a slow request can't hold up the next account change.
@@ -135,11 +139,15 @@ class AccountService @Inject constructor(
         return edgeFunctions.deleteAccount(token)
     }
 
+    private suspend fun deleteExports() {
+        withContext(Dispatchers.IO) { DataExporter.directory(context).deleteRecursively() }
+    }
+
     private suspend fun removeLocalAccount() {
         engine.wipe()
         secureStorageService.remove(ReminderProfileService.KEY_SENT)
         DefaultCategories.seed(db)
-        withContext(Dispatchers.IO) { DataExporter.directory(context).deleteRecursively() }
+        deleteExports()
         notificationService.cancelAllNotifications()
         revenueCatService.onSignOut()
         analyticsService.identify(null)
