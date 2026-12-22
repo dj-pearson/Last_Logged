@@ -155,7 +155,10 @@ final class RevenueCatClient: NSObject, PurchasesClient, PurchasesDelegate {
         super.init()
     }
 
+    /// Without a key the SDK stays off and nothing is for sale. It would otherwise
+    /// ask the App Store about products under a key that can't work.
     func configure() {
+        guard !AppSecrets.isPlaceholder(AppSecrets.revenueCatAPIKey) else { return }
         #if DEBUG
         Purchases.logLevel = .debug
         #else
@@ -169,31 +172,39 @@ final class RevenueCatClient: NSObject, PurchasesClient, PurchasesDelegate {
         Purchases.shared.delegate = self
     }
 
+    private var sdk: Purchases {
+        get throws {
+            guard Purchases.isConfigured else { throw PurchaseFailure.unavailable }
+            return .shared
+        }
+    }
+
     func identifiedUser() async -> String? {
-        Purchases.shared.isAnonymous ? nil : Purchases.shared.appUserID
+        guard let sdk = try? sdk, !sdk.isAnonymous else { return nil }
+        return sdk.appUserID
     }
 
     func currentTier() async throws -> SubscriptionTier {
-        Self.tier(from: try await Purchases.shared.customerInfo())
+        Self.tier(from: try await sdk.customerInfo())
     }
 
     func logIn(_ appUserId: String) async throws -> SubscriptionTier {
-        Self.tier(from: try await Purchases.shared.logIn(appUserId).customerInfo)
+        Self.tier(from: try await sdk.logIn(appUserId).customerInfo)
     }
 
     func logOut() async throws -> SubscriptionTier {
-        Self.tier(from: try await Purchases.shared.logOut())
+        Self.tier(from: try await sdk.logOut())
     }
 
     func restore() async throws -> SubscriptionTier {
-        Self.tier(from: try await Purchases.shared.restorePurchases())
+        Self.tier(from: try await sdk.restorePurchases())
     }
 
     func offers() async throws -> [PlanOffer] {
         let products = try await packages().map(\.storeProduct)
         // Unknown counts as not eligible: better to say nothing about a trial than to
         // promise one the App Store then doesn't give.
-        let eligibility = await Purchases.shared.checkTrialOrIntroDiscountEligibility(
+        let eligibility = try await sdk.checkTrialOrIntroDiscountEligibility(
             productIdentifiers: products.map(\.productIdentifier)
         )
         return products.compactMap {
@@ -206,7 +217,7 @@ final class RevenueCatClient: NSObject, PurchasesClient, PurchasesDelegate {
             $0.storeProduct.productIdentifier == plan.productId
         }) else { throw PurchaseFailure.unavailable }
         do {
-            let result = try await Purchases.shared.purchase(package: package)
+            let result = try await sdk.purchase(package: package)
             return result.userCancelled ? .cancelled : .purchased(Self.tier(from: result.customerInfo))
         } catch ErrorCode.paymentPendingError {
             return .pending
@@ -216,7 +227,7 @@ final class RevenueCatClient: NSObject, PurchasesClient, PurchasesDelegate {
     }
 
     private func packages() async throws -> [Package] {
-        try await Purchases.shared.offerings().current?.availablePackages ?? []
+        try await sdk.offerings().current?.availablePackages ?? []
     }
 
     func purchases(_ purchases: Purchases, receivedUpdated customerInfo: CustomerInfo) {
