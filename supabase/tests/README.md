@@ -14,4 +14,5 @@ a usual place). CI sets `PGHOST` and runs the same command. Never point it at a 
   those is tested. Every migration from 20261222 on is applied twice; write new ones so they can be re-run.
 - `schema.test.sql` fails when a public table has no RLS, a `SECURITY DEFINER` function has no `search_path`, or
   a client role gains a grant that isn't on its list. Extend the list when you mean to.
+- `concurrency.sh` runs last, on several connections at once, for what one transaction can't show.
 - Helpers (`tests.login`, `tests.eq`, `tests.fails`, `tests.rows`) are in `setup/helpers.sql`.

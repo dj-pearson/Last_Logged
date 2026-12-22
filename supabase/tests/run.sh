@@ -99,4 +99,5 @@ for test in "$HERE"/*.test.sql; do
     failed=1
   fi
 done
+"$HERE/concurrency.sh" "$DB" || failed=1
 exit "$failed"
