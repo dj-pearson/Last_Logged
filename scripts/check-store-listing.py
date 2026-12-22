@@ -4,7 +4,7 @@
   check-store-listing.py            run every check
   check-store-listing.py --lines    print each claim with file and line numbers
 
-Checked: length limits, characters Play rejects, that each bullet in a
+Checked: length limits, characters Play rejects, platform names Apple rejects, that each bullet in a
 description has a row in claims.md whose evidence still exists, plan facts
 against docs/platform-contract.md, privacy answers against
 PrivacyInfo.xcprivacy, and the size and format of the graphics.
@@ -68,6 +68,11 @@ for name in REQUIRED:
         if re.search(r"[!?]{2,}|\bbest\b|#1|\bdownload now\b|\binstall now\b", value, re.I):
             fail(f"{name}: {field} contains wording that Play's metadata policy rejects")
 
+# App Store guideline 2.3.10. The release notes are shared by both stores.
+for field, value in fields["app-store.md"].items():
+    if re.search(r"\bandroid\b|\bgoogle\b|\bplay store\b", value, re.I):
+        fail(f"app-store.md: {field} names another mobile platform, which guideline 2.3.10 forbids")
+
 keywords = fields["app-store.md"].get("Keywords", "").split(",")
 if any(k != k.strip() for k in keywords) or len(set(keywords)) != len(keywords):
     fail("app-store.md: keywords have spaces around commas or duplicates")
@@ -78,6 +83,8 @@ if not notes:
 for version, text in notes:
     if len(text) > 500:
         fail(f"whats-new.md: {version} is {len(text)} characters, Play's limit is 500")
+    if re.search(r"\bandroid\b|\bgoogle\b|\bplay store\b", text, re.I):
+        fail(f"whats-new.md: {version} names another mobile platform, which Apple's guideline 2.3.10 forbids")
 
 # --- Claims. Evidence is written as `path` has `text`.
 EVIDENCE = re.compile(r"`([^`]+)` has `([^`]+)`")

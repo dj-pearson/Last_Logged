@@ -20,8 +20,8 @@ that takes the smoke test in [DEPLOYMENT.md](../DEPLOYMENT.md#smoke-test-on-real
 | A Live Activity confirms what you just logged | `LastLogged/Services/LiveActivityManager.swift` has `Activity.request`, `LastLoggedWidget/LastLoggedLiveActivity.swift` has `ActivityConfiguration` | Not claimed |
 | The history of each tracker, with your usual gap between logs | `LastLogged/Views/Detail/TrackerDetailView.swift` has `completionLogs` | `android/app/src/main/java/com/pearsonmedia/lastlogged/ui/detail/TrackerDetailViewModel.kt` has `avgIntervalDays` |
 | Works without a connection and without an account | `LastLogged/LastLoggedApp.swift` has `ModelContainer`, `LastLogged/ContentView.swift` has `OnboardingView` | `android/app/src/main/java/com/pearsonmedia/lastlogged/data/local/AppDatabase.kt` has `RoomDatabase`, `android/app/src/main/java/com/pearsonmedia/lastlogged/ui/navigation/AppNavHost.kt` has `NavRoutes.Onboarding` |
-| Sign in, and your trackers sync between iPhone, iPad and Android | `LastLogged/Services/SupabaseService.swift` has `completion_logs`, `LastLogged.xcodeproj/project.pbxproj` has `TARGETED_DEVICE_FAMILY = "1,2"` | Same feature, other word order below |
-| Sign in, and your trackers sync between Android, iPhone and iPad | Same feature, other word order above | `android/app/src/main/java/com/pearsonmedia/lastlogged/service/SyncService.kt` has `class SyncService` |
+| Sign in, and your trackers sync between your devices | `LastLogged/Sync/SyncRows.swift` has `completion_logs`, `LastLogged.xcodeproj/project.pbxproj` has `TARGETED_DEVICE_FAMILY = "1,2"` | Same feature, worded for Play below |
+| Sign in, and your trackers sync between Android, iPhone and iPad | Same feature, worded for the App Store above | `android/app/src/main/java/com/pearsonmedia/lastlogged/service/SyncService.kt` has `class SyncService` |
 | Export everything to a file whenever you like | `LastLogged/ViewModels/SettingsViewModel.swift` has `func exportDataLocally` | `android/app/src/main/java/com/pearsonmedia/lastlogged/util/DataExporter.kt` has `fun buildExportJson` |
 | Lock the app with Face ID or Touch ID | `LastLogged/Services/BiometricService.swift` has `deviceOwnerAuthentication`, `LastLogged/Info.plist` has `NSFaceIDUsageDescription` | Not claimed |
 | Lock the app with your fingerprint, face or screen lock | Not claimed | `android/app/src/main/java/com/pearsonmedia/lastlogged/service/BiometricService.kt` has `DEVICE_CREDENTIAL` |
@@ -33,5 +33,6 @@ that takes the smoke test in [DEPLOYMENT.md](../DEPLOYMENT.md#smoke-test-on-real
 - A Mac app, or sync through iCloud. Neither exists.
 - Priority sync, or that export needs Premium. Sync and export are free.
 - That the Android widget logs with a tap. It opens the app.
+- On the App Store: Android or Google Play. Guideline 2.3.10 forbids naming other mobile platforms.
 - Ratings, user counts, awards or quotes, unless they are real and can be shown.
 - A free trial, unless the store product has one.

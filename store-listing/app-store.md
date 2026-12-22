@@ -1,6 +1,6 @@
 # App Store Connect
 
-Limits are checked by `scripts/check-store-listing.py`. Every claim in the description has a row in [claims.md](claims.md).
+Limits are checked by `scripts/check-store-listing.py`, and so is guideline 2.3.10: nothing Apple shows may name another mobile platform. Every claim in the description has a row in [claims.md](claims.md).
 
 ## Listing
 
@@ -57,7 +57,7 @@ HOW IT WORKS
 
 YOURS TO KEEP
 • Works without a connection and without an account
-• Sign in, and your trackers sync between iPhone, iPad and Android
+• Sign in, and your trackers sync between your devices
 • Export everything to a file whenever you like
 • Lock the app with Face ID or Touch ID
 • No ads
@@ -79,7 +79,7 @@ Privacy: https://lastlogged.com/privacy
 - Sign-in is optional, so most of the app can be reviewed without an account.
 - For the parts that need one, the owner creates a review account before submission and types its address and password straight
   into App Store Connect. **Never write the password in this repository.**
-- Purchases: tap the plus button until five trackers exist, then once more, or open Settings, then Premium.
+- Purchases: tap the plus button until five trackers exist, then once more, or open Settings and tap Upgrade to Premium.
 - Account deletion: Settings, Account, Delete Account.
 - Contact: support@lastlogged.com
 
