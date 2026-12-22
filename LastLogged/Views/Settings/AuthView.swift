@@ -233,6 +233,7 @@ struct AuthView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
             }
 
@@ -265,6 +266,7 @@ struct AuthView: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
             }
 
@@ -294,6 +296,7 @@ struct AuthView: View {
                         .tint(Color.accentColor)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
             }
 
