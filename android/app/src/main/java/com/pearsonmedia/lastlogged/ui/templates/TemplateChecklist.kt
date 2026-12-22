@@ -16,7 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -27,6 +27,7 @@ import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
 import com.pearsonmedia.lastlogged.ui.components.contentWidth
 import com.pearsonmedia.lastlogged.ui.components.groupShape
 import com.pearsonmedia.lastlogged.util.CategoryTemplates
+import com.pearsonmedia.lastlogged.util.ReminderUnit
 import com.pearsonmedia.lastlogged.util.TemplateChoice
 
 /** Every template under its category. Ones already added are ticked and can't be changed. */
@@ -67,11 +68,7 @@ fun LazyListScope.templateChecklist(
                         text = if (isAdded) {
                             stringResource(R.string.template_added)
                         } else {
-                            pluralStringResource(
-                                R.plurals.reminder_every_days,
-                                choice.template.reminderIntervalDays,
-                                choice.template.reminderIntervalDays
-                            )
+                            ReminderUnit.describe(LocalResources.current, choice.template.reminderIntervalDays)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

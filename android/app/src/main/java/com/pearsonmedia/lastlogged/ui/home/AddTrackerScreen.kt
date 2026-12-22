@@ -3,10 +3,13 @@ package com.pearsonmedia.lastlogged.ui.home
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,11 +42,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -61,6 +68,7 @@ import com.pearsonmedia.lastlogged.ui.components.RowGroup
 import com.pearsonmedia.lastlogged.ui.components.ScreenColumn
 import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
 import com.pearsonmedia.lastlogged.util.InputSanitizer
+import com.pearsonmedia.lastlogged.util.ReminderUnit
 
 /** Creates a tracker, or edits the one in the route's `trackerId`. */
 @Composable
@@ -305,28 +313,7 @@ private fun ReminderFields(form: TrackerForm, onChange: ((TrackerForm) -> Tracke
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ReminderUnit.entries.forEachIndexed { index, unit ->
-                            SegmentedButton(
-                                selected = form.unit == unit,
-                                onClick = { onChange { it.copy(unit = unit) } },
-                                shape = SegmentedButtonDefaults.itemShape(index, ReminderUnit.entries.size),
-                                // The filled segment shows the choice; a check would squeeze large text.
-                                icon = {}
-                            ) {
-                                Text(
-                                    stringResource(
-                                        when (unit) {
-                                            ReminderUnit.DAYS -> R.string.unit_days
-                                            ReminderUnit.WEEKS -> R.string.unit_weeks
-                                            ReminderUnit.MONTHS -> R.string.unit_months
-                                        }
-                                    ),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
+                    UnitPicker(form.unit) { unit -> onChange { it.copy(unit = unit) } }
                 }
             }
         }
@@ -334,4 +321,36 @@ private fun ReminderFields(form: TrackerForm, onChange: ((TrackerForm) -> Tracke
 }
 
 @Composable
-private fun reminderSummary(days: Int): String = pluralStringResource(R.plurals.reminder_every_days, days, days)
+private fun reminderSummary(days: Int): String = ReminderUnit.describe(LocalResources.current, days)
+
+/** One row of segments, or chips that wrap when the text is too large for four in a row. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnitPicker(selected: ReminderUnit, onSelect: (ReminderUnit) -> Unit) {
+    if (LocalDensity.current.fontScale > 1.3f) {
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReminderUnit.entries.forEach { unit ->
+                FilterChip(
+                    selected = selected == unit,
+                    onClick = { onSelect(unit) },
+                    label = { Text(stringResource(unit.label)) },
+                    modifier = Modifier.semantics { role = Role.RadioButton }
+                )
+            }
+        }
+        return
+    }
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        ReminderUnit.entries.forEachIndexed { index, unit ->
+            SegmentedButton(
+                selected = selected == unit,
+                onClick = { onSelect(unit) },
+                shape = SegmentedButtonDefaults.itemShape(index, ReminderUnit.entries.size),
+                // The filled segment shows the choice; a check would squeeze the text.
+                icon = {}
+            ) {
+                Text(stringResource(unit.label), maxLines = 1)
+            }
+        }
+    }
+}

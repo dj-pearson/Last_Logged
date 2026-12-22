@@ -56,9 +56,7 @@ class OnboardingViewModel @Inject constructor(
             toggles.withLock {
                 val fits = picker.toggle(choice)
                 _limitReached.value = !fits
-                // Once per category, when its first template is picked.
-                val picked = picker.selected.value.count { it.category == choice.category }
-                if (fits && choice in picker.selected.value && picked == 1) analyticsService.trackCategorySelected()
+                if (fits && choice in picker.selected.value) analyticsService.trackStarterPicked()
             }
         }
     }

@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -71,6 +72,7 @@ import com.pearsonmedia.lastlogged.util.AccessibilityUtil
 import com.pearsonmedia.lastlogged.util.AppClock
 import com.pearsonmedia.lastlogged.util.CategoryTemplates
 import com.pearsonmedia.lastlogged.util.TemplateChoice
+import com.pearsonmedia.lastlogged.util.TimeFormatUtil
 import com.pearsonmedia.lastlogged.util.TrackerTemplate
 import kotlinx.coroutines.launch
 
@@ -256,7 +258,7 @@ private fun ExampleTrackers() {
                 Column {
                     Text(template.name, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        pluralStringResource(R.plurals.days_ago, days, days),
+                        TimeFormatUtil.elapsed(LocalResources.current, now - days * 86_400_000L, now),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

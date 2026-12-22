@@ -3,6 +3,7 @@ package com.pearsonmedia.lastlogged
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pearsonmedia.lastlogged.util.ReminderUnit
 import com.pearsonmedia.lastlogged.util.TimeFormatUtil
 import com.pearsonmedia.lastlogged.util.TimeFormatUtil.UrgencyLevel
 import org.junit.Assert.assertEquals
@@ -40,6 +41,22 @@ class TimeFormatUtilTest {
         assertEquals("3 months ago", elapsed(94 * day))
         assertEquals("23 months ago", elapsed(720 * day))
         assertEquals("2 years ago", elapsed(740 * day))
+    }
+
+    @Test
+    fun `an interval reads in the largest unit that fits`() {
+        fun every(days: Int?) = ReminderUnit.describe(resources, days)
+        assertEquals("No reminder", every(null))
+        assertEquals("No reminder", every(0))
+        assertEquals("Every day", every(1))
+        assertEquals("Every 10 days", every(10))
+        assertEquals("Every week", every(7))
+        assertEquals("Every 6 weeks", every(42))
+        assertEquals("Every 3 months", every(90))
+        assertEquals("Every 6 months", every(180))
+        assertEquals("Every year", every(365))
+        assertEquals("Every 2 years", every(730))
+        assertEquals("Every 45 days", every(45))
     }
 
     @Test

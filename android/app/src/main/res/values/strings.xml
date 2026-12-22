@@ -107,13 +107,27 @@
     <string name="log_now">Log now</string>
     <string name="history">History</string>
     <string name="history_empty">No entries yet. Tap Log now to record the first one.</string>
-    <string name="stat_streak">Streak</string>
+    <string name="stat_streak">On-time streak</string>
+    <string name="stat_streak_explained">The streak counts logs in a row that came within one and a half times the interval.</string>
     <string name="stat_total_logs">Times logged</string>
     <string name="stat_avg_interval">Usual gap</string>
     <string name="no_reminder">No reminder</string>
-    <plurals name="reminder_every_days">
-        <item quantity="one">Reminder every %1$d day</item>
-        <item quantity="other">Reminder every %1$d days</item>
+    <!-- The largest unit that fits exactly, so 90 days reads "Every 3 months" -->
+    <plurals name="every_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <plurals name="every_weeks">
+        <item quantity="one">Every week</item>
+        <item quantity="other">Every %1$d weeks</item>
+    </plurals>
+    <plurals name="every_months">
+        <item quantity="one">Every month</item>
+        <item quantity="other">Every %1$d months</item>
+    </plurals>
+    <plurals name="every_years">
+        <item quantity="one">Every year</item>
+        <item quantity="other">Every %1$d years</item>
     </plurals>
 
     <!-- Settings -->
@@ -159,12 +173,17 @@
     <string name="upgrade_to_premium">See Premium plans</string>
     <string name="success_sound">Success sound</string>
     <string name="success_sound_description">Play a subtle chime when you log a completion. Respects silent mode.</string>
+    <string name="usage_statistics">Share usage statistics</string>
+    <string name="usage_statistics_hint">Anonymous counts, such as how often a log is made. Never your trackers, notes or email address.</string>
     <string name="version">Version</string>
     <string name="version_value">%1$s (%2$d)</string>
     <string name="delete_account">Delete account</string>
     <string name="delete_account_warning">This will permanently delete your account and all data. This cannot be undone.</string>
     <string name="delete_account_subscription">This doesn\'t cancel a Google Play subscription. If you have one, cancel it in Google Play or you\'ll keep being charged.</string>
+    <string name="delete_account_subscription_elsewhere">This doesn\'t cancel your subscription. Cancel it where you bought it, or you\'ll keep being charged.</string>
     <string name="manage_subscription">Manage in Google Play</string>
+    <string name="managed_in_app_store">Bought in the App Store</string>
+    <string name="managed_in_app_store_hint">Change or cancel it on your Apple device, under Subscriptions</string>
     <string name="delete_error_not_available">Account deletion isn\'t available in this version of the app. Nothing was deleted.</string>
     <string name="delete_error_session">Your session has expired. Sign out, sign in again and retry. Nothing was deleted on this phone.</string>
     <string name="delete_error_server">The server couldn\'t delete your account. Your data on this phone is untouched. Please try again.</string>
@@ -439,6 +458,7 @@
     <string name="unit_days">Days</string>
     <string name="unit_weeks">Weeks</string>
     <string name="unit_months">Months</string>
+    <string name="unit_years">Years</string>
     <string name="reminder_interval_invalid">Enter a number that comes to 10 years or less</string>
     <string name="discard_title">Discard your changes?</string>
     <string name="discard_body">What you changed here hasn\'t been saved.</string>
@@ -446,12 +466,12 @@
     <string name="keep_editing">Keep editing</string>
 
     <!-- History -->
-    <string name="log_other_time">Other time</string>
+    <string name="log_other_time">Date or note</string>
     <string name="edit_entry">Edit entry</string>
     <string name="delete_entry">Delete entry</string>
     <string name="entry_deleted">Entry deleted</string>
     <string name="error_delete_entry_failed">Couldn\'t delete that entry. Please try again.</string>
-    <!-- A category and a reminder, e.g. "Car Care. Reminder every 90 days" -->
+    <!-- A category and a reminder, e.g. "Car Care. Every 3 months" -->
     <string name="category_and_reminder">%1$s. %2$s</string>
 
     <!-- Archived trackers -->

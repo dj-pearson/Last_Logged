@@ -23,6 +23,7 @@ class SecureStorageService @Inject constructor(
         private const val KEY_REMINDER_HOUR = "default_reminder_hour"
         private const val KEY_REMINDER_MINUTE = "default_reminder_minute"
         private const val KEY_SUCCESS_SOUND_ENABLED = "success_sound_enabled"
+        private const val KEY_SHARE_USAGE_STATISTICS = "share_usage_statistics"
     }
 
     /**
@@ -109,10 +110,20 @@ class SecureStorageService @Inject constructor(
         prefs.edit().putBoolean(KEY_SUCCESS_SOUND_ENABLED, enabled).apply()
     }
 
+    // --- Usage statistics ---
+
+    fun getShareUsageStatistics(): Boolean = prefs.getBoolean(KEY_SHARE_USAGE_STATISTICS, true)
+
+    fun setShareUsageStatistics(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHARE_USAGE_STATISTICS, enabled).apply()
+    }
+
     // --- Bulk Clear ---
 
+    /** Everything but a no to usage statistics, which deleting an account doesn't take back. */
     fun clearAll() {
-        prefs.edit().clear().apply()
+        val sharesStatistics = getShareUsageStatistics()
+        prefs.edit().clear().putBoolean(KEY_SHARE_USAGE_STATISTICS, sharesStatistics).apply()
         _biometricEnabled.value = false
         _wallpaperColors.value = false
     }

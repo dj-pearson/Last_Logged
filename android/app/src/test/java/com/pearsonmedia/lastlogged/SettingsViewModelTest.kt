@@ -12,6 +12,7 @@ import com.pearsonmedia.lastlogged.service.ErrorReporter
 import com.pearsonmedia.lastlogged.service.SecureStorageService
 import com.pearsonmedia.lastlogged.service.SignOutResult
 import com.pearsonmedia.lastlogged.ui.settings.ClearPrompt
+import com.pearsonmedia.lastlogged.service.SubscriptionStore
 import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import com.pearsonmedia.lastlogged.service.SyncProblem
@@ -43,6 +44,7 @@ class SettingsViewModelTest {
     private val notifications = mockk<NotificationService>(relaxed = true) { every { canNotify() } returns false }
     private val repository = mockk<TrackerRepository>(relaxed = true)
     private val tier = MutableStateFlow(SubscriptionTier.FREE)
+    private val store = MutableStateFlow(SubscriptionStore.GOOGLE_PLAY)
     private val sync = MutableStateFlow(SyncUiState())
     private val syncService = mockk<SyncService>(relaxed = true) { every { uiState } returns sync
         coEvery { hasReadAccount() } returns true
@@ -73,7 +75,10 @@ class SettingsViewModelTest {
             },
             accountService = account,
             syncService = syncService,
-            revenueCatService = mockk<RevenueCatService> { every { tier } returns this@SettingsViewModelTest.tier },
+            revenueCatService = mockk<RevenueCatService> {
+                every { tier } returns this@SettingsViewModelTest.tier
+                every { store } returns this@SettingsViewModelTest.store
+            },
             secureStorageService = storage,
             biometricService = mockk(relaxed = true) {
                 every { isEnabled } returns MutableStateFlow(false)
@@ -95,6 +100,16 @@ class SettingsViewModelTest {
         assertTrue(state.isPremium)
         sync.value = SyncUiState(problem = SyncProblem.NO_RESPONSE)
         assertEquals(SyncProblem.NO_RESPONSE, state.sync.problem)
+    }
+
+    @Test
+    fun `Google Play is offered unless the subscription came from somewhere else`() {
+        store.value = SubscriptionStore.APP_STORE
+        assertTrue("on the free plan the last store means nothing", state.canManageInGooglePlay)
+        tier.value = SubscriptionTier.PREMIUM
+        assertFalse(state.canManageInGooglePlay)
+        store.value = SubscriptionStore.GOOGLE_PLAY
+        assertTrue(state.canManageInGooglePlay)
     }
 
     @Test

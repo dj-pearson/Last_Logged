@@ -107,8 +107,31 @@ class AnalyticsServiceTest {
         svc.trackError("sync", IllegalStateException("boom"))
         svc.trackItemCreated()
 
+        Thread.sleep(50)
         // No anonymous id is minted and nothing is persisted.
         verify { secureStorage wasNot Called }
+    }
+
+    @Test
+    fun `nothing is sent while usage statistics are off`() {
+        var shares = false
+        every { secureStorage.getShareUsageStatistics() } answers { shares }
+        every { secureStorage.getString(any(), any()) } returns "anonymous"
+        val bodies = CopyOnWriteArrayList<String>()
+        val service = service().apply {
+            appId = "app"
+            post = { bodies += it }
+        }
+        service.trackItemLogged()
+        service.trackError("sync", IllegalStateException())
+        Thread.sleep(100)
+        assertEquals(emptyList<String>(), bodies.toList())
+        verify(exactly = 0) { secureStorage.setString(any(), any()) }
+
+        shares = true
+        service.trackItemLogged()
+        runBlocking { withTimeout(5_000) { while (bodies.isEmpty()) delay(10) } }
+        assertEquals("item_logged", JSONArray(bodies.single()).getJSONObject(0).getString("type"))
     }
 
     @Test
@@ -200,14 +223,21 @@ class AnalyticsServiceTest {
                 onboarding.toggle(choice)
                 runBlocking { withTimeout(5_000) { onboarding.selected.first { choice in it } } }
             }
-            event("category_selected") {
+            event("starter_picked") {
                 pick(first)
                 // Sent just after the selection changes, maybe on Room's thread.
                 runBlocking { withTimeout(5_000) { while (sent.isEmpty()) delay(10) } }
             }
-            pick(second)
+            event("starter_picked") {
+                pick(second)
+                runBlocking { withTimeout(5_000) { while (sent.isEmpty()) delay(10) } }
+            }
+            // Unpicking one isn't a pick.
+            sent.clear()
+            onboarding.toggle(second)
+            runBlocking { withTimeout(5_000) { onboarding.selected.first { second !in it } } }
             Thread.sleep(100)
-            assertEquals("not again for its second template", 1, sent.size)
+            assertEquals(emptyList<String>(), sent.toList())
 
             event("widget_tapped") { service.trackWidgetTapped() }
             event("account_deleted") { service.trackAccountDeleted() }

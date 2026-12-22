@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -19,6 +20,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.pearsonmedia.lastlogged.AppFixture
 import com.pearsonmedia.lastlogged.repoFile
 import com.pearsonmedia.lastlogged.service.PlansState
+import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.ui.settings.ImportDialog
 import com.pearsonmedia.lastlogged.ui.settings.ImportPrompt
 import com.pearsonmedia.lastlogged.util.ExportDocument
@@ -138,9 +140,9 @@ class ScreenshotTest {
         show { AddTrackerScreen({}, {}, viewModel = viewModel) }
     }
 
-    private fun showSettings() {
+    private fun showSettings(plan: RevenueCatService = app.plan) {
         app.signIn("sam@example.com")
-        val viewModel = app.settings()
+        val viewModel = app.settings(plan)
         show { SettingsScreen(SettingsNavigation(), viewModel) }
     }
 
@@ -185,6 +187,21 @@ class ScreenshotTest {
     @Test fun formLargeText() { largeText(); showForm(); shoot("form_large_text") }
 
     @Test fun settings() { showSettings(); shoot("settings_light") }
+
+    @Test fun settingsEnd() {
+        showSettings()
+        compose.onNodeWithText("Version").performScrollTo()
+        shoot("settings_end")
+    }
+
+    /** Google Play can't change a subscription that was bought on an iPhone. */
+    @Test fun settingsBoughtInTheAppStore() {
+        app.storage.setSubscriptionTier("premium")
+        app.storage.setString("subscription_store", "APP_STORE")
+        showSettings(RevenueCatService(app.context, app.storage).apply { configure("") })
+        compose.onNodeWithText("Manage in Google Play").assertDoesNotExist()
+        shoot("settings_app_store")
+    }
 
     @Test @Config(qualifiers = "+night") fun settingsDark() { showSettings(); shoot("settings_dark") }
 

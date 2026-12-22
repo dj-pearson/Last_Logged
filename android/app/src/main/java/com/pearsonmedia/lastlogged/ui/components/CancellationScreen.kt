@@ -23,13 +23,15 @@ data class CancellationStats(
 )
 
 /**
- * Says what the free plan would mean for this user. Information only: Google Play does
- * the cancelling, and the button that goes there is never more than one tap away.
+ * Says what the free plan would mean for this user. Information only: the store does
+ * the cancelling, and the button that goes to Google Play is never more than one tap away.
+ *
+ * @param onManageSubscription null when the subscription wasn't bought in Google Play.
  */
 @Composable
 fun CancellationDialog(
     stats: CancellationStats,
-    onManageSubscription: () -> Unit,
+    onManageSubscription: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -62,10 +64,14 @@ fun CancellationDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onManageSubscription) { Text(stringResource(R.string.manage_subscription)) }
+            if (onManageSubscription != null) {
+                TextButton(onClick = onManageSubscription) { Text(stringResource(R.string.manage_subscription)) }
+            } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        dismissButton = if (onManageSubscription == null) null else {
+            { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } }
         }
     )
 }

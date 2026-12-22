@@ -3,17 +3,8 @@ package com.pearsonmedia.lastlogged.ui.home
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
 import com.pearsonmedia.lastlogged.util.InputSanitizer
+import com.pearsonmedia.lastlogged.util.ReminderUnit
 import java.io.Serializable
-
-/** The units iOS offers, counted in days the same way. */
-enum class ReminderUnit(val days: Int) {
-    DAYS(1), WEEKS(7), MONTHS(30);
-
-    companion object {
-        /** The largest unit [days] is a whole number of, as iOS picks it. */
-        fun of(days: Int): ReminderUnit = entries.last { days % it.days == 0 }
-    }
-}
 
 /** What's typed into the tracker form. Serializable so it outlives the process. */
 data class TrackerForm(

@@ -77,6 +77,7 @@ import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
 import com.pearsonmedia.lastlogged.ui.components.contentWidth
 import com.pearsonmedia.lastlogged.ui.components.rememberNow
 import com.pearsonmedia.lastlogged.ui.home.UrgencyLabel
+import com.pearsonmedia.lastlogged.util.ReminderUnit
 import com.pearsonmedia.lastlogged.util.TimeFormatUtil
 
 /** @param onNavigateBack null beside the list on a wide screen, where there's nothing to go back to. */
@@ -153,7 +154,7 @@ fun TrackerDetailScreen(
                         LogActions({ viewModel.log() }, { logging = true }, Modifier.contentWidth(20.dp))
                     }
                 }
-                item(key = "stats") { Stats(uiState.stats, Modifier.contentWidth(20.dp)) }
+                item(key = "stats") { Stats(uiState.stats, item.reminderIntervalDays != null, Modifier.contentWidth(20.dp)) }
                 item(key = "history") {
                     SectionTitle(stringResource(R.string.history), Modifier.contentWidth())
                 }
@@ -246,9 +247,7 @@ private fun DetailMenu(onArchive: () -> Unit) {
 /** The app's one question, answered as large as it deserves. */
 @Composable
 private fun Hero(item: TrackerItem, category: TrackerCategory?, now: Long, modifier: Modifier) {
-    val every = item.reminderIntervalDays
-        ?.let { pluralStringResource(R.plurals.reminder_every_days, it, it) }
-        ?: stringResource(R.string.no_reminder)
+    val every = ReminderUnit.describe(LocalResources.current, item.reminderIntervalDays)
     Column(
         modifier
             .padding(top = 8.dp, bottom = 20.dp)
@@ -279,7 +278,9 @@ private fun LogActions(onLog: () -> Unit, onLogWithDetails: () -> Unit, modifier
     FlowRow(
         modifier.padding(bottom = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        // Under each other when the text is too large for side by side.
+        maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
     ) {
         Button(onClick = onLog, modifier = Modifier.heightIn(min = 52.dp).weight(1f)) {
             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -311,7 +312,7 @@ private fun ArchivedNotice(onRestore: () -> Unit, modifier: Modifier) {
 
 /** Three numbers in a row, or under each other when the text is too large for that. */
 @Composable
-private fun Stats(stats: LogStats, modifier: Modifier) {
+private fun Stats(stats: LogStats, hasReminder: Boolean, modifier: Modifier) {
     val average = stats.averageIntervalDays
         ?.let { pluralStringResource(R.plurals.length_days, it, it) }
         ?: stringResource(R.string.stat_none)
@@ -320,33 +321,44 @@ private fun Stats(stats: LogStats, modifier: Modifier) {
         stringResource(R.string.stat_streak) to stats.streak.toString(),
         stringResource(R.string.stat_avg_interval) to average
     )
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier
-    ) {
-        if (LocalDensity.current.fontScale > 1.3f) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                values.forEach { (label, value) ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp)
-                            .semantics(mergeDescendants = true) { },
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        StatLabel(label, Modifier.weight(1f))
-                        Text(value, style = MaterialTheme.typography.titleLarge)
-                    }
+    Column(modifier) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
+            StatValues(values)
+        }
+        if (hasReminder) {
+            Text(
+                stringResource(R.string.stat_streak_explained),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatValues(values: List<Pair<String, String>>) {
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            values.forEach { (label, value) ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                        .semantics(mergeDescendants = true) { },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StatLabel(label, Modifier.weight(1f))
+                    Text(value, style = MaterialTheme.typography.titleLarge)
                 }
             }
-        } else {
-            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                values.forEach { (label, value) ->
-                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
-                        Text(value, style = MaterialTheme.typography.titleLarge)
-                        StatLabel(label)
-                    }
+        }
+    } else {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            values.forEach { (label, value) ->
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
+                    Text(value, style = MaterialTheme.typography.titleLarge)
+                    StatLabel(label)
                 }
             }
         }

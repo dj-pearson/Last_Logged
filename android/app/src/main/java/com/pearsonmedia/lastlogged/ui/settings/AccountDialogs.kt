@@ -90,7 +90,7 @@ fun DeleteAccountDialog(
     isDeleting: Boolean,
     error: String?,
     onConfirmTextChange: (String) -> Unit,
-    onManageSubscription: () -> Unit,
+    onManageSubscription: (() -> Unit)?,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -101,9 +101,14 @@ fun DeleteAccountDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.delete_account_warning))
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(stringResource(R.string.delete_account_subscription))
-                TextButton(onClick = onManageSubscription) {
-                    Text(stringResource(R.string.manage_subscription))
+                if (onManageSubscription != null) {
+                    Text(stringResource(R.string.delete_account_subscription))
+                    TextButton(onClick = onManageSubscription) {
+                        Text(stringResource(R.string.manage_subscription))
+                    }
+                } else {
+                    Text(stringResource(R.string.delete_account_subscription_elsewhere))
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
                 OutlinedTextField(
                     value = confirmText,

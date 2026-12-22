@@ -15,6 +15,7 @@ import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesConfiguration
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
+import com.revenuecat.purchases.Store
 import com.revenuecat.purchases.interfaces.PurchaseCallback
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
@@ -80,9 +81,12 @@ class RevenueCatServiceTest {
         Dispatchers.resetMain()
     }
 
-    private fun customer(product: String?): CustomerInfo = mockk {
+    private fun customer(product: String?, store: Store = Store.PLAY_STORE): CustomerInfo = mockk {
         every { entitlements.active } returns product?.let {
-            mapOf("premium" to mockk<EntitlementInfo> { every { productIdentifier } returns it })
+            mapOf("premium" to mockk<EntitlementInfo> {
+                every { productIdentifier } returns it
+                every { this@mockk.store } returns store
+            })
         }.orEmpty()
     }
 
@@ -129,6 +133,25 @@ class RevenueCatServiceTest {
         service.identifyUser("alice")
         service.onSignOut()
         verify(exactly = 0) { Purchases.configure(any()) }
+    }
+
+    @Test
+    fun `it knows which store a subscription came from, also offline`() {
+        service.configure("key")
+        assertEquals(SubscriptionStore.GOOGLE_PLAY, service.store.value)
+        for ((from, expected) in mapOf(
+            Store.APP_STORE to SubscriptionStore.APP_STORE,
+            Store.PROMOTIONAL to SubscriptionStore.OTHER,
+            Store.PLAY_STORE to SubscriptionStore.GOOGLE_PLAY
+        )) {
+            listener.captured.onReceived(customer("premium_annual", from))
+            assertEquals(expected, service.store.value)
+            verify { storage.setString("subscription_store", expected.name) }
+        }
+        every { storage.getString("subscription_store") } returns "APP_STORE"
+        val restarted = RevenueCatService(context, storage)
+        restarted.configure("")
+        assertEquals(SubscriptionStore.APP_STORE, restarted.store.value)
     }
 
     @Test

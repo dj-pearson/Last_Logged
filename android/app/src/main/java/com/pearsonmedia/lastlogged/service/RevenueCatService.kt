@@ -16,6 +16,7 @@ import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesConfiguration
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
+import com.revenuecat.purchases.Store
 import com.revenuecat.purchases.interfaces.LogInCallback
 import com.revenuecat.purchases.interfaces.PurchaseCallback
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
@@ -32,6 +33,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 enum class SubscriptionTier { FREE, PREMIUM, LIFETIME }
+
+/** Where a subscription was bought, which is the only place it can be changed or cancelled. */
+enum class SubscriptionStore { GOOGLE_PLAY, APP_STORE, OTHER }
 
 /** The Free column of docs/platform-contract.md. */
 object FreeTierLimits {
@@ -96,6 +100,7 @@ class RevenueCatService @Inject constructor(
         const val PRODUCT_ANNUAL = "premium_annual"
         const val PRODUCT_LIFETIME = "lifetime"
         const val ENTITLEMENT_ID = "premium"
+        private const val KEY_STORE = "subscription_store"
     }
 
     private val _tier = MutableStateFlow(SubscriptionTier.FREE)
@@ -103,6 +108,11 @@ class RevenueCatService @Inject constructor(
 
     private val _isPremium = MutableStateFlow(false)
     val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
+
+    private val _store = MutableStateFlow(SubscriptionStore.GOOGLE_PLAY)
+
+    /** Means something only while [tier] is [SubscriptionTier.PREMIUM]. */
+    val store: StateFlow<SubscriptionStore> = _store.asStateFlow()
 
     private val _plans = MutableStateFlow<PlansState>(PlansState.Loading)
     val plans: StateFlow<PlansState> = _plans.asStateFlow()
@@ -173,6 +183,8 @@ class RevenueCatService @Inject constructor(
             else -> SubscriptionTier.FREE
         }
         _isPremium.value = _tier.value != SubscriptionTier.FREE
+        _store.value = SubscriptionStore.entries.firstOrNull { it.name == secureStorageService.getString(KEY_STORE) }
+            ?: SubscriptionStore.GOOGLE_PLAY
     }
 
     fun refreshSubscriptionStatus() {
@@ -328,6 +340,14 @@ class RevenueCatService @Inject constructor(
 
     private fun applyCustomerInfo(info: CustomerInfo) {
         val entitlement = info.entitlements.active[ENTITLEMENT_ID]
+        if (entitlement != null) {
+            _store.value = when (entitlement.store) {
+                Store.PLAY_STORE -> SubscriptionStore.GOOGLE_PLAY
+                Store.APP_STORE, Store.MAC_APP_STORE -> SubscriptionStore.APP_STORE
+                else -> SubscriptionStore.OTHER
+            }
+            secureStorageService.setString(KEY_STORE, _store.value.name)
+        }
         updateTier(
             when {
                 entitlement == null -> SubscriptionTier.FREE

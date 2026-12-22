@@ -4,9 +4,9 @@ import android.os.Bundle
 import android.os.Parcel
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pearsonmedia.lastlogged.ui.home.ReminderUnit
 import com.pearsonmedia.lastlogged.ui.home.SaveState
 import com.pearsonmedia.lastlogged.ui.home.TrackerForm
+import com.pearsonmedia.lastlogged.util.ReminderUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -120,12 +120,15 @@ class TrackerFormTest {
         assertEquals(ReminderUnit.DAYS, ReminderUnit.of(10))
         assertEquals(ReminderUnit.WEEKS, ReminderUnit.of(14))
         assertEquals(ReminderUnit.MONTHS, ReminderUnit.of(90))
+        assertEquals(ReminderUnit.YEARS, ReminderUnit.of(730))
         fun days(every: String, unit: ReminderUnit) = TrackerForm(every = every, unit = unit).intervalDays
         assertEquals(3650, days("3650", ReminderUnit.DAYS))
         assertNull(days("3651", ReminderUnit.DAYS))
         assertNull(days("0", ReminderUnit.DAYS))
         assertNull(days("", ReminderUnit.DAYS))
         assertNull(days("122", ReminderUnit.MONTHS))
+        assertEquals(3650, days("10", ReminderUnit.YEARS))
+        assertNull(days("11", ReminderUnit.YEARS))
         assertNull(days("99999999999999999999", ReminderUnit.MONTHS))
         // Times seven it wraps round to 5 in 64 bits.
         assertNull(days("2635249153387078803", ReminderUnit.WEEKS))

@@ -110,7 +110,7 @@ class AppFixture(val now: Long = Instant.parse("2026-12-14T09:30:00Z").toEpochMi
 
     fun categories() = CategoriesViewModel(repository, context, errors)
 
-    fun settings() = SettingsViewModel(
+    fun settings(plan: RevenueCatService = this.plan) = SettingsViewModel(
         repository, supabase, mockk(relaxed = true), syncService, plan, storage,
         mockk(relaxed = true) {
             every { isEnabled } returns MutableStateFlow(false)

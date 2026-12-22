@@ -43,6 +43,17 @@ class BiometricServiceTest {
     fun tearDown() = storage.clearAll()
 
     @Test
+    fun `a no to usage statistics outlives the account`() {
+        assertTrue("on until someone turns it off", storage.getShareUsageStatistics())
+        storage.setShareUsageStatistics(false)
+        storage.setSuccessSoundEnabled(true)
+        storage.clearAll()
+        assertFalse(SecureStorageService(context).getShareUsageStatistics())
+        assertFalse(storage.getSuccessSoundEnabled())
+        storage.setShareUsageStatistics(true)
+    }
+
+    @Test
     fun `a new process starts locked and only a success opens it`() {
         storage.setBiometricEnabled(true)
         val service = newProcess()

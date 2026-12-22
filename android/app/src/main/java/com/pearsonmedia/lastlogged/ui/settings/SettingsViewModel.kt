@@ -21,6 +21,7 @@ import com.pearsonmedia.lastlogged.service.ReminderScheduler
 import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.service.SecureStorageService
 import com.pearsonmedia.lastlogged.service.SignOutResult
+import com.pearsonmedia.lastlogged.service.SubscriptionStore
 import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import com.pearsonmedia.lastlogged.service.SyncService
@@ -48,6 +49,7 @@ data class SettingsUiState(
     val isSignedIn: Boolean = false,
     val userEmail: String? = null,
     val subscriptionTier: SubscriptionTier = SubscriptionTier.FREE,
+    val subscriptionStore: SubscriptionStore = SubscriptionStore.GOOGLE_PLAY,
     val sync: SyncUiState = SyncUiState(),
     val signOutPrompt: SignOutPrompt? = null,
     val isSigningOut: Boolean = false,
@@ -61,6 +63,7 @@ data class SettingsUiState(
     val notificationsBlocked: Boolean = false,
     val cancellation: CancellationStats? = null,
     val successSoundEnabled: Boolean = false,
+    val shareUsageStatistics: Boolean = true,
     val appVersion: String = "",
     val appBuildNumber: Int = 0,
     val isExporting: Boolean = false,
@@ -84,6 +87,10 @@ data class SettingsUiState(
     val accountDeleted: Boolean = false
 ) {
     val isPremium: Boolean get() = subscriptionTier != SubscriptionTier.FREE
+
+    /** False only when we know the subscription was bought somewhere else. */
+    val canManageInGooglePlay: Boolean
+        get() = subscriptionTier != SubscriptionTier.PREMIUM || subscriptionStore == SubscriptionStore.GOOGLE_PLAY
 }
 
 @HiltViewModel
@@ -111,6 +118,9 @@ class SettingsViewModel @Inject constructor(
             revenueCatService.tier.collect { _uiState.value = _uiState.value.copy(subscriptionTier = it) }
         }
         viewModelScope.launch {
+            revenueCatService.store.collect { _uiState.value = _uiState.value.copy(subscriptionStore = it) }
+        }
+        viewModelScope.launch {
             biometricService.isEnabled.collect { _uiState.value = _uiState.value.copy(biometricLockEnabled = it) }
         }
         viewModelScope.launch {
@@ -130,7 +140,8 @@ class SettingsViewModel @Inject constructor(
                 remindersEnabled = secureStorageService.getRemindersEnabled(),
                 defaultReminderHour = secureStorageService.getDefaultReminderHour(),
                 defaultReminderMinute = secureStorageService.getDefaultReminderMinute(),
-                successSoundEnabled = secureStorageService.getSuccessSoundEnabled()
+                successSoundEnabled = secureStorageService.getSuccessSoundEnabled(),
+                shareUsageStatistics = secureStorageService.getShareUsageStatistics()
             )
         } catch (_: Exception) { }
     }
@@ -209,6 +220,11 @@ class SettingsViewModel @Inject constructor(
     fun toggleSuccessSound(enabled: Boolean) {
         secureStorageService.setSuccessSoundEnabled(enabled)
         _uiState.value = _uiState.value.copy(successSoundEnabled = enabled)
+    }
+
+    fun toggleUsageStatistics(enabled: Boolean) {
+        secureStorageService.setShareUsageStatistics(enabled)
+        _uiState.value = _uiState.value.copy(shareUsageStatistics = enabled)
     }
 
     /**

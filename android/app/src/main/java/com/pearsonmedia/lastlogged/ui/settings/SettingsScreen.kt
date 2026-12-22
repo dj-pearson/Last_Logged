@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -63,6 +64,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.service.SubscriptionStore
 import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.ui.components.AppScaffold
 import com.pearsonmedia.lastlogged.ui.components.CancellationDialog
@@ -217,12 +219,20 @@ private fun PlanSection(uiState: SettingsUiState, viewModel: SettingsViewModel, 
         }
         // A lifetime purchase has nothing to manage or cancel.
         if (uiState.subscriptionTier == SubscriptionTier.PREMIUM) {
-            GroupRow(
-                stringResource(R.string.manage_subscription),
-                supporting = stringResource(R.string.manage_subscription_hint),
-                icon = Icons.Default.CreditCard,
-                onClick = { UrlOpener.openSubscriptions(context) }
-            )
+            when (uiState.subscriptionStore) {
+                SubscriptionStore.GOOGLE_PLAY -> GroupRow(
+                    stringResource(R.string.manage_subscription),
+                    supporting = stringResource(R.string.manage_subscription_hint),
+                    icon = Icons.Default.CreditCard,
+                    onClick = { UrlOpener.openSubscriptions(context) }
+                )
+                SubscriptionStore.APP_STORE -> GroupRow(
+                    stringResource(R.string.managed_in_app_store),
+                    supporting = stringResource(R.string.managed_in_app_store_hint),
+                    icon = Icons.Default.CreditCard
+                )
+                SubscriptionStore.OTHER -> Unit
+            }
             GroupRow(
                 stringResource(R.string.cancellation_row),
                 icon = Icons.AutoMirrored.Filled.EventNote,
@@ -317,6 +327,13 @@ private fun AppSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
             checked = uiState.successSoundEnabled,
             onChange = viewModel::toggleSuccessSound,
             icon = Icons.AutoMirrored.Filled.VolumeUp
+        )
+        SwitchRow(
+            stringResource(R.string.usage_statistics),
+            supporting = stringResource(R.string.usage_statistics_hint),
+            checked = uiState.shareUsageStatistics,
+            onChange = viewModel::toggleUsageStatistics,
+            icon = Icons.Default.BarChart
         )
     }
 }
@@ -425,7 +442,7 @@ private fun SettingsDialogs(uiState: SettingsUiState, viewModel: SettingsViewMod
     uiState.cancellation?.let { stats ->
         CancellationDialog(
             stats = stats,
-            onManageSubscription = { UrlOpener.openSubscriptions(context) },
+            onManageSubscription = { UrlOpener.openSubscriptions(context) }.takeIf { uiState.canManageInGooglePlay },
             onDismiss = viewModel::closeCancellation
         )
     }
@@ -435,7 +452,7 @@ private fun SettingsDialogs(uiState: SettingsUiState, viewModel: SettingsViewMod
             isDeleting = uiState.isDeletingAccount,
             error = uiState.deleteError,
             onConfirmTextChange = viewModel::updateDeleteConfirmText,
-            onManageSubscription = { UrlOpener.openSubscriptions(context) },
+            onManageSubscription = { UrlOpener.openSubscriptions(context) }.takeIf { uiState.canManageInGooglePlay },
             onDelete = viewModel::deleteAccount,
             onDismiss = viewModel::hideDeleteConfirmation
         )
