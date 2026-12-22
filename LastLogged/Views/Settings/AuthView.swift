@@ -43,7 +43,7 @@ struct AuthView: View {
                 HStack {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.largeTitle)
-                        .foregroundStyle(.accent)
+                        .foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading) {
                         Text("Signed In")
                             .font(.headline)
@@ -95,7 +95,7 @@ struct AuthView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "icloud.fill")
                         .font(.system(size: 48))
-                        .foregroundStyle(.accent)
+                        .foregroundStyle(Color.accentColor)
                     Text("Sign In to Sync")
                         .font(.title2.bold())
                     Text("Back up your data and access it across all your devices. Signing in is optional.")
@@ -242,7 +242,7 @@ struct AuthView: View {
                         viewModel.hasAgreedToTerms.toggle()
                     } label: {
                         Image(systemName: viewModel.hasAgreedToTerms ? "checkmark.square.fill" : "square")
-                            .foregroundStyle(viewModel.hasAgreedToTerms ? .accent : .secondary)
+                            .foregroundStyle(viewModel.hasAgreedToTerms ? Color.accentColor : .secondary)
                             .font(.title3)
                     }
                     .buttonStyle(.plain)
@@ -258,7 +258,7 @@ struct AuthView: View {
                                 .underline())
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .tint(.accent)
+                        .tint(Color.accentColor)
                     }
                 }
                 .padding(.horizontal)
@@ -298,7 +298,7 @@ struct AuthView: View {
                 } label: {
                     Text("Forgot Password?")
                         .font(.subheadline)
-                        .foregroundStyle(.accent)
+                        .foregroundStyle(Color.accentColor)
                 }
                 .padding(.top, 4)
                 .accessibilityLabel("Forgot password")
@@ -313,7 +313,7 @@ struct AuthView: View {
         VStack(spacing: 20) {
             Image(systemName: "envelope.badge.fill")
                 .font(.system(size: 48))
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
                 .padding(.top, 32)
 
             Text("Confirm Your Email")
@@ -360,7 +360,7 @@ struct AuthView: View {
             } label: {
                 Text("Back to Sign In")
                     .font(.subheadline)
-                    .foregroundStyle(.accent)
+                    .foregroundStyle(Color.accentColor)
             }
 
             if let error = viewModel.errorMessage {
@@ -412,7 +412,7 @@ struct AuthView: View {
                 // Input state
                 Image(systemName: "lock.rotation")
                     .font(.system(size: 48))
-                    .foregroundStyle(.accent)
+                    .foregroundStyle(Color.accentColor)
                     .padding(.top, 24)
 
                 Text("Reset Password")
@@ -461,7 +461,7 @@ struct AuthView: View {
                 } label: {
                     Text("Back to Sign In")
                         .font(.subheadline)
-                        .foregroundStyle(.accent)
+                        .foregroundStyle(Color.accentColor)
                 }
 
                 if viewModel.isLoading {

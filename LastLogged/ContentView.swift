@@ -43,7 +43,7 @@ struct ContentView: View {
             VStack(spacing: 24) {
                 Image(systemName: biometricService.biometricIcon)
                     .font(.system(size: 64))
-                    .foregroundStyle(.accent)
+                    .foregroundStyle(Color.accentColor)
 
                 Text("Last Logged is Locked")
                     .font(.title2.bold())

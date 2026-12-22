@@ -47,7 +47,7 @@ struct OnboardingView: View {
 
             Image(systemName: "clock.badge.checkmark.fill")
                 .font(.system(size: 80))
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
 
             VStack(spacing: 12) {
                 Text("Last Logged")
@@ -90,7 +90,7 @@ struct OnboardingView: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
                 .frame(width: 28)
                 .accessibilityHidden(true)
             Text(text)
@@ -165,7 +165,7 @@ struct OnboardingView: View {
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isSelected ? .accent : .secondary)
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
             }
             .padding()
             .background(
@@ -191,7 +191,7 @@ struct OnboardingView: View {
 
             Image(systemName: "square.grid.2x2.fill")
                 .font(.system(size: 72))
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
 
             VStack(spacing: 12) {
                 Text("Add a Widget")
@@ -236,7 +236,7 @@ struct OnboardingView: View {
                 .font(.headline)
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(.accent))
+                .background(Circle().fill(Color.accentColor))
                 .accessibilityHidden(true)
             Text(text)
                 .font(.subheadline)

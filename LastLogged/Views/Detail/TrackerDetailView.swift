@@ -64,7 +64,7 @@ struct TrackerDetailView: View {
             HStack {
                 Image(systemName: item.iconName)
                     .font(.title2)
-                    .foregroundStyle(.accent)
+                    .foregroundStyle(Color.accentColor)
                     .frame(width: 36)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -133,7 +133,7 @@ struct TrackerDetailView: View {
                         } label: {
                             HStack {
                                 Image(systemName: "lock.fill")
-                                    .foregroundStyle(.accent)
+                                    .foregroundStyle(Color.accentColor)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("See full history")
                                         .font(.subheadline)

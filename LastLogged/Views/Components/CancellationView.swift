@@ -14,7 +14,7 @@ struct CancellationView: View {
 
                 Image(systemName: "chart.line.uptrend.xyaxis")
                     .font(.system(size: 56))
-                    .foregroundStyle(.accent)
+                    .foregroundStyle(Color.accentColor)
 
                 Text("Are you sure?")
                     .font(.title2)
@@ -87,7 +87,7 @@ struct CancellationView: View {
             Text(value)
                 .font(.title3)
                 .fontWeight(.bold)
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)

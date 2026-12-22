@@ -442,7 +442,7 @@ struct TrackerRowView: View {
     var body: some View {
         HStack {
             Image(systemName: item.iconName)
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
                 .frame(width: 28)
                 .accessibilityHidden(true)
 

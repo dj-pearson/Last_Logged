@@ -59,11 +59,11 @@ struct TemplatePickerView: View {
         } label: {
             HStack {
                 Image(systemName: selectedTemplateIds.contains(template.id) ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selectedTemplateIds.contains(template.id) ? .accent : .secondary)
+                    .foregroundStyle(selectedTemplateIds.contains(template.id) ? Color.accentColor : .secondary)
                     .font(.title3)
 
                 Image(systemName: template.iconName)
-                    .foregroundStyle(.accent)
+                    .foregroundStyle(Color.accentColor)
                     .frame(width: 28)
 
                 Text(template.name)

@@ -113,7 +113,7 @@ struct SettingsView: View {
                 HStack {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(.accent)
+                        .foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading) {
                         Text("Signed In")
                             .font(.subheadline.bold())

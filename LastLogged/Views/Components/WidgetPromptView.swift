@@ -10,7 +10,7 @@ struct WidgetPromptView: View {
 
             Image(systemName: "square.grid.2x2.fill")
                 .font(.system(size: 56))
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
 
             Text("Add the Widget")
                 .font(.title2)

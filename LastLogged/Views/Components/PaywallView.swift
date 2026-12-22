@@ -79,7 +79,7 @@ struct PaywallView: View {
         VStack(spacing: 8) {
             Image(systemName: "star.circle.fill")
                 .font(.system(size: 56))
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
 
             Text("Unlock Unlimited Tracking")
                 .font(.title2)
@@ -109,7 +109,7 @@ struct PaywallView: View {
     private func featureRow(icon: String, text: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
                 .frame(width: 24)
                 .accessibilityHidden(true)
             Text(text)

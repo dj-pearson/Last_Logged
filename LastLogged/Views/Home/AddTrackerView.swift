@@ -113,7 +113,7 @@ struct AddTrackerView: View {
                         HStack {
                             Image(systemName: selectedIcon)
                                 .font(.title2)
-                                .foregroundStyle(.accent)
+                                .foregroundStyle(Color.accentColor)
                                 .frame(width: 32)
                             Text(selectedIcon)
                                 .foregroundStyle(.primary)
@@ -237,7 +237,7 @@ struct SFSymbolPickerView: View {
                                         : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 8)
                                 )
-                                .foregroundStyle(selectedIcon == symbol ? .accent : .primary)
+                                .foregroundStyle(selectedIcon == symbol ? Color.accentColor : .primary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(symbol.replacingOccurrences(of: ".", with: " ").replacingOccurrences(of: "fill", with: "").trimmingCharacters(in: .whitespaces))
