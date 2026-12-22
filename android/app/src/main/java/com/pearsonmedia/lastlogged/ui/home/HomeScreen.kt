@@ -58,10 +58,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,12 +109,6 @@ fun HomeScreen(
     var quickLogItem by remember { mutableStateOf<TrackerItem?>(null) }
     val reduceMotion = AccessibilityUtil.rememberReduceMotion()
     val pullState = rememberPullToRefreshState()
-    if (pullState.isRefreshing) {
-        LaunchedEffect(Unit) { viewModel.refresh() }
-    }
-    LaunchedEffect(isRefreshing) {
-        if (!isRefreshing) pullState.endRefresh()
-    }
 
     // stringResource() is @Composable and cannot be called inside a
     // semantics {} lambda, so these are read here and captured.
@@ -161,11 +155,22 @@ fun HomeScreen(
             )
         }
     ) { padding ->
-        Box(
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
+            state = pullState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .nestedScroll(pullState.nestedScrollConnection)
+                .padding(padding),
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         ) {
             if (itemsByCategory.isEmpty() || itemsByCategory.values.all { it.isEmpty() }) {
                 EmptyState(
@@ -208,14 +213,6 @@ fun HomeScreen(
                     onDismiss = { viewModel.clearMilestone() }
                 )
             }
-
-            // Branded pull-to-refresh indicator
-            PullToRefreshContainer(
-                state = pullState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.primary
-            )
 
             // Undo Snackbar
             AnimatedVisibility(
@@ -288,7 +285,7 @@ private data class UrgencyPalette(
 @Composable
 private fun urgencyPaletteFor(
     lastCompletedAt: Long?,
-    reminderIntervalDays: Int?
+    reminderIntervalDays: Int
 ): UrgencyPalette {
     return when (TimeFormatUtil.urgencyLevel(lastCompletedAt, reminderIntervalDays)) {
         TimeFormatUtil.UrgencyLevel.GOOD -> UrgencyPalette(UrgencyColors.Good, UrgencyColors.GoodSoft, "up to date")

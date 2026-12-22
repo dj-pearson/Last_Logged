@@ -3,6 +3,7 @@ package com.pearsonmedia.lastlogged.service
 import android.content.Context
 import android.util.Log
 import com.pearsonmedia.lastlogged.ui.widget.LastLoggedWidget
+import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton

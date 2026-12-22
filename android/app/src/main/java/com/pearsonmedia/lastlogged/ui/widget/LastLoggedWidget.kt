@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -27,7 +29,7 @@ import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
+import androidx.glance.color.ColorProvider
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import com.pearsonmedia.lastlogged.R
@@ -65,9 +67,9 @@ class LastLoggedWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Responsive(
         setOf(
-            androidx.glance.appwidget.DpSize(120.dp, 120.dp),  // Small
-            androidx.glance.appwidget.DpSize(250.dp, 120.dp),  // Medium
-            androidx.glance.appwidget.DpSize(250.dp, 250.dp)   // Large
+            DpSize(120.dp, 120.dp),  // Small
+            DpSize(250.dp, 120.dp),  // Medium
+            DpSize(250.dp, 250.dp)   // Large
         )
     )
 
@@ -158,16 +160,16 @@ private fun WidgetRow(context: Context, item: WidgetTrackerItem) {
     val urgency = TimeFormatUtil.urgencyLevel(item.lastCompletedAt, item.reminderIntervalDays)
     val urgencyColor = when (urgency) {
         TimeFormatUtil.UrgencyLevel.GOOD -> ColorProvider(
-            day = android.graphics.Color.parseColor("#10B981"),
-            night = android.graphics.Color.parseColor("#6EE7B7")
+            day = Color(0xFF10B981),
+            night = Color(0xFF6EE7B7)
         )
         TimeFormatUtil.UrgencyLevel.DUE_SOON -> ColorProvider(
-            day = android.graphics.Color.parseColor("#F59E0B"),
-            night = android.graphics.Color.parseColor("#FCD34D")
+            day = Color(0xFFF59E0B),
+            night = Color(0xFFFCD34D)
         )
         TimeFormatUtil.UrgencyLevel.OVERDUE -> ColorProvider(
-            day = android.graphics.Color.parseColor("#EF4444"),
-            night = android.graphics.Color.parseColor("#FCA5A5")
+            day = Color(0xFFEF4444),
+            night = Color(0xFFFCA5A5)
         )
     }
     val elapsed = TimeFormatUtil.elapsedTimeString(item.lastCompletedAt)

@@ -15,13 +15,14 @@ import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.createSupabaseClient
-import io.github.jan.supabase.gotrue.Auth
-import io.github.jan.supabase.gotrue.auth
-import io.github.jan.supabase.gotrue.providers.Google
-import io.github.jan.supabase.gotrue.providers.builtin.Email
-import io.github.jan.supabase.gotrue.providers.builtin.IDToken
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -150,7 +151,7 @@ class SupabaseService @Inject constructor(
         scope.launch {
             client.auth.sessionStatus.collect { status ->
                 when (status) {
-                    is io.github.jan.supabase.gotrue.SessionStatus.Authenticated -> {
+                    is io.github.jan.supabase.auth.status.SessionStatus.Authenticated -> {
                         _isSignedIn.value = true
                         _sessionExpired.value = false
                         _currentUserEmail.value = status.session.user?.email
@@ -159,7 +160,7 @@ class SupabaseService @Inject constructor(
                         // id and never the email.
                         analyticsService.identify(status.session.user?.id)
                     }
-                    is io.github.jan.supabase.gotrue.SessionStatus.NotAuthenticated -> {
+                    is io.github.jan.supabase.auth.status.SessionStatus.NotAuthenticated -> {
                         _isSignedIn.value = false
                         _currentUserEmail.value = null
                         cachedUserId = null
@@ -195,7 +196,7 @@ class SupabaseService @Inject constructor(
     }
 
     suspend fun resendConfirmation(email: String) {
-        client.auth.resendEmail(io.github.jan.supabase.gotrue.providers.builtin.Email.Config.ResendType.SIGNUP, email)
+        client.auth.resendEmail(io.github.jan.supabase.auth.OtpType.Email.SIGNUP, email)
     }
 
     suspend fun signInWithGoogle(idToken: String) {
@@ -216,7 +217,7 @@ class SupabaseService @Inject constructor(
 
     suspend fun restoreSession() {
         try {
-            client.auth.retrieveUser()
+            client.auth.retrieveUserForCurrentSession()
             client.auth.refreshCurrentSession()
             _isSignedIn.value = client.auth.currentSessionOrNull() != null
             _currentUserEmail.value = client.auth.currentUserOrNull()?.email
