@@ -8,8 +8,6 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.service.SyncProblem
 import com.pearsonmedia.lastlogged.service.SyncUiState
+import com.pearsonmedia.lastlogged.ui.components.GroupRow
+import com.pearsonmedia.lastlogged.util.AppClock
 
 /** One line on what sync is doing, one on when it last worked, and a way to retry. */
 @Composable
@@ -45,30 +45,29 @@ fun SyncStatusRow(sync: SyncUiState, onRetry: () -> Unit) {
         stringResource(
             R.string.sync_last_synced,
             DateUtils.getRelativeTimeSpanString(
-                it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
+                it, AppClock.now(), DateUtils.MINUTE_IN_MILLIS
             ).toString()
         )
     } ?: stringResource(R.string.sync_never)
 
-    ListItem(
-        headlineContent = { Text(headline) },
-        supportingContent = { Text(lastSynced) },
-        leadingContent = {
-            when {
-                sync.isSyncing ->
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                sync.isOffline -> Icon(Icons.Default.CloudOff, contentDescription = null)
-                failed -> Icon(
-                    Icons.Default.ErrorOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-                sync.pendingCount > 0 -> Icon(Icons.Default.CloudUpload, contentDescription = null)
-                else -> Icon(Icons.Default.CloudDone, contentDescription = null)
-            }
+    GroupRow(
+        title = headline,
+        supporting = lastSynced,
+        icon = when {
+            sync.isOffline -> Icons.Default.CloudOff
+            failed -> Icons.Default.ErrorOutline
+            sync.pendingCount > 0 || sync.isSyncing -> Icons.Default.CloudUpload
+            else -> Icons.Default.CloudDone
         },
-        trailingContent = {
-            if (!sync.isSyncing && !sync.isOffline) {
+        iconTint = if (failed && !sync.isOffline && !sync.isSyncing) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        trailing = {
+            if (sync.isSyncing) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            } else if (!sync.isOffline) {
                 TextButton(onClick = onRetry) {
                     Text(stringResource(if (failed) R.string.retry else R.string.sync_now))
                 }

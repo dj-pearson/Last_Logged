@@ -117,7 +117,7 @@ class AuthViewModelTest {
     @Test
     fun `password validation messages are correct for short password`() {
         viewModel.updatePassword("Aa1")
-        assertTrue(viewModel.passwordValidationMessages.contains("At least 8 characters"))
+        assertTrue(viewModel.passwordValidationMessages.contains(R.string.password_rule_length))
     }
 
     @Test

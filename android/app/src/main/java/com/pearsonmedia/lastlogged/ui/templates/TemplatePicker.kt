@@ -2,6 +2,7 @@ package com.pearsonmedia.lastlogged.ui.templates
 
 import com.pearsonmedia.lastlogged.data.repository.TrackerQuota
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.util.CategoryTemplates
 import com.pearsonmedia.lastlogged.util.TemplateChoice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,7 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import com.pearsonmedia.lastlogged.util.CategoryTemplates
 import javax.inject.Inject
 
 /** The templates ticked in setup or on the templates screen, never more than the plan has room for. */

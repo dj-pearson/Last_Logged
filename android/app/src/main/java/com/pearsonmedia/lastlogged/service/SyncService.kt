@@ -67,7 +67,8 @@ class SyncService @Inject constructor(
     private val connectivity: ConnectivityMonitor,
     private val workScheduler: SyncWorkScheduler,
     private val widgetUpdater: WidgetUpdater,
-    @ApplicationScope private val scope: CoroutineScope
+    @ApplicationScope private val scope: CoroutineScope,
+    private val errors: ErrorReporter = ErrorReporter.None
 ) : LocalChangeListener {
 
     companion object {
@@ -173,7 +174,7 @@ class SyncService @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLog.e(TAG, "Sync failed", e)
+            errors.capture(e, "sync")
             problem.value = SyncProblem.SERVER
             SyncOutcome.Failed(SyncProblem.SERVER, canRetry = false)
         } finally {
@@ -202,6 +203,8 @@ class SyncService @Inject constructor(
         }
         val kind = if (e.status == null) SyncProblem.NO_RESPONSE else SyncProblem.SERVER
         problem.value = kind
+        // Being offline or a busy server fixes itself. A refused request doesn't.
+        if (!e.isTransient) errors.capture(e, "sync")
         return SyncOutcome.Failed(kind, e.isTransient)
     }
 }

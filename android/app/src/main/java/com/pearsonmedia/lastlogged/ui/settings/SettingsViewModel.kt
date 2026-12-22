@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.R
@@ -11,12 +12,11 @@ import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.service.AccountService
 import com.pearsonmedia.lastlogged.service.AuthenticationResult
 import com.pearsonmedia.lastlogged.service.BiometricService
+import com.pearsonmedia.lastlogged.service.DeleteAccountResult
+import com.pearsonmedia.lastlogged.service.ErrorReporter
 import com.pearsonmedia.lastlogged.service.FreeTierLimits
 import com.pearsonmedia.lastlogged.service.NotificationService
 import com.pearsonmedia.lastlogged.service.ReminderScheduler
-import com.pearsonmedia.lastlogged.ui.components.CancellationStats
-import androidx.fragment.app.FragmentActivity
-import com.pearsonmedia.lastlogged.service.DeleteAccountResult
 import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.service.SecureStorageService
 import com.pearsonmedia.lastlogged.service.SignOutResult
@@ -24,13 +24,14 @@ import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import com.pearsonmedia.lastlogged.service.SyncService
 import com.pearsonmedia.lastlogged.service.SyncUiState
+import com.pearsonmedia.lastlogged.ui.components.CancellationStats
 import com.pearsonmedia.lastlogged.util.AppLog
 import com.pearsonmedia.lastlogged.util.DataExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -61,6 +62,9 @@ data class SettingsUiState(
     /** Set when an export file is ready; the screen consumes it to open the share sheet. */
     val exportedFileUri: Uri? = null,
     val isClearing: Boolean = false,
+    /** Set while the user is asked whether to clear everything. */
+    val clearPrompt: ClearPrompt? = null,
+    val wallpaperColors: Boolean = false,
     val isDeletingAccount: Boolean = false,
     val error: String? = null,
     val showDeleteConfirmation: Boolean = false,
@@ -83,6 +87,7 @@ class SettingsViewModel @Inject constructor(
     private val biometricService: BiometricService,
     private val reminderScheduler: ReminderScheduler,
     private val notificationService: NotificationService,
+    private val errors: ErrorReporter,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -101,6 +106,9 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             biometricService.isEnabled.collect { _uiState.value = _uiState.value.copy(biometricLockEnabled = it) }
+        }
+        viewModelScope.launch {
+            secureStorageService.wallpaperColors.collect { _uiState.value = _uiState.value.copy(wallpaperColors = it) }
         }
         viewModelScope.launch {
             syncService.uiState.collect { _uiState.value = _uiState.value.copy(sync = it) }
@@ -228,6 +236,7 @@ class SettingsViewModel @Inject constructor(
                 )
             } catch (e: Exception) {
                 AppLog.w("SettingsViewModel", "Data action failed", e)
+                errors.capture(e, "database")
                 _uiState.value = _uiState.value.copy(
                     isExporting = false,
                     error = context.getString(R.string.error_export_failed)
@@ -241,18 +250,31 @@ class SettingsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(exportedFileUri = null)
     }
 
-    fun clearError() {
-        _uiState.value = _uiState.value.copy(error = null)
+    fun toggleWallpaperColors(enabled: Boolean) = secureStorageService.setWallpaperColors(enabled)
+
+    /** Counts first, so the question can say what would go. */
+    fun askToClear() {
+        viewModelScope.launch {
+            val (_, items, logs) = repository.exportSnapshot()
+            _uiState.value = _uiState.value.copy(
+                clearPrompt = ClearPrompt(items.size, logs.size, syncs = _uiState.value.isSignedIn)
+            )
+        }
+    }
+
+    fun dismissClear() {
+        _uiState.value = _uiState.value.copy(clearPrompt = null)
     }
 
     fun clearAllData() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isClearing = true)
+            _uiState.value = _uiState.value.copy(isClearing = true, clearPrompt = null)
             try {
                 repository.clearAllData()
                 _uiState.value = _uiState.value.copy(isClearing = false)
             } catch (e: Exception) {
                 AppLog.w("SettingsViewModel", "Data action failed", e)
+                errors.capture(e, "database")
                 _uiState.value = _uiState.value.copy(
                     isClearing = false,
                     error = context.getString(R.string.error_clear_data_failed)

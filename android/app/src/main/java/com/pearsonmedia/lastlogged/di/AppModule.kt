@@ -13,7 +13,10 @@ import com.pearsonmedia.lastlogged.data.repository.TrackerQuota
 import com.pearsonmedia.lastlogged.data.sync.SupabaseSyncRemote
 import com.pearsonmedia.lastlogged.data.sync.SyncEngine
 import com.pearsonmedia.lastlogged.data.sync.SyncRemote
+import com.pearsonmedia.lastlogged.data.repository.TrackerEvents
 import com.pearsonmedia.lastlogged.service.AnalyticsService
+import com.pearsonmedia.lastlogged.service.CrashReportingService
+import com.pearsonmedia.lastlogged.service.ErrorReporter
 import com.pearsonmedia.lastlogged.service.AuthGateway
 import com.pearsonmedia.lastlogged.service.EdgeFunctionsClient
 import com.pearsonmedia.lastlogged.service.RevenueCatService
@@ -127,6 +130,12 @@ interface AppBindings {
 
     @Binds
     fun bindLocalChangeListener(impl: SyncService): LocalChangeListener
+
+    @Binds
+    fun bindErrorReporter(impl: CrashReportingService): ErrorReporter
+
+    @Binds
+    fun bindTrackerEvents(impl: AnalyticsService): TrackerEvents
 
     @Binds
     fun bindTrackerQuota(impl: RevenueCatService): TrackerQuota

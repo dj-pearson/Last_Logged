@@ -33,6 +33,9 @@ object DeepLinks {
     const val OVERDUE_URI = "$SCHEME://overdue"
     const val PREMIUM_URI = "$SCHEME://premium"
 
+    /** On intents from the widget, so its taps can be counted. */
+    const val EXTRA_FROM_WIDGET = "from_widget"
+
     private const val KEY_TYPE = "type"
     private const val KEY_TRACKER_ID = "tracker_id"
     private const val TYPE_DIGEST = "reminder_digest"

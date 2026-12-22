@@ -15,9 +15,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.withResumed
 import androidx.navigation.compose.rememberNavController
+import com.pearsonmedia.lastlogged.service.AnalyticsService
 import com.pearsonmedia.lastlogged.service.AuthenticationResult
 import com.pearsonmedia.lastlogged.service.BiometricService
 import com.pearsonmedia.lastlogged.service.SecureStorageService
@@ -36,6 +38,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var biometricService: BiometricService
     @Inject lateinit var syncService: SyncService
     @Inject lateinit var secureStorageService: SecureStorageService
+    @Inject lateinit var analyticsService: AnalyticsService
 
     /**
      * Where the last link, widget tap or notification wants to go. Compose state, so
@@ -45,14 +48,16 @@ class MainActivity : FragmentActivity() {
     private var lockResult by mutableStateOf<AuthenticationResult?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         // A recreated activity still has the intent it was started with. Following it
         // again would throw away wherever the user has gone since.
-        if (savedInstanceState == null) pendingDeepLink = DeepLinks.parse(intent)
+        if (savedInstanceState == null) follow(intent)
         setSecure(biometricService.isEnabled.value)
         enableEdgeToEdge()
         setContent {
-            LastLoggedTheme {
+            val wallpaperColors by secureStorageService.wallpaperColors.collectAsState()
+            LastLoggedTheme(dynamicColor = wallpaperColors) {
                 val lockEnabled by biometricService.isEnabled.collectAsState()
                 val isLocked by biometricService.isLocked.collectAsState()
                 LaunchedEffect(lockEnabled) { setSecure(lockEnabled) }
@@ -103,7 +108,12 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
         DeepLinks.parse(intent)?.let { pendingDeepLink = it }
+        if (intent.getBooleanExtra(DeepLinks.EXTRA_FROM_WIDGET, false)) analyticsService.trackWidgetTapped()
     }
 
     private fun unlock() {

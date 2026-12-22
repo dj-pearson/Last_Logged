@@ -1,27 +1,31 @@
 package com.pearsonmedia.lastlogged.ui.templates
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.ui.components.IconBadge
+import com.pearsonmedia.lastlogged.ui.components.SectionTitle
+import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
+import com.pearsonmedia.lastlogged.ui.components.contentWidth
+import com.pearsonmedia.lastlogged.ui.components.groupShape
 import com.pearsonmedia.lastlogged.util.CategoryTemplates
 import com.pearsonmedia.lastlogged.util.TemplateChoice
 
@@ -34,36 +38,30 @@ fun LazyListScope.templateChecklist(
 ) {
     CategoryTemplates.all.groupBy { it.category }.forEach { (category, choices) ->
         item(key = category) {
-            Text(
-                text = category,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
-                    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
-                    .semantics { heading() }
-            )
+            SectionTitle(category, Modifier.contentWidth())
         }
-        items(choices, key = { "${it.category}/${it.template.name}" }) { choice ->
+        val color = CategoryTemplates.defaultCategories.firstOrNull { it.name == category }?.colorHex
+        itemsIndexed(choices, key = { _, it -> "${it.category}/${it.template.name}" }) { index, choice ->
             val isAdded = choice in added
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .contentWidth()
+                    .padding(bottom = 2.dp)
+                    .clip(groupShape(index, choices.size))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .toggleable(
                         value = isAdded || choice in selected,
                         enabled = enabled && !isAdded,
                         role = Role.Checkbox,
                         onValueChange = { onToggle(choice) }
                     )
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Checkbox(
-                    checked = isAdded || choice in selected,
-                    enabled = enabled && !isAdded,
-                    onCheckedChange = null
-                )
-                Spacer(Modifier.width(16.dp))
-                Column {
+                IconBadge(TrackerIcons.vector(choice.template.iconName), color)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
                     Text(choice.template.name, style = MaterialTheme.typography.bodyLarge)
                     Text(
                         text = if (isAdded) {
@@ -79,6 +77,12 @@ fun LazyListScope.templateChecklist(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Spacer(Modifier.width(14.dp))
+                Checkbox(
+                    checked = isAdded || choice in selected,
+                    enabled = enabled && !isAdded,
+                    onCheckedChange = null
+                )
             }
         }
     }

@@ -45,8 +45,11 @@ class SyncServiceTest {
         coEvery { sync(any()) } returns SyncReport(pulled = 0, pushed = 0, rejected = 0)
     }
 
+    private val captured = mutableListOf<Pair<String, Throwable>>()
+
     private fun TestScope.service() = SyncService(
-        engine, dao, auth, mockk { every { isConnected } returns online }, work, widget, backgroundScope
+        engine, dao, auth, mockk { every { isConnected } returns online }, work, widget, backgroundScope,
+        ErrorReporter { e, where -> captured += where to e }
     ).also { runCurrent() }
 
     private fun passes(n: Int) = coVerify(exactly = n) { engine.sync("alice") }
@@ -178,6 +181,20 @@ class SyncServiceTest {
         assertEquals(SyncOutcome.Failed(SyncProblem.SERVER, false), service.syncNow())
         runCurrent()
         assertFalse(service.uiState.value.isSyncing)
+        assertEquals("sync", captured.single().first)
+    }
+
+    @Test
+    fun `refused requests are reported, a busy or missing server isn't`() = runTest {
+        val service = service()
+        for (status in listOf(503, null)) {
+            coEvery { engine.sync(any()) } throws SyncException(status, null, "")
+            service.syncNow()
+        }
+        assertTrue(captured.isEmpty())
+        coEvery { engine.sync(any()) } throws SyncException(400, "23514", "")
+        service.syncNow()
+        assertEquals("sync", captured.single().first)
     }
 
     @Test

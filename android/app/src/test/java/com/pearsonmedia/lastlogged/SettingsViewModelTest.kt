@@ -8,7 +8,10 @@ import com.pearsonmedia.lastlogged.service.NotificationService
 import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.ui.components.CancellationStats
 import io.mockk.verify
+import com.pearsonmedia.lastlogged.service.ErrorReporter
+import com.pearsonmedia.lastlogged.service.SecureStorageService
 import com.pearsonmedia.lastlogged.service.SignOutResult
+import com.pearsonmedia.lastlogged.ui.settings.ClearPrompt
 import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import com.pearsonmedia.lastlogged.service.SyncProblem
@@ -46,6 +49,11 @@ class SettingsViewModelTest {
     private val context = mockk<Context>(relaxed = true) {
         every { getString(any()) } answers { "string-${firstArg<Int>()}" }
     }
+    private val storage = mockk<SecureStorageService>(relaxed = true) {
+        every { wallpaperColors } returns MutableStateFlow(false)
+    }
+    private val captured = mutableListOf<String>()
+    private val errors = ErrorReporter { _, where -> captured += where }
     private lateinit var viewModel: SettingsViewModel
     private val state get() = viewModel.uiState.value
 
@@ -61,12 +69,13 @@ class SettingsViewModelTest {
             accountService = account,
             syncService = mockk<SyncService>(relaxed = true) { every { uiState } returns sync },
             revenueCatService = mockk<RevenueCatService> { every { tier } returns this@SettingsViewModelTest.tier },
-            secureStorageService = mockk(relaxed = true),
+            secureStorageService = storage,
             biometricService = mockk(relaxed = true) {
                 every { isEnabled } returns MutableStateFlow(false)
             },
             reminderScheduler = scheduler,
             notificationService = notifications,
+            errors = errors,
             context = context
         )
     }
@@ -145,5 +154,32 @@ class SettingsViewModelTest {
         assertTrue(state.accountDeleted)
         assertFalse(state.showDeleteConfirmation)
         assertNull(state.deleteError)
+    }
+
+    @Test
+    fun `clearing says how much goes and waits for a yes`() {
+        coEvery { repository.exportSnapshot() } returns
+            Triple(emptyList(), List(3) { mockk() }, List(40) { mockk() })
+        viewModel.askToClear()
+        assertEquals(ClearPrompt(trackers = 3, entries = 40, syncs = true), state.clearPrompt)
+        coVerify(exactly = 0) { repository.clearAllData() }
+        viewModel.dismissClear()
+        assertNull(state.clearPrompt)
+
+        viewModel.askToClear()
+        viewModel.clearAllData()
+        assertNull(state.clearPrompt)
+        assertFalse(state.isClearing)
+        coVerify(exactly = 1) { repository.clearAllData() }
+    }
+
+    @Test
+    fun `a failed clear is reported and shown once`() {
+        coEvery { repository.clearAllData() } throws IllegalStateException("disk full")
+        viewModel.clearAllData()
+        assertTrue(state.error != null)
+        assertEquals(listOf("database"), captured)
+        viewModel.dismissError()
+        assertNull(state.error)
     }
 }

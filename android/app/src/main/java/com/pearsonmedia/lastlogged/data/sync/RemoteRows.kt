@@ -4,6 +4,7 @@ import com.pearsonmedia.lastlogged.data.local.entity.CompletionLog
 import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
+import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -115,7 +116,7 @@ internal fun TrackerCategory.toRow(userId: String) = TrackerCategoryRow(
     id = id,
     userId = userId,
     name = name,
-    iconName = iconName,
+    iconName = TrackerIcons.symbolFor(iconName),
     colorHex = colorHex,
     sortOrder = sortOrder,
     isDefault = isDefault,
@@ -133,7 +134,7 @@ internal fun TrackerItem.toRow(userId: String) = TrackerItemRow(
     lastCompletedAt = lastCompletedAt?.let(::formatTimestamp),
     createdAt = formatTimestamp(createdAt),
     sortOrder = sortOrder,
-    iconName = iconName,
+    iconName = TrackerIcons.symbolFor(iconName),
     isArchived = isArchived,
     clientUpdatedAt = formatTimestamp(updatedAt),
     deletedAt = deletedAt?.let(::formatTimestamp)

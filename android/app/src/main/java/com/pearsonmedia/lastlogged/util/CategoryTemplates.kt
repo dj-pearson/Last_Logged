@@ -12,6 +12,7 @@ data class TemplateChoice(val category: String, val template: TrackerTemplate) {
     fun matches(trackerName: String): Boolean = template.name.equals(trackerName.trim(), ignoreCase = true)
 }
 
+/** Starter content. Icons are SF Symbol names and colors match the iOS app, since both sync. */
 object CategoryTemplates {
 
     val all: List<TemplateChoice>
@@ -20,12 +21,12 @@ object CategoryTemplates {
         }
 
     val defaultCategories = listOf(
-        CategoryTemplate("Home Maintenance", "home", "#4f46e5"),
-        CategoryTemplate("Health & Wellness", "favorite", "#ef4444"),
-        CategoryTemplate("Car Care", "directions_car", "#f59e0b"),
-        CategoryTemplate("Personal Care", "person", "#8b5cf6"),
-        CategoryTemplate("Social & Family", "group", "#10b981"),
-        CategoryTemplate("Pet Care", "pets", "#ec4899")
+        CategoryTemplate("Home Maintenance", "house.fill", "#4A90D9"),
+        CategoryTemplate("Health & Wellness", "heart.fill", "#E74C3C"),
+        CategoryTemplate("Car Care", "car.fill", "#F39C12"),
+        CategoryTemplate("Personal Care", "person.fill", "#9B59B6"),
+        CategoryTemplate("Social & Family", "person.2.fill", "#2ECC71"),
+        CategoryTemplate("Pet Care", "pawprint.fill", "#1ABC9C")
     )
 
     data class CategoryTemplate(
@@ -36,40 +37,46 @@ object CategoryTemplates {
 
     fun templatesFor(categoryName: String): List<TrackerTemplate> = when (categoryName) {
         "Home Maintenance" -> listOf(
-            TrackerTemplate("HVAC Filter", "air", 90),
-            TrackerTemplate("Smoke Detector Batteries", "sensors", 180),
-            TrackerTemplate("Gutter Cleaning", "roofing", 180),
-            TrackerTemplate("Dryer Vent Cleaning", "dry_cleaning", 365),
-            TrackerTemplate("Water Heater Flush", "water_drop", 365)
+            TrackerTemplate("HVAC Filter", "fan.fill", 90),
+            TrackerTemplate("Smoke Detector Batteries", "flame.fill", 180),
+            TrackerTemplate("Gutter Cleaning", "house.fill", 180),
+            TrackerTemplate("Dryer Vent Cleaning", "wind", 365),
+            TrackerTemplate("Water Heater Flush", "drop.fill", 365)
         )
         "Health & Wellness" -> listOf(
-            TrackerTemplate("Dental Checkup", "medical_services", 180),
-            TrackerTemplate("Eye Exam", "visibility", 365),
-            TrackerTemplate("Physical Exam", "health_and_safety", 365),
-            TrackerTemplate("Flu Shot", "vaccines", 365)
+            TrackerTemplate("Dental Checkup", "heart.text.square.fill", 180),
+            TrackerTemplate("Eye Exam", "eye.fill", 365),
+            TrackerTemplate("Physical Exam", "stethoscope", 365),
+            TrackerTemplate("Flu Shot", "cross.case.fill", 365)
         )
         "Car Care" -> listOf(
-            TrackerTemplate("Oil Change", "oil_barrel", 90),
-            TrackerTemplate("Tire Rotation", "tire_repair", 180),
-            TrackerTemplate("Air Filter", "filter_alt", 365),
-            TrackerTemplate("Brake Inspection", "speed", 365)
+            TrackerTemplate("Oil Change", "oilcan.fill", 90),
+            TrackerTemplate("Tire Rotation", "tire.fill", 180),
+            TrackerTemplate("Air Filter", "wind", 365),
+            TrackerTemplate("Brake Inspection", "car.fill", 365)
         )
         "Personal Care" -> listOf(
-            TrackerTemplate("Haircut", "content_cut", 42),
-            TrackerTemplate("Toothbrush Replacement", "brush", 90),
-            TrackerTemplate("Contact Lens Replacement", "visibility", 30)
+            TrackerTemplate("Haircut", "scissors", 42),
+            TrackerTemplate("Toothbrush Replacement", "sparkles", 90),
+            TrackerTemplate("Contact Lens Replacement", "eye.fill", 30)
         )
         "Social & Family" -> listOf(
-            TrackerTemplate("Call Parents", "phone", 7),
-            TrackerTemplate("Date Night", "restaurant", 14),
-            TrackerTemplate("Friend Hangout", "group", 30)
+            TrackerTemplate("Call Parents", "phone.fill", 7),
+            TrackerTemplate("Date Night", "fork.knife", 14),
+            TrackerTemplate("Friend Hangout", "person.2.fill", 30)
         )
         "Pet Care" -> listOf(
-            TrackerTemplate("Vet Checkup", "pets", 365),
-            TrackerTemplate("Flea/Tick Treatment", "bug_report", 30),
-            TrackerTemplate("Nail Trimming", "content_cut", 30),
-            TrackerTemplate("Heartworm Prevention", "favorite", 30)
+            TrackerTemplate("Vet Checkup", "stethoscope", 365),
+            TrackerTemplate("Flea/Tick Treatment", "pawprint.fill", 30),
+            TrackerTemplate("Nail Trimming", "scissors", 30),
+            TrackerTemplate("Heartworm Prevention", "pills.fill", 30)
         )
         else -> emptyList()
     }
+
+    /** A few with short and long intervals, for showing what the list looks like. */
+    val examples: List<Pair<CategoryTemplate, TrackerTemplate>> =
+        listOf("Car Care", "Personal Care", "Social & Family").map { name ->
+            defaultCategories.first { it.name == name } to templatesFor(name).first()
+        }
 }

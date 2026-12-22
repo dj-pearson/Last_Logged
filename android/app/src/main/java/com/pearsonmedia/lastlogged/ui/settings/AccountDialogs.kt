@@ -1,5 +1,6 @@
 package com.pearsonmedia.lastlogged.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -141,3 +143,37 @@ fun DeleteAccountDialog(
 
 /** What the user types to confirm; `delete_account_confirm` names the same word. */
 const val DELETE_CONFIRMATION = "DELETE"
+
+/** What clearing everything would delete. [syncs] when an account holds a copy too. */
+data class ClearPrompt(val trackers: Int, val entries: Int, val syncs: Boolean)
+
+@Composable
+fun ClearDataDialog(prompt: ClearPrompt, onExport: () -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.clear_data_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    stringResource(
+                        R.string.clear_data_body,
+                        pluralStringResource(R.plurals.tracker_count, prompt.trackers, prompt.trackers),
+                        pluralStringResource(R.plurals.entry_count, prompt.entries, prompt.entries)
+                    )
+                )
+                Text(stringResource(if (prompt.syncs) R.string.clear_data_synced else R.string.clear_data_local))
+                Text(stringResource(R.string.clear_data_keep))
+                OutlinedButton(onClick = onExport) { Text(stringResource(R.string.export_first)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClear) {
+                Text(stringResource(R.string.delete_everything), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}

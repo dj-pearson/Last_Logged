@@ -1,35 +1,36 @@
 package com.pearsonmedia.lastlogged.ui.templates
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.ui.components.AppScaffold
+import com.pearsonmedia.lastlogged.ui.components.contentWidth
 import com.pearsonmedia.lastlogged.ui.home.SaveState
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemplatesScreen(
     onNavigateBack: () -> Unit,
@@ -52,26 +53,19 @@ fun TemplatesScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.add_from_templates)) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_a11y)
-                        )
-                    }
-                }
-            )
-        },
+    AppScaffold(
+        title = stringResource(R.string.add_from_templates),
+        onBack = onNavigateBack,
         bottomBar = {
-            Column(
+            Box(
                 Modifier
-                    .navigationBarsPadding()
-                    .padding(16.dp)
-            ) {
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    ),
+                contentAlignment = Alignment.Center
+            ) { Column(Modifier.contentWidth().padding(vertical = 12.dp)) {
                 if (saveState == SaveState.FAILED) {
                     Text(
                         stringResource(R.string.error_templates_failed),
@@ -85,20 +79,20 @@ fun TemplatesScreen(
                     enabled = selected.isNotEmpty() && !isSaving,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 52.dp)
                 ) {
                     Text(
                         if (selected.isEmpty()) stringResource(R.string.templates_choose)
                         else pluralStringResource(R.plurals.templates_add, selected.size, selected.size)
                     )
                 }
-            }
+            } }
         }
     ) { padding ->
         LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = padding,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             templateChecklist(selected, added, enabled = !isSaving, onToggle = viewModel::toggle)
         }

@@ -1,60 +1,38 @@
 package com.pearsonmedia.lastlogged.ui.auth
 
+import android.widget.Toast
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.pearsonmedia.lastlogged.util.UrlOpener
-import com.pearsonmedia.lastlogged.ui.components.findActivity
-import android.widget.Toast
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.platform.LocalAutofillManager
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,17 +40,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.ui.components.AppScaffold
+import com.pearsonmedia.lastlogged.ui.components.findActivity
+import com.pearsonmedia.lastlogged.util.UrlOpener
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuthScreen(
     onNavigateBack: () -> Unit,
@@ -92,42 +87,25 @@ fun AuthScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            when (uiState.mode) {
-                                AuthMode.SIGN_IN -> R.string.sign_in
-                                AuthMode.SIGN_UP -> R.string.sign_up
-                                AuthMode.FORGOT_PASSWORD -> R.string.reset_password_title
-                                AuthMode.EMAIL_CONFIRMATION -> R.string.email_confirmation_title
-                            }
-                        )
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_a11y)
-                        )
-                    }
-                }
-            )
-        }
+    AppScaffold(
+        title = stringResource(
+            when (uiState.mode) {
+                AuthMode.SIGN_IN -> R.string.sign_in
+                AuthMode.SIGN_UP -> R.string.sign_up
+                AuthMode.FORGOT_PASSWORD -> R.string.reset_password_title
+                AuthMode.EMAIL_CONFIRMATION -> R.string.email_confirmation_title
+            }
+        ),
+        onBack = onNavigateBack
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .consumeWindowInsets(padding)
-                .imePadding()
                 .verticalScroll(rememberScrollState())
+                .padding(padding)
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        ) { Column(Modifier.widthIn(max = 480.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (uiState.unsyncedChangesAtRisk > 0) {
                 Text(
                     text = pluralStringResource(
@@ -151,7 +129,7 @@ fun AuthScreen(
                     viewModel = viewModel
                 )
             }
-        }
+        } }
     }
 }
 
@@ -233,7 +211,7 @@ private fun AuthFormContent(
                 Spacer(modifier = Modifier.height(4.dp))
                 messages.forEach { msg ->
                     Text(
-                        text = stringResource(R.string.password_rule_bullet, msg),
+                        text = stringResource(R.string.password_rule_bullet, stringResource(msg)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -272,9 +250,11 @@ private fun AuthFormContent(
         Text(
             text = error,
             color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Assertive }
         )
     }
 
@@ -284,9 +264,11 @@ private fun AuthFormContent(
         Text(
             text = message,
             color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite }
         )
     }
 
@@ -310,7 +292,9 @@ private fun AuthFormContent(
     Button(
         onClick = submit,
         enabled = viewModel.canSubmit,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
     ) {
         if (uiState.isLoading) {
             CircularProgressIndicator(
@@ -356,8 +340,9 @@ private fun AuthFormContent(
                 if (activity != null) viewModel.continueWithGoogle(activity)
             },
             enabled = !uiState.isLoading,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
         ) {
             Text(stringResource(id = R.string.google_sign_in))
         }

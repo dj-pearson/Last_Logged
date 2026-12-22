@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.service.AnalyticsService
+import com.pearsonmedia.lastlogged.service.IntroOffer
 import com.pearsonmedia.lastlogged.service.PlansState
 import com.pearsonmedia.lastlogged.service.PurchaseOutcome
 import com.pearsonmedia.lastlogged.service.RevenueCatService
@@ -23,19 +24,27 @@ class PaywallViewModel @Inject constructor(
     val error: StateFlow<String?> = revenueCatService.error
     val outcome: StateFlow<PurchaseOutcome?> = revenueCatService.outcome
 
+    private var startsTrial = false
+
     init {
+        analyticsService.trackPaywallPresented()
         // The service outlives this screen; a result from last time isn't news.
         revenueCatService.dismissError()
         revenueCatService.consumeOutcome()
         if (revenueCatService.plans.value == PlansState.Unavailable) revenueCatService.loadPlans()
         viewModelScope.launch {
             revenueCatService.outcome.collect {
-                if (it == PurchaseOutcome.PURCHASED) analyticsService.trackPaywallConverted()
+                if (it == PurchaseOutcome.PURCHASED) {
+                    analyticsService.trackPaywallConverted()
+                    if (startsTrial) analyticsService.trackTrialStarted()
+                }
             }
         }
     }
 
     fun purchase(activity: Activity, packageIdentifier: String) {
+        startsTrial = (plans.value as? PlansState.Ready)?.plans
+            ?.firstOrNull { it.identifier == packageIdentifier }?.intro is IntroOffer.FreeTrial
         revenueCatService.purchase(activity, packageIdentifier)
     }
 

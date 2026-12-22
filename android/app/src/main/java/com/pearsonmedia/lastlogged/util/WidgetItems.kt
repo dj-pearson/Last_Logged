@@ -39,7 +39,7 @@ object WidgetItems {
     fun topOverdue(
         items: List<TrackerItem>,
         count: Int,
-        now: Long = System.currentTimeMillis()
+        now: Long = AppClock.now()
     ): List<TrackerItem> {
         if (count <= 0) return emptyList()
 

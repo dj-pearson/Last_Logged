@@ -1,74 +1,82 @@
 package com.pearsonmedia.lastlogged.ui.home
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.Switch
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
+import com.pearsonmedia.lastlogged.ui.components.AppScaffold
+import com.pearsonmedia.lastlogged.ui.components.GroupRow
+import com.pearsonmedia.lastlogged.ui.components.IconBadge
+import com.pearsonmedia.lastlogged.ui.components.IconPickerSheet
+import com.pearsonmedia.lastlogged.ui.components.LoadingState
+import com.pearsonmedia.lastlogged.ui.components.MessageState
+import com.pearsonmedia.lastlogged.ui.components.RowGroup
+import com.pearsonmedia.lastlogged.ui.components.ScreenColumn
+import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
 import com.pearsonmedia.lastlogged.util.InputSanitizer
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Creates a tracker, or edits the one in the route's `trackerId`. */
 @Composable
 fun AddTrackerScreen(
     onNavigateBack: () -> Unit,
     onNavigateToPaywall: () -> Unit,
-    editingTrackerId: String?,
+    onNavigateToCategories: () -> Unit = {},
     viewModel: AddTrackerViewModel = hiltViewModel()
 ) {
+    val form by viewModel.form.collectAsState()
+    val isMissing by viewModel.isMissing.collectAsState()
     val categories by viewModel.categories.collectAsState()
-    val isEditing = editingTrackerId != null
-
-    // Saved, so the form survives a visit to the plans and a rotation.
-    var name by rememberSaveable { mutableStateOf("") }
-    var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Every tracker has a category, so a new one starts in the first.
-    val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
-        ?: categories.firstOrNull().takeIf { !isEditing }
-    var reminderEnabled by rememberSaveable { mutableStateOf(true) }
-    var reminderDays by rememberSaveable { mutableIntStateOf(30) }
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
     val saveState by viewModel.saveState.collectAsState()
+    var confirmLeaving by rememberSaveable { mutableStateOf(false) }
     val isSaving = saveState == SaveState.SAVING || saveState == SaveState.SAVED
+
     LaunchedEffect(saveState) {
         when (saveState) {
             SaveState.SAVED -> onNavigateBack()
@@ -80,155 +88,248 @@ fun AddTrackerScreen(
         }
     }
 
-    var loaded by rememberSaveable { mutableStateOf(false) }
+    val leave = { if (viewModel.hasChanges && !isSaving) confirmLeaving = true else onNavigateBack() }
+    // Reads the form, so this turns on with the first change.
+    BackHandler(enabled = form != null && viewModel.hasChanges && !isSaving) { confirmLeaving = true }
 
-    // Load existing tracker data for editing
-    LaunchedEffect(editingTrackerId) {
-        if (editingTrackerId != null && !loaded) {
-            viewModel.loadTracker(editingTrackerId)?.let { item ->
-                name = item.name
-                selectedCategoryId = item.categoryId
-                reminderEnabled = item.reminderIntervalDays != null
-                item.reminderIntervalDays?.let { reminderDays = it }
+    AppScaffold(
+        title = stringResource(if (viewModel.isEditing) R.string.edit_tracker_title else R.string.add_tracker_title),
+        onBack = leave,
+        navigationIcon = Icons.Default.Close,
+        navigationLabel = stringResource(R.string.close),
+        actions = {
+            Button(
+                onClick = viewModel::save,
+                enabled = form?.isValid == true && !isSaving,
+                modifier = Modifier.padding(end = 12.dp)
+            ) {
+                Text(stringResource(R.string.save))
             }
-            loaded = true
+        }
+    ) { padding ->
+        val current = form
+        if (isMissing) {
+            MessageState(
+                title = stringResource(R.string.tracker_not_found_title),
+                body = stringResource(R.string.tracker_not_found_body),
+                actionLabel = stringResource(R.string.back_a11y),
+                onAction = onNavigateBack,
+                modifier = Modifier.padding(padding)
+            )
+        } else if (current == null) {
+            LoadingState(Modifier.padding(padding))
+        } else {
+            ScreenColumn(padding, verticalArrangement = Arrangement.Top) {
+                TrackerFormFields(
+                    form = current,
+                    categories = categories,
+                    onChange = viewModel::update,
+                    onEditCategories = onNavigateToCategories
+                )
+                if (saveState == SaveState.FAILED) {
+                    Text(
+                        text = stringResource(R.string.error_save_failed),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .padding(top = 16.dp)
+                            .semantics { liveRegion = LiveRegionMode.Assertive }
+                    )
+                }
+            }
         }
     }
 
-    val isFormValid = name.isNotBlank() && name.length <= InputSanitizer.MAX_TRACKER_NAME
-    val remainingChars = InputSanitizer.remainingCharacters(name, InputSanitizer.MAX_TRACKER_NAME)
+    if (confirmLeaving) {
+        AlertDialog(
+            onDismissRequest = { confirmLeaving = false },
+            title = { Text(stringResource(R.string.discard_title)) },
+            text = { Text(stringResource(R.string.discard_body)) },
+            confirmButton = {
+                TextButton(onClick = onNavigateBack) {
+                    Text(stringResource(R.string.discard), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLeaving = false }) { Text(stringResource(R.string.keep_editing)) }
+            }
+        )
+    }
+}
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                        Text(
-                            stringResource(
-                                if (isEditing) R.string.edit_tracker_title
-                                else R.string.add_tracker_title
-                            )
-                        )
-                    },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_a11y)
-                        )
+@Composable
+private fun TrackerFormFields(
+    form: TrackerForm,
+    categories: List<TrackerCategory>,
+    onChange: ((TrackerForm) -> TrackerForm) -> Unit,
+    onEditCategories: () -> Unit
+) {
+    var pickingIcon by rememberSaveable { mutableStateOf(false) }
+    val category = categories.firstOrNull { it.id == form.categoryId }
+    val remaining = InputSanitizer.remainingCharacters(form.name, InputSanitizer.MAX_TRACKER_NAME)
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        OutlinedTextField(
+            value = form.name,
+            onValueChange = { name -> onChange { it.copy(name = name.take(InputSanitizer.MAX_TRACKER_NAME)) } },
+            label = { Text(stringResource(R.string.tracker_name_label)) },
+            placeholder = { Text(stringResource(R.string.tracker_name_example)) },
+            supportingText = if (remaining < 20) {
+                { Text(pluralStringResource(R.plurals.characters_remaining, remaining, remaining)) }
+            } else {
+                null
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Done
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        CategoryField(category, categories, onEditCategories) { id -> onChange { it.copy(categoryId = id) } }
+        RowGroup {
+            GroupRow(
+                title = stringResource(R.string.icon_label),
+                supporting = stringResource(
+                    TrackerIcons.find(form.iconName)?.label ?: R.string.icon_from_other_device
+                ),
+                onClick = { pickingIcon = true },
+                trailing = { IconBadge(TrackerIcons.vector(form.iconName), category?.colorHex) }
+            )
+        }
+        ReminderFields(form, onChange)
+    }
+
+    if (pickingIcon) {
+        IconPickerSheet(
+            selected = form.iconName,
+            onDismiss = { pickingIcon = false },
+            onSelect = { icon ->
+                onChange { it.copy(iconName = icon) }
+                pickingIcon = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryField(
+    selected: TrackerCategory?,
+    categories: List<TrackerCategory>,
+    onEditCategories: () -> Unit,
+    onSelect: (String) -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = selected?.name.orEmpty(),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(stringResource(R.string.category_label)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            categories.forEach { category ->
+                DropdownMenuItem(
+                    text = { Text(category.name) },
+                    onClick = {
+                        onSelect(category.id)
+                        expanded = false
                     }
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.edit_categories)) },
+                onClick = {
+                    expanded = false
+                    onEditCategories()
                 }
             )
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            // Name field
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(InputSanitizer.MAX_TRACKER_NAME) },
-                label = { Text(stringResource(R.string.tracker_name_label)) },
-                supportingText = {
-                    if (remainingChars < 20) {
-                        Text(pluralStringResource(R.plurals.characters_remaining, remainingChars, remainingChars))
-                    }
-                },
-                isError = name.isNotBlank() && name.length > InputSanitizer.MAX_TRACKER_NAME,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+    }
+}
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Category dropdown
-            ExposedDropdownMenuBox(
-                expanded = categoryMenuExpanded,
-                onExpandedChange = { categoryMenuExpanded = it }
-            ) {
-                OutlinedTextField(
-                    value = selectedCategory?.name.orEmpty(),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(stringResource(R.string.category_label)) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenuExpanded) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                )
-                ExposedDropdownMenu(
-                    expanded = categoryMenuExpanded,
-                    onDismissRequest = { categoryMenuExpanded = false }
-                ) {
-                    categories.forEach { category ->
-                        DropdownMenuItem(
-                            text = { Text(category.name) },
-                            onClick = {
-                                selectedCategoryId = category.id
-                                categoryMenuExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Reminder interval
+@Composable
+private fun ReminderFields(form: TrackerForm, onChange: ((TrackerForm) -> TrackerForm) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
+        Column {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .toggleable(
-                        value = reminderEnabled,
+                        value = form.remind,
                         role = Role.Switch,
-                        onValueChange = { reminderEnabled = it }
+                        onValueChange = { on -> onChange { it.copy(remind = on) } }
                     )
-                    .padding(vertical = 8.dp)
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Text(stringResource(R.string.reminder_switch), modifier = Modifier.weight(1f))
-                Switch(checked = reminderEnabled, onCheckedChange = null)
-            }
-            if (reminderEnabled) OutlinedTextField(
-                value = reminderDays.toString(),
-                onValueChange = { input ->
-                    input.toIntOrNull()?.let { reminderDays = it.coerceIn(1, 3650) }
-                },
-                label = { Text(stringResource(R.string.reminder_interval_label)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            if (saveState == SaveState.FAILED) {
                 Text(
-                    text = stringResource(R.string.error_save_failed),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    stringResource(R.string.reminder_switch),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
                 )
+                Switch(checked = form.remind, onCheckedChange = null)
             }
-
-            // Save button
-            Button(
-                onClick = {
-                    viewModel.save(
-                        editingId = editingTrackerId,
-                        name = InputSanitizer.sanitizeTrackerName(name),
-                        categoryId = selectedCategory?.id,
-                        reminderDays = reminderDays.takeIf { reminderEnabled }
+            if (form.remind) {
+                Column(
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = form.every,
+                        onValueChange = { text ->
+                            if (text.length <= 4 && text.all(Char::isDigit)) onChange { it.copy(every = text) }
+                        },
+                        label = { Text(stringResource(R.string.reminder_every_label)) },
+                        isError = !form.isReminderValid,
+                        supportingText = {
+                            Text(
+                                if (form.isReminderValid) reminderSummary(form.intervalDays ?: 0)
+                                else stringResource(R.string.reminder_interval_invalid),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                },
-                enabled = isFormValid && !isSaving,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(if (isEditing) R.string.save_changes else R.string.create_tracker))
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        ReminderUnit.entries.forEachIndexed { index, unit ->
+                            SegmentedButton(
+                                selected = form.unit == unit,
+                                onClick = { onChange { it.copy(unit = unit) } },
+                                shape = SegmentedButtonDefaults.itemShape(index, ReminderUnit.entries.size),
+                                // The filled segment shows the choice; a check would squeeze large text.
+                                icon = {}
+                            ) {
+                                Text(
+                                    stringResource(
+                                        when (unit) {
+                                            ReminderUnit.DAYS -> R.string.unit_days
+                                            ReminderUnit.WEEKS -> R.string.unit_weeks
+                                            ReminderUnit.MONTHS -> R.string.unit_months
+                                        }
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun reminderSummary(days: Int): String = pluralStringResource(R.plurals.reminder_every_days, days, days)

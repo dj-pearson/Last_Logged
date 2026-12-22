@@ -32,8 +32,9 @@ data class TrackerItem(
     @ColumnInfo(name = "sort_order")
     val sortOrder: Int = 0,
 
+    /** An SF Symbol name, because iOS draws it as is. See `TrackerIcons`. */
     @ColumnInfo(name = "icon_name")
-    val iconName: String = "checklist",
+    val iconName: String = "checkmark.circle",
 
     @ColumnInfo(name = "is_archived")
     val isArchived: Boolean = false,

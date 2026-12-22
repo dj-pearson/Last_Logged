@@ -16,6 +16,7 @@ class SecureStorageService @Inject constructor(
         private const val PLAIN_PREFS_NAME = "lastlogged_settings"
         private const val KEY_IS_PREMIUM = "is_premium"
         private const val KEY_BIOMETRIC_ENABLED = "biometric_lock_enabled"
+        private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
         private const val KEY_SUBSCRIPTION_TIER = "subscription_tier"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_REMINDERS_ENABLED = "reminders_enabled"
@@ -61,6 +62,18 @@ class SecureStorageService @Inject constructor(
         _biometricEnabled.value = enabled
     }
 
+    // --- Appearance ---
+
+    private val _wallpaperColors by lazy { MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER_COLORS, false)) }
+
+    /** Material You instead of the brand colors. */
+    val wallpaperColors: StateFlow<Boolean> get() = _wallpaperColors
+
+    fun setWallpaperColors(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WALLPAPER_COLORS, enabled).apply()
+        _wallpaperColors.value = enabled
+    }
+
     // --- Onboarding ---
 
     fun getOnboardingCompleted(): Boolean = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
@@ -101,6 +114,7 @@ class SecureStorageService @Inject constructor(
     fun clearAll() {
         prefs.edit().clear().apply()
         _biometricEnabled.value = false
+        _wallpaperColors.value = false
     }
 
     // --- Generic Access ---

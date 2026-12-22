@@ -54,7 +54,8 @@ class RevenueCatServiceTest {
     private val context = mockk<Context>(relaxed = true) { every { getString(any()) } returns "message" }
     private val purchases = mockk<Purchases>(relaxed = true)
     private val listener = slot<UpdatedCustomerInfoListener>()
-    private val service = RevenueCatService(context, storage)
+    private val captured = mutableListOf<Pair<String, String>>()
+    private val service = RevenueCatService(context, storage) { e, where -> captured += where to e.message.orEmpty() }
     private val analytics = mockk<AnalyticsService>(relaxed = true)
     private val activity = mockk<Activity>(relaxed = true)
     private val networkError = PurchasesError(PurchasesErrorCode.NetworkError)
@@ -200,6 +201,11 @@ class RevenueCatServiceTest {
         assertEquals(networkError.message, viewModel.error.value)
         assertFalse(service.isPremium.value)
         verify(exactly = 0) { analytics.trackPaywallConverted() }
+        assertTrue("cancelling or being offline isn't a fault", captured.isEmpty())
+
+        onPurchase { onError(PurchasesError(PurchasesErrorCode.StoreProblemError, "card of Sam"), false) }
+        viewModel.purchase(activity, "\$rc_annual")
+        assertEquals("the code only", listOf("billing" to "RevenueCat StoreProblemError"), captured)
     }
 
     @Test

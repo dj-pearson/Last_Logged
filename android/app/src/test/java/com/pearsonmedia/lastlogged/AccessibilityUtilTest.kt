@@ -1,90 +1,49 @@
 package com.pearsonmedia.lastlogged
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.util.AccessibilityUtil
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class AccessibilityUtilTest {
 
-    private fun createItem(
-        name: String,
-        lastCompletedAt: Long? = null,
-        reminderIntervalDays: Int = 30
-    ) = TrackerItem(
-        id = "test-id",
-        name = name,
-        lastCompletedAt = lastCompletedAt,
-        reminderIntervalDays = reminderIntervalDays
+    private val now = System.currentTimeMillis()
+
+    private fun describe(daysAgo: Int?, interval: Int?) = AccessibilityUtil.trackerRowDescription(
+        ApplicationProvider.getApplicationContext<Context>().resources,
+        TrackerItem(
+            id = "id",
+            name = "HVAC filter",
+            lastCompletedAt = daysAgo?.let { now - it * 86_400_000L },
+            reminderIntervalDays = interval
+        ),
+        now
     )
 
     @Test
-    fun `trackerRowDescription includes item name`() {
-        val item = createItem("HVAC Filter")
-        val desc = AccessibilityUtil.trackerRowDescription(item)
-        assertTrue(desc.contains("HVAC Filter"))
-    }
-
-    @Test
-    fun `trackerRowDescription includes elapsed time`() {
-        val item = createItem("Test", lastCompletedAt = null)
-        val desc = AccessibilityUtil.trackerRowDescription(item)
-        assertTrue(desc.contains("Never"))
-    }
-
-    @Test
-    fun `trackerRowDescription includes overdue status for null completion`() {
-        val item = createItem("Test", lastCompletedAt = null)
-        val desc = AccessibilityUtil.trackerRowDescription(item)
-        assertTrue(desc.contains("overdue"))
-    }
-
-    @Test
-    fun `trackerRowDescription includes good status for recent completion`() {
-        val recent = System.currentTimeMillis() - 86400000L // 1 day ago
-        val item = createItem("Test", lastCompletedAt = recent, reminderIntervalDays = 30)
-        val desc = AccessibilityUtil.trackerRowDescription(item)
-        assertTrue(desc.contains("up to date"))
-    }
-
-    @Test
-    fun `logButtonDescription includes item name`() {
-        val desc = AccessibilityUtil.logButtonDescription("HVAC Filter")
-        assertTrue(desc.contains("HVAC Filter"))
-        assertTrue(desc.contains("Log"))
-    }
-
-    @Test
-    fun `archiveActionDescription includes item name`() {
-        val desc = AccessibilityUtil.archiveActionDescription("Oil Change")
-        assertTrue(desc.contains("Oil Change"))
-        assertTrue(desc.contains("Archive"))
-    }
-
-    @Test
-    fun `editActionDescription includes item name`() {
-        val desc = AccessibilityUtil.editActionDescription("Dental")
-        assertTrue(desc.contains("Dental"))
-        assertTrue(desc.contains("Edit"))
+    fun `a row says its name, when it was last done and whether it's due`() {
+        assertEquals("HVAC filter. Last logged: 1 day ago. Due in 29 days.", describe(1, 30))
+        assertEquals("HVAC filter. Last logged: 34 days ago. 4 days overdue.", describe(34, 30))
+        assertEquals("HVAC filter. Last logged: 3 days ago. No reminder.", describe(3, null))
+        assertEquals("HVAC filter. Not logged yet. Due for its first log.", describe(null, 30))
     }
 
     @Test
     fun `isReduceMotionFromScale true when scale is zero`() {
         assertTrue(AccessibilityUtil.isReduceMotionFromScale(0f))
-    }
-
-    @Test
-    fun `isReduceMotionFromScale false when scale is one`() {
-        assertTrue(!AccessibilityUtil.isReduceMotionFromScale(1f))
-    }
-
-    @Test
-    fun `isReduceMotionFromScale false for half scale`() {
-        assertTrue(!AccessibilityUtil.isReduceMotionFromScale(0.5f))
-    }
-
-    @Test
-    fun `isReduceMotionFromScale true for negative scale`() {
         assertTrue(AccessibilityUtil.isReduceMotionFromScale(-1f))
+    }
+
+    @Test
+    fun `isReduceMotionFromScale false when animations run`() {
+        assertFalse(AccessibilityUtil.isReduceMotionFromScale(1f))
+        assertFalse(AccessibilityUtil.isReduceMotionFromScale(0.5f))
     }
 }

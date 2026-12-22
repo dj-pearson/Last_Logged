@@ -24,7 +24,7 @@ import javax.inject.Singleton
 @Singleton
 class CrashReportingService @Inject constructor(
     @ApplicationContext private val context: Context
-) {
+) : ErrorReporter {
     companion object {
         private const val TAG = "CrashReporting"
     }
@@ -77,9 +77,8 @@ class CrashReportingService @Inject constructor(
 
     /**
      * Reports a handled error with a stable, developer-authored context label.
-     * Mirrors [AnalyticsService.trackError] so call sites can report to both.
      */
-    fun capture(throwable: Throwable, context: String) {
+    override fun capture(throwable: Throwable, context: String) {
         AppLog.e(TAG, "Captured error in $context", throwable)
         if (!isConfigured) return
 

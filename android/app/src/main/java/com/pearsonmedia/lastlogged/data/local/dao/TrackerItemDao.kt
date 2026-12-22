@@ -12,8 +12,8 @@ interface TrackerItemDao {
     @Query("SELECT * FROM tracker_items WHERE is_archived = 0 AND deleted_at IS NULL ORDER BY sort_order ASC")
     fun getActiveItems(): Flow<List<TrackerItem>>
 
-    @Query("SELECT * FROM tracker_items WHERE is_archived = 0 AND deleted_at IS NULL AND category_id = :categoryId ORDER BY sort_order ASC")
-    fun getItemsByCategory(categoryId: String): Flow<List<TrackerItem>>
+    @Query("SELECT * FROM tracker_items WHERE is_archived = 1 AND deleted_at IS NULL ORDER BY name COLLATE NOCASE")
+    fun getArchivedItems(): Flow<List<TrackerItem>>
 
     @Query("SELECT * FROM tracker_items WHERE id = :id AND deleted_at IS NULL")
     suspend fun getItemById(id: String): TrackerItem?

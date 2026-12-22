@@ -48,7 +48,13 @@ class OnboardingViewModel @Inject constructor(
     val state: StateFlow<SetupState> = _state.asStateFlow()
 
     fun toggle(choice: TemplateChoice) {
-        viewModelScope.launch { _limitReached.value = !picker.toggle(choice) }
+        viewModelScope.launch {
+            val fits = picker.toggle(choice)
+            _limitReached.value = !fits
+            // Once per category, when its first template is picked.
+            val picked = picker.selected.value.count { it.category == choice.category }
+            if (fits && choice in picker.selected.value && picked == 1) analyticsService.trackCategorySelected()
+        }
     }
 
     fun onNotificationsAnswered() = notificationService.markPermissionAsked()

@@ -11,11 +11,12 @@ data class TrackerCategory(
 
     val name: String,
 
+    /** An SF Symbol name, because iOS draws it as is. See `TrackerIcons`. */
     @ColumnInfo(name = "icon_name")
-    val iconName: String = "category",
+    val iconName: String = "checkmark.circle",
 
     @ColumnInfo(name = "color_hex")
-    val colorHex: String = "#4f46e5",
+    val colorHex: String = "#1A8A7A",
 
     @ColumnInfo(name = "sort_order")
     val sortOrder: Int = 0,

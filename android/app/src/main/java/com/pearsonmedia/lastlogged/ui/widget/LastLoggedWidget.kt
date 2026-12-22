@@ -4,11 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
+import androidx.glance.ImageProvider
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
@@ -17,8 +18,11 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
@@ -27,18 +31,20 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.color.ColorProvider
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.ui.MainActivity
+import com.pearsonmedia.lastlogged.ui.theme.DarkColors
+import com.pearsonmedia.lastlogged.ui.theme.LightColors
+import com.pearsonmedia.lastlogged.ui.theme.urgencyColors
 import com.pearsonmedia.lastlogged.util.DeepLinks
 import com.pearsonmedia.lastlogged.util.TimeFormatUtil
+import com.pearsonmedia.lastlogged.util.TimeFormatUtil.UrgencyLevel
 import com.pearsonmedia.lastlogged.util.WidgetItems
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -50,8 +56,7 @@ data class WidgetTrackerItem(
     val id: String,
     val name: String,
     val lastCompletedAt: Long?,
-    val reminderIntervalDays: Int?,
-    val iconName: String
+    val reminderIntervalDays: Int?
 )
 
 /**
@@ -81,7 +86,7 @@ class LastLoggedWidget : GlanceAppWidget() {
         val isPremium = isPremium(context)
 
         provideContent {
-            GlanceTheme {
+            GlanceTheme(colors = WidgetColors) {
                 WidgetContent(context, WidgetLayout.of(LocalSize.current), isPremium, items)
             }
         }
@@ -112,8 +117,7 @@ class LastLoggedWidget : GlanceAppWidget() {
                         id = item.id,
                         name = item.name,
                         lastCompletedAt = item.lastCompletedAt,
-                        reminderIntervalDays = item.reminderIntervalDays,
-                        iconName = item.iconName
+                        reminderIntervalDays = item.reminderIntervalDays
                     )
                 }
         } catch (e: Exception) {
@@ -127,6 +131,8 @@ class LastLoggedWidget : GlanceAppWidget() {
         val MAX_ITEMS = WidgetLayout.LARGE.trackers
     }
 }
+
+internal val WidgetColors = ColorProviders(light = LightColors, dark = DarkColors)
 
 /** The same sizes and counts as the iOS widget. */
 enum class WidgetLayout(val size: DpSize, val trackers: Int) {
@@ -157,8 +163,9 @@ internal fun WidgetContent(
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.background)
-            .padding(12.dp)
+            .appWidgetBackground()
+            .background(ImageProvider(R.drawable.widget_background))
+            .padding(16.dp)
             .clickable(actionStartActivity(homeIntent(context)))
     ) {
         Text(
@@ -166,7 +173,7 @@ internal fun WidgetContent(
             style = TextStyle(
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
-                color = GlanceTheme.colors.onBackground
+                color = GlanceTheme.colors.primary
             )
         )
 
@@ -176,11 +183,14 @@ internal fun WidgetContent(
             Text(
                 text = context.getString(R.string.widget_empty),
                 style = TextStyle(
-                    fontSize = 12.sp,
-                    color = GlanceTheme.colors.onBackground
+                    fontSize = 14.sp,
+                    color = GlanceTheme.colors.onSurface
                 )
             )
+        } else if (layout == WidgetLayout.SMALL) {
+            WidgetRow(context = context, item = items.first())
         } else {
+            // Scrolls when large text needs more room than the widget has.
             LazyColumn {
                 items(items.take(layout.trackers)) { item ->
                     WidgetRow(context = context, item = item)
@@ -195,8 +205,9 @@ private fun UpgradePrompt(context: Context) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.background)
-            .padding(12.dp)
+            .appWidgetBackground()
+            .background(ImageProvider(R.drawable.widget_background))
+            .padding(16.dp)
             .clickable(actionStartActivity(premiumIntent(context))),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -205,13 +216,13 @@ private fun UpgradePrompt(context: Context) {
             style = TextStyle(
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
-                color = GlanceTheme.colors.onBackground
+                color = GlanceTheme.colors.onSurface
             )
         )
         Spacer(modifier = GlanceModifier.height(4.dp))
         Text(
             text = context.getString(R.string.widget_premium_body),
-            style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onBackground)
+            style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurface)
         )
     }
 }
@@ -219,22 +230,16 @@ private fun UpgradePrompt(context: Context) {
 @Composable
 private fun WidgetRow(context: Context, item: WidgetTrackerItem) {
     val urgency = TimeFormatUtil.urgencyLevel(item.lastCompletedAt, item.reminderIntervalDays)
-    val urgencyColor = when (urgency) {
-        TimeFormatUtil.UrgencyLevel.NONE -> GlanceTheme.colors.onSurfaceVariant
-        TimeFormatUtil.UrgencyLevel.GOOD -> ColorProvider(
-            day = Color(0xFF10B981),
-            night = Color(0xFF6EE7B7)
-        )
-        TimeFormatUtil.UrgencyLevel.DUE_SOON -> ColorProvider(
-            day = Color(0xFFF59E0B),
-            night = Color(0xFFFCD34D)
-        )
-        TimeFormatUtil.UrgencyLevel.OVERDUE -> ColorProvider(
-            day = Color(0xFFEF4444),
-            night = Color(0xFFFCA5A5)
-        )
+    val urgencyColor = if (urgency == UrgencyLevel.NONE) GlanceTheme.colors.onSurfaceVariant else ColorProvider(
+        day = urgencyColors(LightColors, dark = false).of(urgency),
+        night = urgencyColors(DarkColors, dark = true).of(urgency)
+    )
+    // One line, so it says the more useful of the two: what's due, or how long it's been.
+    val detail = if (urgency == UrgencyLevel.NONE) {
+        TimeFormatUtil.elapsed(context.resources, item.lastCompletedAt)
+    } else {
+        TimeFormatUtil.status(context.resources, item.lastCompletedAt, item.reminderIntervalDays)
     }
-    val elapsed = TimeFormatUtil.elapsedTimeString(item.lastCompletedAt)
 
     Row(
         modifier = GlanceModifier
@@ -248,15 +253,15 @@ private fun WidgetRow(context: Context, item: WidgetTrackerItem) {
                 text = item.name,
                 style = TextStyle(
                     fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    color = GlanceTheme.colors.onBackground
+                    fontSize = 15.sp,
+                    color = GlanceTheme.colors.onSurface
                 ),
                 maxLines = 1
             )
             Text(
-                text = elapsed,
+                text = detail,
                 style = TextStyle(
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = urgencyColor
                 )
             )
@@ -271,15 +276,18 @@ private fun WidgetRow(context: Context, item: WidgetTrackerItem) {
 private fun trackerIntent(context: Context, trackerId: String): Intent =
     Intent(Intent.ACTION_VIEW, Uri.parse(DeepLinks.trackerUri(trackerId)))
         .setClass(context, MainActivity::class.java)
+        .putExtra(DeepLinks.EXTRA_FROM_WIDGET, true)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 private fun premiumIntent(context: Context): Intent =
     Intent(Intent.ACTION_VIEW, Uri.parse(DeepLinks.PREMIUM_URI))
         .setClass(context, MainActivity::class.java)
+        .putExtra(DeepLinks.EXTRA_FROM_WIDGET, true)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 private fun homeIntent(context: Context): Intent =
     Intent(context, MainActivity::class.java)
+        .putExtra(DeepLinks.EXTRA_FROM_WIDGET, true)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 class LastLoggedWidgetReceiver : GlanceAppWidgetReceiver() {

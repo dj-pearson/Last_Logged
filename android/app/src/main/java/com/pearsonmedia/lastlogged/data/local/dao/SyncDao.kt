@@ -82,6 +82,9 @@ interface SyncDao {
     @Query("SELECT * FROM tracker_items WHERE sync_status = 'PENDING' ORDER BY id")
     suspend fun getPendingItems(): List<TrackerItem>
 
+    @Query("SELECT * FROM tracker_items WHERE category_id = :categoryId AND deleted_at IS NULL")
+    suspend fun getItemsIn(categoryId: String): List<TrackerItem>
+
     @Query("SELECT * FROM tracker_items WHERE category_id IS NULL")
     suspend fun getItemsWithoutCategory(): List<TrackerItem>
 
@@ -117,6 +120,9 @@ interface SyncDao {
 
     @Query("SELECT * FROM completion_logs WHERE id = :id")
     suspend fun getLog(id: String): CompletionLog?
+
+    @Query("SELECT * FROM completion_logs WHERE tracker_item_id = :itemId")
+    suspend fun getLogsOf(itemId: String): List<CompletionLog>
 
     @Query("SELECT * FROM completion_logs")
     suspend fun getAllLogs(): List<CompletionLog>

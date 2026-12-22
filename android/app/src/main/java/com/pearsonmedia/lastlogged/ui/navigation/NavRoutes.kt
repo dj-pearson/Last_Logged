@@ -13,6 +13,9 @@ sealed class NavRoutes(val route: String) {
     }
     data object AddTracker : NavRoutes("add_tracker")
     data object Templates : NavRoutes("templates")
+    data object Categories : NavRoutes("categories")
+    data object Archived : NavRoutes("archived")
+    data object Licenses : NavRoutes("licenses")
     data object EditTracker : NavRoutes("edit_tracker/{trackerId}") {
         fun createRoute(trackerId: String) = "edit_tracker/$trackerId"
     }

@@ -2,6 +2,7 @@ package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
 import com.pearsonmedia.lastlogged.BuildConfig
+import com.pearsonmedia.lastlogged.data.repository.TrackerEvents
 import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -33,7 +34,7 @@ import javax.inject.Singleton
 class AnalyticsService @Inject constructor(
     @ApplicationContext private val context: Context,
     private val secureStorageService: SecureStorageService
-) {
+) : TrackerEvents {
     companion object {
         private const val TAG = "AnalyticsService"
         private const val INGEST_URL = "https://nom.telemetrydeck.com/v2/"
@@ -148,6 +149,9 @@ class AnalyticsService @Inject constructor(
     }
 
     // Convenience methods matching iOS AnalyticsService — names must stay identical.
+    override fun onItemCreated() = trackItemCreated()
+    override fun onItemLogged() = trackItemLogged()
+
     fun trackItemCreated() = trackEvent("item_created")
     fun trackItemLogged() = trackEvent("item_logged")
     fun trackOnboardingCompleted() = trackEvent("onboarding_completed")

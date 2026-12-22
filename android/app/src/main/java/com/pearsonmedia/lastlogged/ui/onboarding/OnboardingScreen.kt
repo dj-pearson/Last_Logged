@@ -16,15 +16,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -49,20 +49,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.ui.components.IconBadge
+import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
+import com.pearsonmedia.lastlogged.ui.components.contentWidth
+import com.pearsonmedia.lastlogged.ui.components.groupShape
 import com.pearsonmedia.lastlogged.ui.components.rememberNotificationPermissionRequest
+import com.pearsonmedia.lastlogged.ui.home.UrgencyLabel
 import com.pearsonmedia.lastlogged.ui.templates.templateChecklist
 import com.pearsonmedia.lastlogged.ui.widget.LastLoggedWidgetReceiver
 import com.pearsonmedia.lastlogged.util.AccessibilityUtil
+import com.pearsonmedia.lastlogged.util.AppClock
+import com.pearsonmedia.lastlogged.util.CategoryTemplates
 import com.pearsonmedia.lastlogged.util.TemplateChoice
+import com.pearsonmedia.lastlogged.util.TrackerTemplate
 import kotlinx.coroutines.launch
 
 private enum class Page { WELCOME, TEMPLATES, NOTIFICATIONS, WIDGET }
@@ -106,7 +115,8 @@ fun OnboardingScreen(
         ) {
             LinearProgressIndicator(
                 progress = { (pagerState.currentPage + 1f) / pages.size },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                drawStopIndicator = {}
             )
             if (!isLast) {
                 TextButton(onClick = viewModel::finish, enabled = !busy) { Text(stringResource(R.string.skip)) }
@@ -116,7 +126,7 @@ fun OnboardingScreen(
         HorizontalPager(state = pagerState, userScrollEnabled = !busy, modifier = Modifier.weight(1f)) { index ->
             when (pages[index]) {
                 Page.WELCOME -> InfoPage(
-                    icon = Icons.Outlined.TaskAlt,
+                    illustration = { ExampleTrackers() },
                     title = stringResource(R.string.onboarding_welcome_headline),
                     body = stringResource(R.string.onboarding_welcome_body)
                 )
@@ -148,8 +158,9 @@ fun OnboardingScreen(
                 onClick = { if (isLast) viewModel.finish() else goTo(pagerState.currentPage + 1) },
                 enabled = !busy,
                 modifier = Modifier
+                    .widthIn(max = 480.dp)
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 52.dp)
             ) {
                 Text(stringResource(if (isLast) R.string.get_started else R.string.continue_action))
             }
@@ -164,7 +175,7 @@ fun OnboardingScreen(
 
 @Composable
 private fun InfoPage(
-    icon: ImageVector,
+    illustration: @Composable () -> Unit,
     title: String,
     body: String,
     action: @Composable () -> Unit = {}
@@ -177,24 +188,11 @@ private fun InfoPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(112.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(56.dp)
-            )
-        }
+        illustration()
         Spacer(Modifier.height(32.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() }
         )
@@ -203,12 +201,81 @@ private fun InfoPage(
             text = body,
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(max = 440.dp)
         )
         Spacer(Modifier.height(24.dp))
         action()
     }
 }
+
+@Composable
+private fun PageIcon(icon: ImageVector) {
+    Box(
+        modifier = Modifier
+            .size(96.dp)
+            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(24.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(48.dp)
+        )
+    }
+}
+
+/** What the app looks like in use, made of the same parts as the real list. */
+@Composable
+private fun ExampleTrackers() {
+    val examples = remember {
+        // One late, one soon, one fine.
+        CategoryTemplates.examples.zip(listOf(94, 38, 3)) { (category, template), days ->
+            Example(template, category.colorHex, days)
+        }
+    }
+    val now = AppClock.now()
+    Column(
+        Modifier
+            .widthIn(max = 360.dp)
+            .fillMaxWidth()
+            .clearAndSetSemantics { },
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        examples.forEachIndexed { index, (template, color, days) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, groupShape(index, examples.size))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                IconBadge(TrackerIcons.vector(template.iconName), color)
+                Column {
+                    Text(template.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        pluralStringResource(R.plurals.days_ago, days, days),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    UrgencyLabel(
+                        TrackerItem(
+                            id = template.name,
+                            name = template.name,
+                            lastCompletedAt = now - days * 86_400_000L,
+                            reminderIntervalDays = template.reminderIntervalDays
+                        ),
+                        now
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class Example(val template: TrackerTemplate, val color: String, val days: Int)
 
 @Composable
 private fun TemplatesPage(
@@ -220,12 +287,16 @@ private fun TemplatesPage(
     onToggle: (TemplateChoice) -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .contentWidth()
+                .padding(vertical = 8.dp)
+        ) {
             Text(
                 text = stringResource(R.string.onboarding_categories_title),
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.semantics { heading() }
+                    modifier = Modifier.semantics { heading() }
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -242,7 +313,10 @@ private fun TemplatesPage(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
-        LazyColumn(Modifier.weight(1f)) { templateChecklist(selected, added, enabled, onToggle) }
+        LazyColumn(
+            Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) { templateChecklist(selected, added, enabled, onToggle) }
     }
 }
 
@@ -254,7 +328,7 @@ private fun NotificationsPage(onAnswered: () -> Unit) {
         onAnswered()
     }
     InfoPage(
-        icon = Icons.Outlined.NotificationsActive,
+        illustration = { PageIcon(Icons.Outlined.NotificationsActive) },
         title = stringResource(R.string.notifications_rationale_title),
         body = stringResource(R.string.notifications_rationale_body)
     ) {
@@ -270,7 +344,7 @@ private fun WidgetPage() {
     val manager = remember { AppWidgetManager.getInstance(context) }
     val canPin = remember { manager.isRequestPinAppWidgetSupported }
     InfoPage(
-        icon = Icons.Outlined.Widgets,
+        illustration = { PageIcon(Icons.Outlined.Widgets) },
         title = stringResource(R.string.onboarding_widget_title),
         body = stringResource(R.string.onboarding_widget_subtitle)
     ) {

@@ -7,6 +7,9 @@ plugins {
     id("com.google.devtools.ksp")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("io.github.takahirom.roborazzi")
+    // Writes res/raw/aboutlibraries.json for the licenses screen from what the build really contains.
+    id("com.mikepenz.aboutlibraries.plugin")
 }
 
 // Apply the Google Services plugin only when a real google-services.json is present.
@@ -89,11 +92,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // Unsigned without the upload key. A debug-signed release installs and looks
+            // fine, then Play refuses it, or worse, somebody hands it out.
+            signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
         }
         debug {
             isDebuggable = true
@@ -138,6 +139,27 @@ android {
     }
 }
 
+// The unit tests run against the debug build only. The Compose tests need the empty
+// activity from ui-test-manifest, which a release build must not contain, and R8 never
+// touches classes under unit test, so a second run would prove nothing. The minified
+// build is checked by starting it: see the smoke test in android-ci.yml.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+    }
+}
+
+// Reference images for ScreenshotTest. recordRoborazziDebug writes them and
+// verifyRoborazziDebug compares; a plain test run does neither.
+android.lint {
+    // A count next to a noun belongs in <plurals>.
+    error += "PluralsCandidate"
+}
+
+roborazzi {
+    outputDir.set(file("src/test/screenshots"))
+}
+
 // Robolectric downloads its Android jar during the tests. Gradle fetches it instead,
 // so it is cached with every other dependency and the tests run offline. The version
 // belongs to the SDK named in src/test/resources/robolectric.properties.
@@ -148,7 +170,9 @@ val robolectricJars by tasks.registering(Sync::class) {
 }
 tasks.withType<Test>().configureEach {
     dependsOn(robolectricJars)
+    maxHeapSize = "2g"
     systemProperty("robolectric.offline", "true")
+    providers.gradleProperty("screenshotScale").orNull?.let { systemProperty("screenshotScale", it) }
     systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
 }
 
@@ -229,6 +253,7 @@ dependencies {
 
     // Core
     implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-splashscreen:1.2.0")
 
     // Custom Tabs (Terms / Privacy links)
     implementation("androidx.browser:browser:1.9.0")
@@ -250,6 +275,9 @@ dependencies {
     testImplementation("androidx.work:work-testing:2.11.2")
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("com.google.android.apps.common.testing.accessibility.framework:accessibility-test-framework:4.1.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.59.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.59.0")
     testImplementation("io.ktor:ktor-client-mock:3.3.3")
     testImplementation("app.cash.turbine:turbine:1.2.1")
     // The android.jar stub throws on every org.json call in unit tests; this

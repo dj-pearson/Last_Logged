@@ -29,6 +29,7 @@ class TrackerRepository @Inject constructor(
     private val db: AppDatabase,
     private val widgetUpdater: WidgetUpdater,
     private val quota: TrackerQuota,
+    private val events: TrackerEvents = TrackerEvents.None,
     private val localChangeListener: LocalChangeListener
 ) {
     private val trackerItemDao = db.trackerItemDao()
@@ -56,8 +57,7 @@ class TrackerRepository @Inject constructor(
 
     fun getActiveItems(): Flow<List<TrackerItem>> = trackerItemDao.getActiveItems()
 
-    fun getItemsByCategory(categoryId: String): Flow<List<TrackerItem>> =
-        trackerItemDao.getItemsByCategory(categoryId)
+    fun getArchivedItems(): Flow<List<TrackerItem>> = trackerItemDao.getArchivedItems()
 
     fun observeItem(id: String): Flow<TrackerItem?> = trackerItemDao.observeItem(id)
 
@@ -71,6 +71,7 @@ class TrackerRepository @Inject constructor(
         reminderIntervalDays: Int?,
         iconName: String
     ): TrackerItem = write { insertItem(name, categoryId, reminderIntervalDays, iconName) }
+        .also { events.onItemCreated() }
 
     private suspend fun insertItem(
         name: String,
@@ -113,7 +114,7 @@ class TrackerRepository @Inject constructor(
             insertItem(template.name, categoryId, template.reminderIntervalDays, template.iconName)
         }
         missing.size
-    }
+    }.also { added -> repeat(added) { events.onItemCreated() } }
 
     /**
      * Applies the user-editable fields of [item] to the row as it is now. Archiving
@@ -149,11 +150,14 @@ class TrackerRepository @Inject constructor(
         )
     }
 
-    /** Counts against the free limit like a new tracker. */
-    suspend fun unarchiveItem(id: String) = write {
+    /**
+     * Counts against the free limit like a new tracker, except as an [isUndo] of archiving
+     * it a moment ago: someone over the limit after a downgrade would lose it otherwise.
+     */
+    suspend fun unarchiveItem(id: String, isUndo: Boolean = false) = write {
         val current = trackerItemDao.getItemById(id) ?: return@write
         if (!current.isArchived) return@write
-        requireRoomForOneMore()
+        if (!isUndo) requireRoomForOneMore()
         syncDao.upsertItems(
             listOf(
                 current.copy(
@@ -169,7 +173,18 @@ class TrackerRepository @Inject constructor(
     suspend fun deleteItem(id: String) = write {
         val current = trackerItemDao.getItemById(id) ?: return@write
         tombstoneItems(listOf(current))
-        tombstoneLogs(syncDao.getAllLogs().filter { it.trackerItemId == id })
+        tombstoneLogs(syncDao.getLogsOf(id))
+    }
+
+    /** Puts active trackers in the order of [ids]. Only the ones that move become edits. */
+    suspend fun reorderItems(ids: List<String>) = write {
+        val position = ids.withIndex().associate { (index, id) -> id to index }
+        syncDao.upsertItems(
+            trackerItemDao.getActiveItemsOnce().mapNotNull { item ->
+                val order = position[item.id]?.takeIf { it != item.sortOrder } ?: return@mapNotNull null
+                item.copy(sortOrder = order, syncStatus = SyncStatus.PENDING, updatedAt = editTime(item.updatedAt))
+            }
+        )
     }
 
     suspend fun logCompletion(trackerItemId: String, notes: String? = null): CompletionLog =
@@ -200,6 +215,37 @@ class TrackerRepository @Inject constructor(
         // it as one would overwrite a rename made on another device.
         syncDao.recomputeLastCompleted(trackerItemId)
         log
+    }.also { events.onItemLogged() }
+
+    /** @throws IllegalArgumentException if [completedAt] hasn't happened yet. */
+    suspend fun updateLog(logId: String, completedAt: Long, notes: String?) = write {
+        require(completedAt <= clock()) { "A completion can't be in the future" }
+        val log = syncDao.getLog(logId)?.takeIf { it.deletedAt == null } ?: return@write
+        syncDao.upsertLogs(
+            listOf(
+                log.copy(
+                    completedAt = completedAt,
+                    notes = notes,
+                    syncStatus = SyncStatus.PENDING,
+                    updatedAt = editTime(log.updatedAt)
+                )
+            )
+        )
+        syncDao.recomputeLastCompleted(log.trackerItemId)
+    }
+
+    /**
+     * Takes back [deleteLog]. The deletion may already be on the server, so this is a newer
+     * edit that brings the entry back there too.
+     */
+    suspend fun restoreLog(logId: String) = write {
+        val log = syncDao.getLog(logId) ?: return@write
+        // Its tracker went in the meantime; an entry without one can't be shown.
+        if (log.deletedAt == null || trackerItemDao.getItemById(log.trackerItemId) == null) return@write
+        syncDao.upsertLogs(
+            listOf(log.copy(deletedAt = null, syncStatus = SyncStatus.PENDING, updatedAt = editTime(log.updatedAt)))
+        )
+        syncDao.recomputeLastCompleted(log.trackerItemId)
     }
 
     /** Deletes one entry. `last_completed_at` falls back to the newest one left. */
@@ -266,6 +312,65 @@ class TrackerRepository @Inject constructor(
         trackerCategoryDao.getCategoryById(id)
 
     suspend fun getCategoryCount(): Int = trackerCategoryDao.getCategoryCount()
+
+    /** Null if another category already has that name: first sync would merge the two. */
+    suspend fun createCategory(name: String, iconName: String, colorHex: String): TrackerCategory? = write {
+        val live = trackerCategoryDao.getAllCategoriesOnce()
+        if (live.any { it.name.equals(name, ignoreCase = true) }) return@write null
+        val now = clock()
+        val category = TrackerCategory(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            iconName = iconName,
+            colorHex = colorHex,
+            sortOrder = (live.maxOfOrNull { it.sortOrder } ?: -1) + 1,
+            createdAt = now,
+            updatedAt = now
+        )
+        syncDao.upsertCategories(listOf(category))
+        category
+    }
+
+    /** False if another category already has that name. */
+    suspend fun updateCategory(id: String, name: String, iconName: String, colorHex: String): Boolean = write {
+        val live = trackerCategoryDao.getAllCategoriesOnce()
+        if (live.any { it.id != id && it.name.equals(name, ignoreCase = true) }) return@write false
+        val current = live.firstOrNull { it.id == id } ?: return@write true
+        syncDao.upsertCategories(
+            listOf(current.copy(name = name, iconName = iconName, colorHex = colorHex).edited())
+        )
+        true
+    }
+
+    suspend fun reorderCategories(ids: List<String>) = write {
+        syncDao.upsertCategories(
+            trackerCategoryDao.getAllCategoriesOnce().mapNotNull { category ->
+                val order = ids.indexOf(category.id).takeIf { it >= 0 && it != category.sortOrder }
+                    ?: return@mapNotNull null
+                category.copy(sortOrder = order).edited()
+            }
+        )
+    }
+
+    /** Moves its trackers, archived ones too, to [moveTrackersTo] first. Every tracker needs a category. */
+    suspend fun deleteCategory(id: String, moveTrackersTo: String) = write {
+        require(id != moveTrackersTo) { "Trackers can't move to the category being deleted" }
+        requireNotNull(trackerCategoryDao.getCategoryById(moveTrackersTo)) { "No such category" }
+        val category = trackerCategoryDao.getCategoryById(id) ?: return@write
+        syncDao.upsertItems(
+            syncDao.getItemsIn(id).map {
+                it.copy(
+                    categoryId = moveTrackersTo,
+                    syncStatus = SyncStatus.PENDING,
+                    updatedAt = editTime(it.updatedAt)
+                )
+            }
+        )
+        val time = editTime(category.updatedAt)
+        syncDao.upsertCategories(listOf(category.copy(deletedAt = time, updatedAt = time, syncStatus = SyncStatus.PENDING)))
+    }
+
+    private fun TrackerCategory.edited() = copy(syncStatus = SyncStatus.PENDING, updatedAt = editTime(updatedAt))
 
     /** Adds the starter categories that are missing and returns live category ids by name. */
     suspend fun seedDefaultCategories(): Map<String, String> =

@@ -1,29 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- What the widget picker shows. Mirrors the small layout in LastLoggedWidget.kt. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
     android:orientation="vertical"
-    android:padding="12dp"
-    android:background="@android:color/white">
+    android:padding="16dp">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Top Overdue"
+        android:text="@string/widget_title"
+        android:textColor="@color/widget_title"
         android:textSize="14sp"
         android:textStyle="bold" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="HVAC Filter - 95d ago"
-        android:textSize="12sp" />
+        android:layout_marginTop="12dp"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:text="@string/widget_preview_name"
+        android:textColor="@color/widget_text"
+        android:textSize="15sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Oil Change - 85d ago"
-        android:textSize="12sp" />
+        android:text="@string/widget_preview_status"
+        android:textColor="@color/widget_overdue"
+        android:textSize="13sp" />
 </LinearLayout>

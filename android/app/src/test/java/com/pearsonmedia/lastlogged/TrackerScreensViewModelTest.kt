@@ -3,6 +3,7 @@ package com.pearsonmedia.lastlogged
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.service.ErrorReporter
 import com.pearsonmedia.lastlogged.service.FreeTierLimits
 import com.pearsonmedia.lastlogged.service.NotificationService
 import com.pearsonmedia.lastlogged.service.RevenueCatService
@@ -67,7 +68,7 @@ class TrackerScreensViewModelTest {
 
     private fun detail(id: String) = TrackerDetailViewModel(
         SavedStateHandle(mapOf("trackerId" to id)), repository, plan,
-        LogRecorder(repository, mockk(relaxed = true), mockk(relaxed = true))
+        LogRecorder(repository, mockk(relaxed = true), mockk(relaxed = true), ErrorReporter.None), ErrorReporter.None
     )
 
     @Test
@@ -105,7 +106,7 @@ class TrackerScreensViewModelTest {
         viewModel.log(System.currentTimeMillis() - 5_000, "  Brand X  ")
         val logged = viewModel.uiState.await { it.logs.size == 1 && it.item?.lastCompletedAt != null }
         assertEquals("Brand X", logged.logs.single().notes)
-        viewModel.undoableLogId.await { it != null }
+        viewModel.undoOffer.await { it != null }
         viewModel.undo()
         viewModel.uiState.await { it.logs.isEmpty() && it.item?.lastCompletedAt == null && it.stats.total == 0 }
         assertFalse(viewModel.uiState.value.isMissing)
@@ -121,13 +122,15 @@ class TrackerScreensViewModelTest {
     @Test
     fun `saving reports the limit instead of leaving`() = runBlocking {
         repeat(5) { repository.createItem("Tracker $it", null, 30, "air") }
-        val viewModel = AddTrackerViewModel(repository)
-        viewModel.save(null, "Sixth", null, 30)
+        val viewModel = AddTrackerViewModel(SavedStateHandle(), repository, ErrorReporter.None)
+        viewModel.form.await { it != null }
+        viewModel.update { it.copy(name = "Sixth") }
+        viewModel.save()
         viewModel.saveState.await { it == SaveState.LIMIT_REACHED }
         viewModel.onLimitShown()
         plan.updateTier(SubscriptionTier.PREMIUM)
-        viewModel.save(null, "Sixth", null, 30)
-        viewModel.save(null, "Sixth", null, 30)
+        viewModel.save()
+        viewModel.save()
         viewModel.saveState.await { it == SaveState.SAVED }
         assertEquals("tapped twice, saved once", 6, repository.getActiveItemCount())
     }

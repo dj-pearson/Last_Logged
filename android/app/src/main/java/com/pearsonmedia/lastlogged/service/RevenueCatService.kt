@@ -86,7 +86,8 @@ enum class PurchaseOutcome { PURCHASED, PENDING, RESTORED, NOTHING_TO_RESTORE }
 @Singleton
 class RevenueCatService @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val secureStorageService: SecureStorageService
+    private val secureStorageService: SecureStorageService,
+    private val errors: ErrorReporter = ErrorReporter.None
 ) : TrackerQuota {
     companion object {
         private const val TAG = "RevenueCatService"
@@ -319,6 +320,10 @@ class RevenueCatService @Inject constructor(
     private fun fail(error: PurchasesError) {
         _isLoading.value = false
         _error.value = error.message
+        // Only the code: the message can hold what the store said about the customer.
+        if (error.code != PurchasesErrorCode.NetworkError) {
+            errors.capture(IllegalStateException("RevenueCat ${error.code}"), "billing")
+        }
     }
 
     private fun applyCustomerInfo(info: CustomerInfo) {

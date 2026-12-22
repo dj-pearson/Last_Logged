@@ -7,8 +7,8 @@ import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.service.AccountService
 import com.pearsonmedia.lastlogged.service.GoogleSignInCancelledException
 import com.pearsonmedia.lastlogged.service.GoogleSignInException
-import com.pearsonmedia.lastlogged.service.NoGoogleAccountException
 import com.pearsonmedia.lastlogged.service.GoogleSignInService
+import com.pearsonmedia.lastlogged.service.NoGoogleAccountException
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,7 +17,6 @@ import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
 import io.ktor.client.plugins.HttpRequestTimeoutException
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 enum class AuthMode { SIGN_IN, SIGN_UP, FORGOT_PASSWORD, EMAIL_CONFIRMATION }
@@ -105,16 +105,17 @@ class AuthViewModel @Inject constructor(
                 && pw.toByteArray().size <= MAX_PASSWORD_BYTES
         }
 
-    val passwordValidationMessages: List<String>
+    /** String resources, one for each rule the password doesn't meet yet. */
+    val passwordValidationMessages: List<Int>
         get() {
             val pw = _uiState.value.password
             if (pw.isEmpty()) return emptyList()
-            val messages = mutableListOf<String>()
-            if (pw.length < 8) messages.add("At least 8 characters")
-            if (!pw.any { it.isUpperCase() }) messages.add("One uppercase letter")
-            if (!pw.any { it.isLowerCase() }) messages.add("One lowercase letter")
-            if (!pw.any { it.isDigit() }) messages.add("One number")
-            if (pw.toByteArray().size > MAX_PASSWORD_BYTES) messages.add("No more than 72 characters")
+            val messages = mutableListOf<Int>()
+            if (pw.length < 8) messages.add(R.string.password_rule_length)
+            if (!pw.any { it.isUpperCase() }) messages.add(R.string.password_rule_upper)
+            if (!pw.any { it.isLowerCase() }) messages.add(R.string.password_rule_lower)
+            if (!pw.any { it.isDigit() }) messages.add(R.string.password_rule_digit)
+            if (pw.toByteArray().size > MAX_PASSWORD_BYTES) messages.add(R.string.password_rule_max)
             return messages
         }
 

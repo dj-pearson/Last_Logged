@@ -1,73 +1,79 @@
 package com.pearsonmedia.lastlogged
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pearsonmedia.lastlogged.util.TimeFormatUtil
+import com.pearsonmedia.lastlogged.util.TimeFormatUtil.UrgencyLevel
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.concurrent.TimeUnit
+import org.junit.runner.RunWith
+import java.time.Instant
+import java.time.ZoneId
 
+@RunWith(AndroidJUnit4::class)
 class TimeFormatUtilTest {
 
+    private val resources = ApplicationProvider.getApplicationContext<Context>().resources
+    private val now = Instant.parse("2026-12-14T09:30:00Z").toEpochMilli()
+    private val utc = ZoneId.of("UTC")
+    private val minute = 60_000L
+    private val hour = 60 * minute
+    private val day = 24 * hour
+
+    private fun elapsed(ago: Long) = TimeFormatUtil.elapsed(resources, now - ago, now)
+    private fun level(ago: Long?, every: Int?, zone: ZoneId = utc) =
+        TimeFormatUtil.urgencyLevel(ago?.let { now - it }, every, now, zone)
+
+    private fun status(ago: Long?, every: Int?) =
+        TimeFormatUtil.status(resources, ago?.let { now - it }, every, now, utc)
+
     @Test
-    fun `elapsedTimeString returns Never for null`() {
-        assertEquals("Never", TimeFormatUtil.elapsedTimeString(null))
+    fun `elapsed time picks the unit people would use`() {
+        assertEquals("Not logged yet", TimeFormatUtil.elapsed(resources, null, now))
+        assertEquals("Just now", elapsed(10_000))
+        assertEquals("1 minute ago", elapsed(minute))
+        assertEquals("5 minutes ago", elapsed(5 * minute))
+        assertEquals("3 hours ago", elapsed(3 * hour))
+        assertEquals("1 day ago", elapsed(day))
+        assertEquals("59 days ago", elapsed(59 * day))
+        assertEquals("3 months ago", elapsed(94 * day))
+        assertEquals("23 months ago", elapsed(720 * day))
+        assertEquals("2 years ago", elapsed(740 * day))
     }
 
     @Test
-    fun `elapsedTimeString returns Just now for recent time`() {
-        val recentTime = System.currentTimeMillis() - 10_000 // 10 seconds ago
-        assertEquals("Just now", TimeFormatUtil.elapsedTimeString(recentTime))
+    fun `urgency goes from good to due soon to overdue`() {
+        assertEquals(UrgencyLevel.GOOD, level(day, 30))
+        assertEquals(UrgencyLevel.GOOD, level(23 * day, 30))
+        assertEquals("80 percent of the interval", UrgencyLevel.DUE_SOON, level(24 * day, 30))
+        assertEquals(UrgencyLevel.DUE_SOON, level(29 * day, 30))
+        assertEquals(UrgencyLevel.OVERDUE, level(30 * day, 30))
+        assertEquals(UrgencyLevel.OVERDUE, level(40 * day, 30))
     }
 
     @Test
-    fun `elapsedTimeString returns minutes for short durations`() {
-        val fiveMinutesAgo = System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(5)
-        assertEquals("5m ago", TimeFormatUtil.elapsedTimeString(fiveMinutesAgo))
+    fun `never logged is due, and nothing is due without a reminder`() {
+        assertEquals(UrgencyLevel.OVERDUE, level(null, 30))
+        assertEquals(UrgencyLevel.NONE, level(null, null))
+        assertEquals(UrgencyLevel.NONE, level(400 * day, null))
     }
 
     @Test
-    fun `elapsedTimeString returns hours for medium durations`() {
-        val threeHoursAgo = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(3)
-        assertEquals("3h ago", TimeFormatUtil.elapsedTimeString(threeHoursAgo))
+    fun `days are counted on the phone's calendar`() {
+        // 22 hours ago was yesterday in UTC, and still the same day in Honolulu (23:30 back to 01:30).
+        assertEquals(UrgencyLevel.OVERDUE, level(22 * hour, 1))
+        assertEquals(UrgencyLevel.GOOD, level(22 * hour, 1, ZoneId.of("Pacific/Honolulu")))
     }
 
     @Test
-    fun `elapsedTimeString returns days for longer durations`() {
-        val tenDaysAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(10)
-        assertEquals("10d ago", TimeFormatUtil.elapsedTimeString(tenDaysAgo))
-    }
-
-    @Test
-    fun `urgencyLevel returns OVERDUE for null lastCompletedAt`() {
-        assertEquals(
-            TimeFormatUtil.UrgencyLevel.OVERDUE,
-            TimeFormatUtil.urgencyLevel(null, 30)
-        )
-    }
-
-    @Test
-    fun `urgencyLevel returns GOOD for recently completed`() {
-        val yesterday = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
-        assertEquals(
-            TimeFormatUtil.UrgencyLevel.GOOD,
-            TimeFormatUtil.urgencyLevel(yesterday, 30)
-        )
-    }
-
-    @Test
-    fun `urgencyLevel returns DUE_SOON at 80 percent of interval`() {
-        val twentyFiveDaysAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(25)
-        assertEquals(
-            TimeFormatUtil.UrgencyLevel.DUE_SOON,
-            TimeFormatUtil.urgencyLevel(twentyFiveDaysAgo, 30)
-        )
-    }
-
-    @Test
-    fun `urgencyLevel returns OVERDUE past interval`() {
-        val fortyDaysAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(40)
-        assertEquals(
-            TimeFormatUtil.UrgencyLevel.OVERDUE,
-            TimeFormatUtil.urgencyLevel(fortyDaysAgo, 30)
-        )
+    fun `the status says it in words`() {
+        assertEquals("No reminder", status(3 * day, null))
+        assertEquals("Due for its first log", status(null, 30))
+        assertEquals("Due in 29 days", status(day, 30))
+        assertEquals("Due tomorrow", status(29 * day, 30))
+        assertEquals("Due today", status(30 * day, 30))
+        assertEquals("1 day overdue", status(31 * day, 30))
+        assertEquals("4 days overdue", status(34 * day, 30))
     }
 }

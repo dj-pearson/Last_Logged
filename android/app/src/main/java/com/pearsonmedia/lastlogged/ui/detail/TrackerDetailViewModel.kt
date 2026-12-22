@@ -3,19 +3,26 @@ package com.pearsonmedia.lastlogged.ui.detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.data.local.entity.CompletionLog
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.data.repository.LogStats
+import com.pearsonmedia.lastlogged.data.repository.TrackerLimitException
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.service.ErrorReporter
 import com.pearsonmedia.lastlogged.service.FreeTierLimits
 import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.ui.components.LogRecorder
+import com.pearsonmedia.lastlogged.ui.components.UndoOffer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -31,9 +38,11 @@ data class DetailUiState(
     val category: TrackerCategory? = null,
     val logs: List<CompletionLog> = emptyList(),
     val stats: LogStats = LogStats(),
-    val isPremium: Boolean = false
+    val isPremium: Boolean = false,
+    /** The database couldn't be read. */
+    val failed: Boolean = false
 ) {
-    val isMissing: Boolean get() = !isLoading && item == null
+    val isMissing: Boolean get() = !isLoading && !failed && item == null
 
     /** Entries the free plan doesn't show. They're still counted in [stats]. */
     val hiddenEntries: Int get() = if (isPremium) 0 else (stats.total - FreeTierLimits.MAX_HISTORY_PER_ITEM).coerceAtLeast(0)
@@ -47,12 +56,13 @@ class TrackerDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: TrackerRepository,
     revenueCatService: RevenueCatService,
-    private val recorder: LogRecorder
+    private val recorder: LogRecorder,
+    private val errors: ErrorReporter
 ) : ViewModel() {
 
     private val trackerId: String = checkNotNull(savedStateHandle["trackerId"])
 
-    val undoableLogId: StateFlow<String?> = recorder.undoableLogId
+    val undoOffer: StateFlow<UndoOffer?> = recorder.undoOffer
     val error: StateFlow<String?> = recorder.error
 
     private val pageEnd = MutableStateFlow(PAGE_SIZE)
@@ -70,7 +80,12 @@ class TrackerDetailViewModel @Inject constructor(
         item to item?.categoryId?.let { repository.getCategoryById(it) }
     }
 
-    val uiState: StateFlow<DetailUiState> = combine(
+    private val attempt = MutableStateFlow(0)
+
+    val uiState: StateFlow<DetailUiState> = attempt.flatMapLatest { read() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DetailUiState())
+
+    private fun read(): Flow<DetailUiState> = combine(
         itemWithCategory, history, repository.observeStats(trackerId)
     ) { (item, category), history, stats ->
         DetailUiState(
@@ -81,7 +96,14 @@ class TrackerDetailViewModel @Inject constructor(
             stats = stats,
             isPremium = history.isPremium
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DetailUiState())
+    }.catch {
+        errors.capture(it, "database")
+        emit(DetailUiState(isLoading = false, failed = true))
+    }
+
+    fun retry() {
+        attempt.value++
+    }
 
     fun loadOlder() {
         val state = uiState.value
@@ -89,14 +111,49 @@ class TrackerDetailViewModel @Inject constructor(
     }
 
     fun log(completedAt: Long? = null, notes: String? = null) {
+        viewModelScope.launch { recorder.log(trackerId, completedAt, notes) }
+    }
+
+    /** No [completedAt] keeps the time the entry has. */
+    fun editEntry(log: CompletionLog, completedAt: Long?, notes: String?) {
+        viewModelScope.launch { recorder.editLog(log.id, completedAt ?: log.completedAt, notes) }
+    }
+
+    fun deleteEntry(log: CompletionLog) {
+        viewModelScope.launch { recorder.deleteLog(log.id) }
+    }
+
+    fun archive() {
+        val item = uiState.value.item ?: return
+        viewModelScope.launch { recorder.archive(item.id, item.name) }
+    }
+
+    private val _limitReached = MutableStateFlow(false)
+
+    /** The free plan has no room to restore into; the screen opens the plans. */
+    val limitReached: StateFlow<Boolean> = _limitReached.asStateFlow()
+
+    fun restore() {
         viewModelScope.launch {
-            recorder.log(trackerId, completedAt, notes)?.let { recorder.expireUndo(it.id) }
+            recorder.attempt(R.string.error_restore_failed) {
+                try {
+                    repository.unarchiveItem(trackerId)
+                } catch (e: TrackerLimitException) {
+                    _limitReached.value = true
+                }
+            }
         }
+    }
+
+    fun onLimitShown() {
+        _limitReached.value = false
     }
 
     fun undo() {
         viewModelScope.launch { recorder.undo() }
     }
+
+    fun onUndoExpired(offer: UndoOffer) = recorder.expire(offer)
 
     fun dismissError() = recorder.dismissError()
 
