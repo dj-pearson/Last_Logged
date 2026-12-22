@@ -30,7 +30,8 @@ export and server reminders. Plans, sync rules, routes and links are settled in
 
 | Path | What's in it |
 |---|---|
-| `LastLogged/`, `LastLoggedWidget/`, `LastLoggedTests/` | iOS app, widget and tests |
+| `LastLogged/`, `LastLoggedWidget/` | iOS app and widget |
+| `LastLoggedTests/`, `LastLoggedUITests/` | Their unit tests, and UI tests that also take screenshots |
 | `android/` | Android app |
 | `edge-functions/` | Edge service, deployed as one container |
 | `supabase/` | Database migrations and their tests |
