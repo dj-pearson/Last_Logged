@@ -1,0 +1,48 @@
+---
+/** Served for /open and, through public/_redirects, for /tracker/* and /share/*. */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Notice from '../components/Notice.astro';
+import StoreButtons from '../components/StoreButtons.astro';
+import { anyLaunched, availability } from '../config/site';
+---
+
+<BaseLayout title="Open in Last Logged" description="This link opens in the Last Logged app." noindex>
+  <Notice heading="This link opens in the app">
+    <p>
+      Trackers live in Last Logged on their owner&rsquo;s phone and account, so there&rsquo;s nothing to see
+      here in the browser.
+    </p>
+    <p class="open"><a data-open-app href="lastlogged://open">Open in Last Logged</a></p>
+    <p>If nothing happens, the app isn&rsquo;t on this device. {availability}</p>
+    {anyLaunched && <div class="stores"><StoreButtons /></div>}
+    <p>New to it? <a href="/">See what Last Logged does</a>.</p>
+  </Notice>
+</BaseLayout>
+
+<script>
+  import '../scripts/open-app';
+</script>
+
+<style>
+  .open a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 3.25rem;
+    padding: 0.5rem 1.6rem;
+    border-radius: 0.75rem;
+    background: var(--action);
+    color: var(--on-action);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .open a:hover {
+    background: var(--action-hover);
+    text-decoration: underline;
+  }
+
+  .stores {
+    margin-top: 1.25rem;
+  }
+</style>

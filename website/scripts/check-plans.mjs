@@ -32,6 +32,10 @@ for (const [what, sitePattern, swiftPattern, kotlinPattern] of [
   }
 }
 
+const kept = number(site, /TOMBSTONE_DAYS = (\d+)/, 'website retention');
+const purged = number(read('../../edge-functions/src/cleanup.ts'), /TOMBSTONE_RETENTION_DAYS = (\d+)/, 'cleanup retention');
+if (kept !== purged) problems.push(`the privacy policy says deleted entries are kept ${kept} days, the cleanup job says ${purged}`);
+
 const templates = (source, pattern) =>
   new Set([...source.matchAll(pattern)].map(([, name, days]) => `${name}, ${days} days`));
 const published = new Set(categories.flatMap((c) => c.templates.map((t) => `${t.name}, ${t.days} days`)));

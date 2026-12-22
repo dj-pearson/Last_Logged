@@ -14,11 +14,30 @@ export const faq: Array<{ question: string; answer: string }> = [
   {
     question: 'Do I need an account?',
     answer:
-      'No. Everything is stored on your phone and works offline. You only need an account if you want your trackers on more than one device.',
+      'No. Everything is stored on your phone, and the app works without one. You only need an account to have your trackers on more than one device.',
   },
   {
-    question: 'Can I use it on both an iPhone and an Android phone?',
-    answer: `That\u2019s what the account is for: sign in on both with the same one and your trackers and history sync between them, on the free plan too. ${availability}`,
+    question: 'Does it work without a connection?',
+    answer:
+      'Yes. Logging, history and reminders all happen on the phone. If you\u2019re signed in, changes you make offline sync the next time you\u2019re connected.',
+  },
+  {
+    question: 'Can I move between an iPhone and an Android phone?',
+    answer: `Yes. Sign in with the same account on both and your trackers and history follow you, on the free plan too. Premium belongs to the account, so it carries over as well, but you go on managing a subscription in the store where you bought it. ${availability}`,
+  },
+  {
+    question: 'How do I cancel?',
+    answer:
+      'In the store you subscribed through: your Apple Account settings, or Subscriptions in Google Play. Do it at least 24 hours before the renewal date. Premium then runs to the end of the period you\u2019ve paid for. Deleting the app or your account doesn\u2019t cancel a subscription.',
+  },
+  {
+    question: 'Can I get a refund?',
+    answer:
+      'Apple and Google take the payment, so refunds go through them and follow their rules. The support page links to both request forms.',
+  },
+  {
+    question: 'What does the lifetime plan cover?',
+    answer: `Everything in Premium, for one payment of ${usd(PRICES.lifetime)} and no renewals. It lasts as long as we offer the app. If you have a subscription when you buy it, cancel that yourself or it keeps renewing.`,
   },
   {
     question: 'What happens to my data if I stop paying?',
@@ -27,6 +46,6 @@ export const faq: Array<{ question: string; answer: string }> = [
   {
     question: 'Can I get my data out?',
     answer:
-      'Yes, on either plan. Export Data in Settings gives you a file with your categories, trackers and full log.',
+      'Yes, on either plan. Export Data in Settings gives you a JSON file with your categories, trackers and full log, including entries the free plan hides.',
   },
 ];

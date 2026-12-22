@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import { DIST, serveDist } from './serve-dist.mjs';
 
 const routes = readdirSync(DIST, { recursive: true })
-  .filter((f) => f.endsWith('.html'))
+  .filter((f) => f.endsWith('.html') && !f.startsWith('email/'))
   .map((f) => (f === '404.html' ? '/no-such-page/' : `/${f.replace(/index\.html$/, '')}`));
 const problems = [];
 const fail = (where, what) => problems.push(`${where}: ${what}`);
@@ -21,10 +21,14 @@ async function open(route, options) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   const where = `${route} ${options.viewport.width} ${options.colorScheme ?? 'light'}`;
+  // A blocked script or style shows up here.
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.text().includes('status of 404')) fail(where, message.text());
+  });
   page.on('pageerror', (error) => fail(where, error.message));
   page.on('request', (request) => {
     const url = request.url();
-    if (!url.startsWith(site.url) && !url.startsWith('data:')) fail(where, `requested ${url}`);
+    if (!url.startsWith(site.url) && !url.startsWith('data:') && !url.startsWith('lastlogged:')) fail(where, `requested ${url}`);
   });
   await page.goto(site.url + route);
   await page.evaluate(() => document.fonts.ready);
@@ -54,6 +58,8 @@ try {
         const tops = nav.map((a) => a.getBoundingClientRect()).map((r) => Math.round(r.top + r.height / 2));
         const limit = 75;
         const long = [...document.querySelectorAll('main p, main li, main dd')].filter((el) => {
+          // An item laid out as columns: its paragraphs are measured themselves.
+          if (el.querySelector('p')) return false;
           const ch = document.createElement('span');
           ch.textContent = '0'.repeat(100);
           ch.style.cssText = 'position:absolute;visibility:hidden';
@@ -119,6 +125,30 @@ try {
       if (top < header) fail(where, `#${id} heading hides under the header`);
     }
     await close();
+  }
+
+  // App links opened where the app isn't installed.
+  {
+    const id = '3f2b8c1e-7a45-4d0a-9c1b-5e6f7a8b9c0d';
+    for (const [route, status] of [['/open', 200], [`/tracker/${id}`, 200], [`/share/${id}`, 200], ['/tracker', 404], ['/no-such-page', 404]]) {
+      const { page, where, close } = await open(route, { viewport: { width: 390, height: 844 } });
+      const response = await page.reload();
+      if (response.status() !== status) fail(where, `answers ${response.status()}, not ${status}`);
+      if (status === 200) {
+        if (!(await page.locator('meta[name="robots"][content="noindex"]').count())) fail(where, 'can be indexed');
+        if (route.includes(id)) {
+          if ((await page.content()).includes(id)) fail(where, 'writes the tracker id into the page');
+          if (response.headers()['referrer-policy'] !== 'no-referrer') fail(where, 'passes the tracker id on as a referrer');
+        }
+        const opened = [];
+        page.on('request', (request) => opened.push(request.url()));
+        await page.getByRole('link', { name: 'Open in Last Logged' }).click();
+        await page.waitForTimeout(200);
+        const wanted = route === '/open' ? 'lastlogged://open' : `lastlogged://tracker/${id}`;
+        if (!opened.includes(wanted)) fail(where, `opens ${opened} instead of ${wanted}`);
+      }
+      await close();
+    }
   }
 
   // Only the HTML rendering has buttons; a real capture replaces it.

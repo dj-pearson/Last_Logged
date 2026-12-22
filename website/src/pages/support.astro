@@ -1,0 +1,241 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Container from '../components/Container.astro';
+import { links } from '../config/links';
+import { owner } from '../config/owner';
+import { SUPPORT_EMAIL } from '../config/site';
+
+const topics = [
+  { id: 'cancel', label: 'Cancel or change a subscription' },
+  { id: 'restore', label: 'Get Premium back on a new phone' },
+  { id: 'refund', label: 'Ask for a refund' },
+  { id: 'reminders', label: 'Reminders aren\u2019t arriving' },
+  { id: 'widget', label: 'Add the widget' },
+  { id: 'sync', label: 'Trackers aren\u2019t syncing' },
+  { id: 'password', label: 'Reset your password' },
+  { id: 'export', label: 'Export your data' },
+  { id: 'delete', label: 'Delete your account' },
+  { id: 'security', label: 'Report a security problem' },
+];
+const mail = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Help with Last Logged')}`;
+---
+
+<BaseLayout
+  title="Support: Last Logged"
+  description="Help with Last Logged: cancelling, restoring Premium, missing reminders, widgets, sync, password resets, exports and account deletion."
+>
+  <Container>
+    <div class="intro">
+      <h1>How can we help?</h1>
+      <p class="lede">
+        Most answers are below. For anything else, email <a href={mail}>{SUPPORT_EMAIL}</a>.
+        {owner.supportResponse && <>We reply {owner.supportResponse}.</>}
+      </p>
+      <p class="tip">
+        Include your phone model and the version number from the bottom of the app&rsquo;s Settings.
+        Never send us your password.
+      </p>
+    </div>
+
+    <div class="columns">
+      <nav aria-label="On this page">
+        <ul role="list">
+          {topics.map((topic) => <li><a href={`#${topic.id}`}>{topic.label}</a></li>)}
+        </ul>
+      </nav>
+
+      <div class="answers">
+        <section id="cancel">
+          <h2>Cancel or change a subscription</h2>
+          <p>
+            Apple or Google handles the billing, so you cancel with them. Do it at least 24 hours before
+            the renewal date. You keep Premium until the period you&rsquo;ve paid for ends.
+          </p>
+          <ul>
+            <li>
+              <strong>iPhone:</strong> open your <a href={links.appleSubscriptions}>Apple subscriptions</a> and pick
+              Last Logged. <a href={links.appleCancel}>Apple&rsquo;s instructions</a> cover other devices.
+            </li>
+            <li>
+              <strong>Android:</strong> open <a href={links.googleSubscriptions}>Subscriptions in Google Play</a> and
+              pick Last Logged. <a href={links.googleCancel}>Google&rsquo;s instructions</a> have pictures.
+            </li>
+          </ul>
+          <p>Removing the app or deleting your account doesn&rsquo;t cancel anything.</p>
+        </section>
+
+        <section id="restore">
+          <h2>Get Premium back on a new phone</h2>
+          <p>
+            In the app, open Settings, tap <strong>Upgrade to Premium</strong>, then
+            <strong>Restore Purchases</strong>. Nothing is charged. Use the same Apple Account or Google
+            account that made the purchase.
+          </p>
+          <p>
+            Moving from iPhone to Android or back? Sign in to the same Last Logged account on both.
+            Restoring only finds purchases from the store on that phone.
+          </p>
+        </section>
+
+        <section id="refund">
+          <h2>Ask for a refund</h2>
+          <p>
+            We never see your payment details and can&rsquo;t send money back ourselves. Ask
+            <a href={links.appleRefund}>Apple</a> or <a href={links.googleRefund}>Google</a>, whichever sold it to you.
+          </p>
+        </section>
+
+        <section id="reminders">
+          <h2>Reminders aren&rsquo;t arriving</h2>
+          <ol>
+            <li>Open the tracker and check that it has a reminder interval. Without one it only keeps the date.</li>
+            <li>In the app&rsquo;s Settings, check that reminders are on and look at the time they&rsquo;re set for.</li>
+            <li>In your phone&rsquo;s own settings, allow notifications from Last Logged.</li>
+            <li>
+              On iPhone, see whether a Focus is holding them back. On Android, set battery use for Last Logged
+              to Unrestricted; some phones stop apps in the background.
+            </li>
+          </ol>
+          <p>
+            An iPhone can hold 64 waiting reminders per app. With more trackers than that, sign in and our
+            server sends a daily summary of what&rsquo;s due.
+          </p>
+        </section>
+
+        <section id="widget">
+          <h2>Add the widget</h2>
+          <ul>
+            <li>
+              <strong>iPhone:</strong> touch and hold an empty part of the Home Screen, tap Edit, then Add Widget
+              (on older versions, the plus sign), and search for Last Logged.
+            </li>
+            <li>
+              <strong>Android:</strong> touch and hold an empty part of the home screen, tap Widgets, find Last
+              Logged and drag it out.
+            </li>
+          </ul>
+          <p>The small size is free. Larger ones come with Premium.</p>
+        </section>
+
+        <section id="sync">
+          <h2>Trackers aren&rsquo;t syncing</h2>
+          <p>
+            Sync needs an account. Open Settings on both phones and check that you&rsquo;re signed in with the
+            same email address, then check the connection. Signing in with Apple on one phone and with email on
+            the other can create two accounts, above all if you chose to hide your email.
+          </p>
+          <p>Until a change syncs it&rsquo;s safe on the phone where you made it, so don&rsquo;t remove the app from that one.</p>
+        </section>
+
+        <section id="password">
+          <h2>Reset your password</h2>
+          <p>
+            In the app, go to Sign In and tap <strong>Forgot Password?</strong> We&rsquo;ll email you a link that opens
+            on any device, works once and runs out soon. If nothing arrives, look in your spam folder. If you
+            signed up with Apple or Google, there&rsquo;s no Last Logged password to reset.
+          </p>
+        </section>
+
+        <section id="export">
+          <h2>Export your data</h2>
+          <p>
+            Settings, then <strong>Export Data</strong>. You get a JSON file with your categories, trackers and
+            every entry in the log, on either plan. It opens in any text editor, and most spreadsheet and
+            database tools can import it.
+          </p>
+        </section>
+
+        <section id="delete">
+          <h2>Delete your account</h2>
+          <p>
+            Settings, then <strong>Delete Account</strong>. If you no longer have the app, you can ask by email.
+            <a href="/delete-account/">What gets deleted, and how to ask</a>
+          </p>
+        </section>
+
+        <section id="security">
+          <h2>Report a security problem</h2>
+          <p>
+            Email <a href={`mailto:${SUPPORT_EMAIL}?subject=Security`}>{SUPPORT_EMAIL}</a> with &ldquo;Security&rdquo; in the subject,
+            and please don&rsquo;t post it publicly first. Tell us what you found, how to reproduce it and what
+            someone could do with it. Test only with your own account, and stop as soon as you see data that
+            isn&rsquo;t yours. Reports made in good faith this way are welcome.
+          </p>
+        </section>
+      </div>
+    </div>
+  </Container>
+</BaseLayout>
+
+<style>
+  .intro {
+    padding-block: clamp(3rem, 7vw, 5.5rem) clamp(2.5rem, 5vw, 4rem);
+  }
+
+  .lede {
+    max-width: 52ch;
+    margin-top: 1.25rem;
+  }
+
+  .tip {
+    margin-top: 0.75rem;
+    color: var(--ink-2);
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: 3rem;
+    align-items: start;
+    padding-bottom: clamp(4rem, 8vw, 7rem);
+  }
+
+  nav {
+    position: sticky;
+    top: calc(var(--header-height) + 2rem);
+  }
+
+  nav a {
+    display: inline-block;
+    padding-block: 0.35rem;
+  }
+
+  section {
+    padding-block: 2rem;
+    border-top: 1px solid var(--line);
+  }
+
+  h2 {
+    font-size: 1.625rem;
+  }
+
+  section p,
+  section ul,
+  section ol {
+    margin-top: 0.8rem;
+    max-width: 56ch;
+  }
+
+  section ul,
+  section ol {
+    padding-left: 1.4rem;
+  }
+
+  section li + li {
+    margin-top: 0.4rem;
+  }
+
+  section li::marker {
+    color: var(--teal-text);
+  }
+
+  @media (max-width: 860px) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2rem;
+    }
+    nav {
+      position: static;
+    }
+  }
+</style>

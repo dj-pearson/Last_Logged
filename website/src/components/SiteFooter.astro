@@ -1,13 +1,15 @@
 ---
 import Container from './Container.astro';
 import Logo from './Logo.astro';
-import { COMPANY, SUPPORT_EMAIL } from '../config/site';
+import { COMPANY } from '../config/site';
 
 const links = [
   { href: '/use-cases/', label: 'Use cases' },
-  { href: '/privacy/', label: 'Privacy policy' },
-  { href: '/terms/', label: 'Terms of service' },
-  { href: `mailto:${SUPPORT_EMAIL}`, label: 'Email support' },
+  { href: '/changelog/', label: 'Release notes' },
+  { href: '/support/', label: 'Support' },
+  { href: '/delete-account/', label: 'Delete account' },
+  { href: '/privacy/', label: 'Privacy' },
+  { href: '/terms/', label: 'Terms' },
 ];
 const path = Astro.url.pathname.replace(/\/?$/, '/');
 ---

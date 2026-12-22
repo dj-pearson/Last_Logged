@@ -8,8 +8,10 @@ npm ci
 npm run dev            # http://localhost:4321
 npm run check          # types
 npm run build          # builds dist/, then runs scripts/check-dist.mjs on it
-npm run check:browser  # axe, layout, focus and the hero demo, against dist/
-npm run check:plans    # site vs iOS vs Android: free limits and starter templates
+npm run check:browser  # axe, layout, focus, CSP, app links and the hero demo, then check:auth
+npm run check:auth     # password reset and confirmation against a mocked auth server
+npm run check:launch   # facts only the owner can supply; fails until they're filled in
+npm run check:plans    # site vs apps and server: free limits, templates, retention
 npm run assets         # rebuilds icons and og-image.png (after npm run build)
 ```
 
@@ -18,9 +20,33 @@ npm run assets         # rebuilds icons and og-image.png (after npm run build)
 ## Where things live
 
 - `src/config/site.ts`: contact details, store listings, plans and prices. Change a fact here, never in a page.
-- `src/data/`: FAQ, starter templates, and the example trackers in the app renderings.
+- `src/config/owner.ts`: response time, hosting, governing law and other facts still to be supplied.
+- `src/data/`: FAQ, release notes (read from `store-listing/whats-new.md`), starter templates, and the example trackers in the app renderings.
 - `src/components/HomeScreen.astro` and its neighbours: app screens rendered in HTML from the Swift layouts.
 - `src/styles/global.css`: palette, type and base styles for both themes.
+
+- `public/_headers`, `public/_redirects`: security headers and the rewrites for app links. `scripts/serve-dist.mjs`
+  imitates how Cloudflare Pages applies them; `npx wrangler pages dev dist` is the real thing.
+- `public/.well-known/security.txt`: the build fails when it has under 30 days left.
+
+## Password reset and email confirmation
+
+`/auth/reset-password` and `/auth/confirmed` finish what an auth email starts. They need `PUBLIC_SUPABASE_URL` and
+`PUBLIC_SUPABASE_ANON_KEY` at build time; the build puts that origin, and only that one, in the CSP for `/auth/*`.
+
+**The auth server must use the email templates on this site.** The iOS client uses PKCE, so Supabase's stock reset
+email leads to a code that only the phone could redeem. Ours carry a token hash, which works in any browser. Add these
+to the auth container of the self-hosted stack (`docker-compose.yml`) and restart it:
+
+```yaml
+GOTRUE_MAILER_TEMPLATES_CONFIRMATION: https://lastlogged.com/email/confirmation
+GOTRUE_MAILER_TEMPLATES_RECOVERY: https://lastlogged.com/email/recovery
+GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your email for Last Logged
+GOTRUE_MAILER_SUBJECTS_RECOVERY: Reset your Last Logged password
+```
+
+The templates build their link from `SITE_URL`, so that has to be `https://lastlogged.com`. Both pages redeem the token
+on a tap, not on load, because mail scanners open links.
 
 ## Going live in a store
 

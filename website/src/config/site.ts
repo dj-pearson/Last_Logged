@@ -98,6 +98,18 @@ export const notifyMailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponen
   'Tell me when Last Logged is out'
 )}`;
 
+/* ----------------------------------------------------------------- legal */
+
+/** Date shown on the privacy policy and terms. Change it with their text, not with their layout. */
+export const LEGAL_UPDATED = 'December 22, 2026';
+
+/** How long a deleted entry stays on the server. `npm run check:plans` compares it with the cleanup job. */
+export const TOMBSTONE_DAYS = 90;
+
+export const deletionMailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
+  'Delete my Last Logged account'
+)}`;
+
 /* ----------------------------------------------------------------- plans */
 
 /** Must equal FreeTierLimits in both apps. */
