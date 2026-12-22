@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { logWarn } from "./logger.js";
+import { DIGEST_TTL_SECONDS, digestMessage, OverdueItem } from "./digest-message.js";
 
 /**
  * Firebase Cloud Messaging HTTP v1 sender.
@@ -48,6 +49,9 @@ interface CachedToken {
 
 let cachedToken: CachedToken | null = null;
 
+/** fetch() has no timeout of its own, and one stuck call would hold up a run. */
+const REQUEST_TIMEOUT_MS = 10_000;
+
 /** Refresh a minute early so a token never expires mid-flight. */
 const TOKEN_EXPIRY_SKEW_MS = 60_000;
 
@@ -85,6 +89,7 @@ async function getAccessToken(): Promise<string> {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion,
     }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -125,27 +130,22 @@ export interface PushPayload {
 }
 
 /**
- * FCM reports a permanently dead token two ways: `UNREGISTERED` (uninstalled or
- * token rotated) and `INVALID_ARGUMENT` (malformed — often an APNs token that
- * was written to the wrong row). Both mean "stop sending here".
+ * FCM reports a dead token as UNREGISTERED (uninstalled or rotated), usually
+ * with a 404. INVALID_ARGUMENT covers a malformed token but also a malformed
+ * message, so it counts only when the text blames the token. Otherwise one bad
+ * payload would delete every Android device.
  */
 function isUnregistered(status: number, payload: unknown): boolean {
   if (status === 404) return true;
 
-  const error = (payload as { error?: { status?: string; details?: unknown[] } })
-    ?.error;
+  const error = (payload as {
+    error?: { status?: string; message?: string; details?: { errorCode?: string }[] };
+  })?.error;
   if (!error) return false;
-  if (error.status === "UNREGISTERED" || error.status === "NOT_FOUND") return true;
 
-  if (status === 400 && Array.isArray(error.details)) {
-    return error.details.some(
-      (detail) =>
-        (detail as { errorCode?: string })?.errorCode === "UNREGISTERED" ||
-        (detail as { errorCode?: string })?.errorCode === "INVALID_ARGUMENT"
-    );
-  }
-
-  return false;
+  const codes = [error.status, ...(Array.isArray(error.details) ? error.details.map((d) => d?.errorCode) : [])];
+  if (codes.includes("UNREGISTERED")) return true;
+  return status === 400 && codes.includes("INVALID_ARGUMENT") && /registration token/i.test(error.message ?? "");
 }
 
 export async function sendFcmNotification(
@@ -157,87 +157,58 @@ export async function sendFcmNotification(
     return { ok: false, unregistered: false, error: "FCM is not configured" };
   }
 
-  let accessToken: string;
   try {
-    accessToken = await getAccessToken();
-  } catch (err) {
-    return {
-      ok: false,
-      unregistered: false,
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
-
-  const response = await fetch(
-    `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        message: {
-          token: deviceToken,
-          notification: { title: payload.title, body: payload.body },
-          data: payload.data,
-          android: {
-            priority: "high",
-            notification: {
-              // Must match the channel created by NotificationService.kt and
-              // declared in AndroidManifest as the FCM default channel.
-              channel_id: "tracker_reminders",
+    const accessToken = await getAccessToken();
+    const response = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: {
+            token: deviceToken,
+            notification: { title: payload.title, body: payload.body },
+            data: payload.data,
+            android: {
+              priority: "high",
+              ttl: `${DIGEST_TTL_SECONDS}s`,
+              notification: {
+                // Must match the channel created by NotificationService.kt and
+                // declared in AndroidManifest as the FCM default channel.
+                channel_id: "tracker_reminders",
+              },
             },
           },
-        },
-      }),
-    }
-  );
+        }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    );
+    const raw = await response.text();
+    if (response.ok) return { ok: true, unregistered: false };
 
-  if (response.ok) {
-    return { ok: true, unregistered: false };
+    return {
+      ok: false,
+      unregistered: isUnregistered(response.status, parseJson(raw)),
+      error: `FCM send failed (${response.status}): ${raw.slice(0, 500)}`,
+    };
+  } catch (err) {
+    // Token exchange, network or timeout. None of them says anything about the
+    // device, so it stays.
+    return { ok: false, unregistered: false, error: err instanceof Error ? err.message : String(err) };
   }
-
-  let parsed: unknown;
-  let raw = "";
-  try {
-    raw = await response.text();
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = undefined;
-  }
-
-  return {
-    ok: false,
-    unregistered: isUnregistered(response.status, parsed),
-    error: `FCM send failed (${response.status}): ${raw.slice(0, 500)}`,
-  };
 }
 
-/**
- * Builds the digest copy. Kept identical in shape to the APNs version so both
- * platforms show the same wording.
- */
-export function buildDigestPayload(
-  overdueItems: { name: string; daysSinceCompletion: number }[]
-): PushPayload {
-  if (overdueItems.length === 1) {
-    const item = overdueItems[0];
-    return {
-      title: "Last Logged Reminder",
-      body: `It's been ${item.daysSinceCompletion} days since your last ${item.name}. Time to log it!`,
-      data: { type: "reminder_digest" },
-    };
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
   }
+}
 
-  const itemList = overdueItems
-    .slice(0, 5)
-    .map((i) => `${i.name} (${i.daysSinceCompletion}d)`)
-    .join(", ");
-
-  return {
-    title: `${overdueItems.length} Overdue Items`,
-    body: `You have overdue items: ${itemList}${overdueItems.length > 5 ? "..." : ""}`,
-    data: { type: "reminder_digest" },
-  };
+export function buildDigestPayload(items: OverdueItem[], total = items.length): PushPayload {
+  return { ...digestMessage(items, total), data: { type: "reminder_digest" } };
 }

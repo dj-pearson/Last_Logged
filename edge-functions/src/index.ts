@@ -3,50 +3,19 @@ import "./bootstrap.js";
 import { serve } from "@hono/node-server";
 import cron from "node-cron";
 import { createApp } from "./app.js";
-import { log, logError } from "./logger.js";
-import { sendReminderDigests } from "./reminder-digest.js";
 import { runCleanup } from "./cleanup.js";
-import { captureError } from "./crash-reporting.js";
+import { installLifecycle, runJob, stopping } from "./lifecycle.js";
+import { log } from "./logger.js";
+import { sendReminderDigests } from "./reminder-digest.js";
 
-// Schedule daily reminder digest at 8:00 AM
-cron.schedule("0 8 * * *", async () => {
-  log("cron_digest_start");
-  try {
-    const stats = await sendReminderDigests();
-    log("cron_digest_complete", stats);
-  } catch (err) {
-    logError("cron_digest_error", err);
-  }
-});
+// UTC regardless of the container, as DEPLOYMENT.md says. The digest runs every
+// hour because each user has their own reminder hour and timezone.
+const options = { timezone: "Etc/UTC", noOverlap: true };
+const jobs = [
+  cron.schedule("0 * * * *", () => runJob("reminder_digest", () => sendReminderDigests(stopping.signal)), options),
+  cron.schedule("30 3 * * *", () => runJob("cleanup", runCleanup), options),
+];
 
-const port = parseInt(process.env.PORT ?? "3000", 10);
-
-// Schedule weekly cleanup: Sunday 3:00 AM
-cron.schedule("0 3 * * 0", async () => {
-  log("cron_cleanup_start");
-  try {
-    const stats = await runCleanup();
-    log("cron_cleanup_complete", stats);
-  } catch (err) {
-    logError("cron_cleanup_error", err);
-  }
-});
-
-log("server_starting", { port });
-log("cron_scheduled", { schedule: "0 8 * * *", job: "reminder_digest" });
-log("cron_scheduled", { schedule: "0 3 * * 0", job: "data_cleanup" });
-
-// A rejected promise outside a request would otherwise terminate the process
-// silently under Node's default behaviour.
-process.on("unhandledRejection", (reason) => {
-  captureError(reason, "unhandledRejection");
-});
-
-process.on("uncaughtException", (error) => {
-  captureError(error, "uncaughtException");
-});
-
-serve({
-  fetch: createApp().fetch,
-  port,
-});
+const port = parseInt(process.env.PORT || "3000", 10);
+const server = serve({ fetch: createApp().fetch, port }, () => log("server_started", { port }));
+installLifecycle(server, jobs);

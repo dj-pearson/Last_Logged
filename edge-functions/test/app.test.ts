@@ -15,7 +15,7 @@ const db = vi.hoisted(() => {
     from: vi.fn(() => query),
     rpc: vi.fn((name: string) =>
       Promise.resolve({
-        data: name === 'purge_tombstones' ? [{ logs: 0, trackers: 0, categories: 0 }] : 0,
+        data: name.startsWith('purge_') ? [{ logs: 0, trackers: 0, categories: 0 }] : [],
         error: null,
       })
     ),
@@ -60,7 +60,25 @@ describe.each(['/send-reminder-digest', '/cleanup-old-data'])('assembled app: PO
 
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toMatchObject({ success: true });
-    expect(db.from).toHaveBeenCalled();
+    expect(db.rpc).toHaveBeenCalled();
+  });
+
+  it('answers 500 when the database fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'connection lost' } } as never);
+    const res = await post(path, 'Bearer cron-secret-for-tests');
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain('connection lost');
+  });
+
+  it('refuses every caller while the secret is the .env.example placeholder', async () => {
+    process.env.CRON_SECRET = 'your-cron-secret';
+    try {
+      expect((await post(path, 'Bearer your-cron-secret')).status).toBe(403);
+      expect(db.rpc).not.toHaveBeenCalled();
+    } finally {
+      process.env.CRON_SECRET = 'cron-secret-for-tests';
+    }
   });
 });
 

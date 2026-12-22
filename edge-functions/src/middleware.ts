@@ -1,7 +1,10 @@
 import { Context, Next } from "hono";
+import { bodyLimit as honoBodyLimit } from "hono/body-limit";
 import { logWarn } from "./logger.js";
 import { supabase } from "./supabase.js";
 import { secureCompare } from "./secure-compare.js";
+import { getClientIp, maskIp, rateLimitKey } from "./client-ip.js";
+import { isPlaceholder } from "./validate-env.js";
 
 // ============================================================
 // Rate Limiting Middleware (shared store, per-IP)
@@ -27,12 +30,14 @@ setInterval(() => {
       rateLimitStore.delete(key);
     }
   }
-}, 5 * 60 * 1000);
+}, 5 * 60 * 1000).unref();
 
-interface RateLimitOptions {
+export interface RateLimitOptions {
   windowMs: number;
   max: number;
   keyPrefix?: string;
+  /** Requests that are neither counted nor limited. */
+  skip?: (c: Context) => boolean;
 }
 
 interface BudgetResult {
@@ -63,7 +68,8 @@ function consumeLocal(key: string, windowMs: number): BudgetResult {
   return { count: entry.count, resetAt: entry.resetAt, shared: false };
 }
 
-async function consumeBudget(key: string, windowMs: number): Promise<BudgetResult> {
+/** Counts one request against `key`, atomically across instances. */
+export async function consumeBudget(key: string, windowMs: number): Promise<BudgetResult> {
   if (process.env.RATE_LIMIT_STORE === "memory") {
     return consumeLocal(key, windowMs);
   }
@@ -100,15 +106,13 @@ async function consumeBudget(key: string, windowMs: number): Promise<BudgetResul
 }
 
 export function rateLimit(options: RateLimitOptions) {
-  const { windowMs, max, keyPrefix = "global" } = options;
+  const { windowMs, max, keyPrefix = "global", skip } = options;
 
   return async (c: Context, next: Next) => {
-    const ip =
-      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
-      c.req.header("x-real-ip") ??
-      "unknown";
+    if (skip?.(c)) return next();
 
-    const key = `${keyPrefix}:${ip}`;
+    const ip = getClientIp(c);
+    const key = `${keyPrefix}:${rateLimitKey(ip)}`;
     const { count, resetAt, shared } = await consumeBudget(key, windowMs);
 
     c.header("X-RateLimit-Limit", String(max));
@@ -116,7 +120,8 @@ export function rateLimit(options: RateLimitOptions) {
     c.header("X-RateLimit-Reset", String(Math.ceil(resetAt / 1000)));
 
     if (count > max) {
-      logWarn("rate_limit_exceeded", { ip, keyPrefix, count, max, shared }, c);
+      c.header("Retry-After", String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))));
+      logWarn("rate_limit_exceeded", { ip: maskIp(ip), keyPrefix, count, max, shared }, c);
       return c.json(
         { error: "Too many requests. Please try again later." },
         429
@@ -165,14 +170,12 @@ export async function corsMiddleware(c: Context, next: Next) {
 // Body Size Limit Middleware
 // ============================================================
 
+/** Counts the bytes as they arrive, so a chunked body cannot hide its size. */
 export function bodyLimit(maxBytes: number) {
-  return async (c: Context, next: Next) => {
-    const contentLength = c.req.header("content-length");
-    if (contentLength && parseInt(contentLength, 10) > maxBytes) {
-      return c.json({ error: "Request body too large" }, 413);
-    }
-    await next();
-  };
+  return honoBodyLimit({
+    maxSize: maxBytes,
+    onError: (c) => c.json({ error: "Request body too large" }, 413),
+  });
 }
 
 // ============================================================
@@ -194,6 +197,8 @@ export async function requestLogger(c: Context, next: Next) {
 
   const duration = Date.now() - start;
   const status = c.res.status;
+  // Probes arrive every few seconds. Only a failing one is news.
+  if (path.startsWith("/health") && status < 400) return;
   console.log(
     JSON.stringify({
       timestamp: new Date().toISOString(),
@@ -220,7 +225,7 @@ export async function requestLogger(c: Context, next: Next) {
 export function cronAuth() {
   return async (c: Context, next: Next) => {
     const cronSecret = process.env.CRON_SECRET;
-    if (!cronSecret) {
+    if (!cronSecret || isPlaceholder(cronSecret)) {
       // If no cron secret configured, block manual triggers
       return c.json({ error: "Manual trigger not configured" }, 403);
     }

@@ -29,8 +29,14 @@ export function initCrashReporting(): void {
     release: process.env.APP_VERSION ?? "dev",
     tracesSampleRate: 0.1,
 
-    // Never attach IP addresses or user identifiers.
-    sendDefaultPii: false,
+    // Everything here is on by default, and none of it may leave the process.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+    },
 
     beforeSend(event) {
       // Authorization headers and request bodies routinely carry JWTs and the
@@ -70,4 +76,10 @@ export function captureError(error: unknown, context: string): void {
     scope.setTag("context", context);
     Sentry.captureException(error);
   });
+}
+
+/** Waits for queued reports before the process exits. Never rejects. */
+export async function flushCrashReports(timeoutMs: number): Promise<void> {
+  if (!isCrashReportingConfigured()) return;
+  await Sentry.flush(timeoutMs).then(undefined, () => {});
 }
