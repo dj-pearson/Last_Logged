@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Help with your account or a purchase
+    url: https://lastlogged.com/support
+    about: Issues here are public. Please use support for anything about your own account.
+  - name: Report a security problem
+    url: https://github.com/dj-pearson/Last_Logged/security/advisories/new
+    about: Reported privately, not as a public issue.

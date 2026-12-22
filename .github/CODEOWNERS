@@ -1,0 +1,9 @@
+# Everything needs the owner's review. The paths below are listed so they stay
+# covered if a broader rule is added later.
+*                         @dj-pearson
+
+/.github/                 @dj-pearson
+/scripts/                 @dj-pearson
+/supabase/                @dj-pearson
+/edge-functions/          @dj-pearson
+/docs/platform-contract.md @dj-pearson
