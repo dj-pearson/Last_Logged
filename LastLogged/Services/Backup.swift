@@ -5,7 +5,11 @@ import SwiftData
 enum Backup {
 
     static func document(in context: ModelContext, now: Date = Date()) throws -> ExportDocument {
-        ExportDocument(
+        let trackers = try context.fetch(TrackerStore.liveTrackers())
+        let trackerIds = Set(trackers.map(\.id))
+        // A log can outlive its tracker: made on one phone while another deleted it.
+        let logs = try context.fetch(TrackerStore.liveLogs()).filter { trackerIds.contains($0.trackerItemId) }
+        return ExportDocument(
             schemaVersion: ExportDocument.currentVersion,
             exportedAt: SyncDate.truncated(now),
             platform: "ios",
@@ -15,7 +19,7 @@ enum Backup {
                     sortOrder: $0.sortOrder, isDefault: $0.isDefault
                 )
             },
-            trackerItems: try context.fetch(TrackerStore.liveTrackers()).map {
+            trackerItems: trackers.map {
                 .init(
                     id: $0.id, name: $0.name, categoryId: $0.categoryId, iconName: $0.iconName,
                     sortOrder: $0.sortOrder, isArchived: $0.isArchived, createdAt: $0.createdAt,
@@ -23,7 +27,7 @@ enum Backup {
                     lastCompletedAt: $0.lastCompletedAt
                 )
             },
-            completionLogs: try context.fetch(TrackerStore.liveLogs()).map {
+            completionLogs: logs.map {
                 .init(id: $0.id, trackerItemId: $0.trackerItemId, completedAt: $0.completedAt, notes: $0.notes)
             }
         )
@@ -71,7 +75,7 @@ enum Backup {
             } else {
                 category = TrackerCategory(
                     id: newId(incoming.id), name: name, iconName: icon(incoming.iconName),
-                    colorHex: RGB(hex: incoming.colorHex) == nil ? Palette.defaultCategory : incoming.colorHex,
+                    colorHex: color(incoming.colorHex),
                     updatedAt: now
                 )
                 context.insert(category)
@@ -158,7 +162,7 @@ enum Backup {
             touched.insert(trackerId)
             report.logs += 1
         }
-        for id in touched { try TrackerStore.refreshLastCompleted(of: id, in: context, now: now) }
+        for id in touched { try TrackerStore.refreshLastCompleted(of: id, in: context) }
         return report
     }
 
@@ -168,6 +172,17 @@ enum Backup {
     ) throws -> Model? {
         let found = try context.fetch(Model.withIds(ids))
         return found.first { $0.deletedAt == nil } ?? found.first
+    }
+
+    /// `#RRGGBB`, the only form the server takes. Anything else it would refuse, along with
+    /// every tracker in the category.
+    private static func color(_ hex: String) -> String {
+        var digits = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if digits.hasPrefix("#") { digits.removeFirst() }
+        guard digits.utf8.count == 6, digits.utf8.allSatisfy({ isxdigit(Int32($0)) != 0 }) else {
+            return Palette.defaultCategory
+        }
+        return "#" + digits
     }
 
     private static func icon(_ name: String) -> String {

@@ -330,6 +330,15 @@ final class SupabaseService {
 
     // MARK: - Sync
 
+    /// The account may hold rows this phone has never seen, which nothing done here
+    /// could change.
+    var awaitsFirstSync: Bool {
+        guard isSignedIn, let context = mainContext, let state = try? SyncState.existing(in: context) else {
+            return false
+        }
+        return state.ownerAuthId != nil && state.lastSyncedAt == nil
+    }
+
     /// Call after every local write. Screens, reminders and widgets update at once;
     /// the server hears about it shortly.
     func localDataChanged() {

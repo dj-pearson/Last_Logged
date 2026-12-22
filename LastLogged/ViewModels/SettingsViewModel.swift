@@ -169,9 +169,29 @@ final class SettingsViewModel {
         }
     }
 
-    /// Clears the account's copy too: the deletions sync like any other edit.
-    func clearAllData() {
+    /// Clears the account's copy too: the deletions sync like any other edit. Only rows
+    /// that are here can be deleted, so an account that has never synced to this phone is
+    /// read first. Without that it would all come back.
+    @discardableResult
+    func clearAllData() -> Task<Void, Never>? {
+        guard !isClearingData else { return nil }
+        guard account.awaitsFirstSync else {
+            deleteEverything()
+            return nil
+        }
         isClearingData = true
+        return Task {
+            await account.sync()
+            if account.awaitsFirstSync {
+                lastError = String(localized: "Your account hasn't synced to this phone yet, so nothing was cleared. Check your connection and try again.")
+            } else {
+                deleteEverything()
+            }
+            isClearingData = false
+        }
+    }
+
+    private func deleteEverything() {
         do {
             try TrackerStore.deleteEverything(in: modelContext)
             try modelContext.save()
@@ -182,7 +202,6 @@ final class SettingsViewModel {
             AnalyticsService.shared.trackError("clear_data_failed", error: error)
         }
         account.localDataChanged()
-        isClearingData = false
     }
 
     // MARK: - Export and import

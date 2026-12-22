@@ -10,6 +10,7 @@ counsel read the policy and these answers before the first submission.
 |---|---|---|
 | Email address, and a name if Apple or Google passes one on | Signing up | Our Supabase server |
 | Trackers, categories, notes and log dates | Signed in | Our Supabase server |
+| Time zone, reminder hour, and whether reminders are on | Signed in | Our Supabase server, to time server reminders |
 | Push token and device name | Signed in with notifications allowed | Our Supabase server; Apple or Google delivers the message |
 | Account ID, or a random one without an account | Starting the app | RevenueCat |
 | Purchases | Buying or restoring | Apple or Google, RevenueCat, then only the plan name to our server |
@@ -29,6 +30,7 @@ or Sentry. Nothing is sold or used for ads, and nothing is combined with other c
 | Name | `Name` | Yes | App Functionality |
 | Email address | `EmailAddress` | Yes | App Functionality |
 | Other user content | `OtherUserContent` | Yes | App Functionality |
+| Other data types | `OtherDataTypes` | Yes | App Functionality |
 | User ID | `UserID` | Yes | App Functionality |
 | Device ID | `DeviceID` | Yes | App Functionality |
 | Purchase history | `PurchaseHistory` | Yes | App Functionality |
@@ -42,7 +44,8 @@ Crash reports don't depend on that switch.
 
 Used for tracking: **no** for every row. Tracking domains: none.
 
-The device ID is the push token. *Other user content* is tracker and category names and notes. Crash data isn't linked because
+The device ID is the push token. *Other user content* is tracker and category names and notes. *Other data types* is the time
+zone and the reminder settings. Crash data isn't linked because
 the user is removed from every event before it's sent (`CrashReportingService`).
 
 ## Google Play Data safety
@@ -66,6 +69,8 @@ the user is removed from every event before it's sent (`CrashReportingService`).
 | Crash logs | Yes | Required | App functionality |
 | Diagnostics | Yes | Required | App functionality |
 | Device or other IDs | Yes | Required: Firebase gives each installation an ID | App functionality |
+
+Google has no type for a time zone or for settings, so those are only in the policy.
 
 Everything else: **no**. That includes location, contacts, photos, files, messages, health and fitness, calendar, payment details
 (Google handles those) and web history.

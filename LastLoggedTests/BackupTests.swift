@@ -145,6 +145,23 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(settings.noticeMessage, "Trackers added: 1. History entries added: 1.")
     }
 
+    /// The server takes only `#RRGGBB`, and refuses the category's trackers along with it.
+    func testColorsAreStoredTheWayTheServerTakesThem() throws {
+        let given = ["1a8A7a", " #0F5F55 ", "#0F5F55", "#fff", "+12345", ""]
+        let document = ExportDocument(
+            schemaVersion: 1, exportedAt: nil, platform: nil,
+            categories: given.enumerated().map { index, color in
+                .init(id: UUID(), name: "Color \(index)", iconName: "star", colorHex: color, sortOrder: index, isDefault: false)
+            },
+            trackerItems: [], completionLogs: []
+        )
+        _ = try Backup.merge(document, isPremium: false, into: phone.context)
+        XCTAssertEqual(
+            try phone.categories().suffix(given.count).map(\.colorHex),
+            ["#1a8A7a", "#0F5F55", "#0F5F55"] + Array(repeating: Palette.defaultCategory, count: 3)
+        )
+    }
+
     // MARK: - docs/data-file.md
 
     private func sample() throws -> Data {

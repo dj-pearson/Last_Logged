@@ -317,6 +317,34 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(phone.service.isSignedIn)
     }
 
+    /// Only what is on the phone can be deleted. An account it has never read would come
+    /// back whole at the first sync.
+    func testClearAllDataReadsAnAccountItHasNeverSeen() async throws {
+        let account = Account()
+        let first = try Phone(database)
+        await first.signIn(account)
+        _ = try first.addTracker("Oil")
+        await first.service.sync()
+
+        let second = try Phone(database)
+        second.gateway.tokenFailure = .offline
+        await second.signIn(account)
+        _ = try second.addTracker("Mine")
+        let settings = SettingsViewModel(modelContext: second.context, account: second.service)
+        await settings.clearAllData()?.value
+        XCTAssertNotNil(settings.lastError)
+        XCTAssertFalse(settings.isClearingData)
+        XCTAssertEqual(try second.trackers().map(\.name), ["Mine"], "nothing was cleared")
+
+        second.gateway.tokenFailure = nil
+        settings.dismissAlert()
+        await settings.clearAllData()?.value
+        await second.service.sync()
+        XCTAssertNil(settings.lastError)
+        XCTAssertTrue(try second.trackers().isEmpty)
+        XCTAssertTrue(database.liveRows(.trackers).isEmpty)
+    }
+
     func testAFailedDeletionChangesNothing() async throws {
         let phone = try Phone(database, edge: edge(status: 500))
         await phone.signIn(Account())
