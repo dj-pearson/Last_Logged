@@ -16,7 +16,7 @@ test -f "$CATALOG" || { echo "::error::Localizable.xcstrings is missing"; exit 1
 python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$CATALOG" \
   || { echo "::error::Localizable.xcstrings is not valid JSON"; exit 1; }
 
-hits="$(grep -rnE '(errorMessage|successMessage) = "' "$ROOT/LastLogged" --include='*.swift' || true)"
+hits="$(grep -rnE '(errorMessage|successMessage|lastError|noticeMessage) = "' "$ROOT/LastLogged" --include='*.swift' || true)"
 if [ -n "$hits" ]; then
   echo "::error::User-facing String literals found. Use String(localized:):"
   echo "$hits"

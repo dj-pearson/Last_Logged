@@ -5,6 +5,7 @@ struct OnboardingView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: OnboardingViewModel?
     @State private var showingPaywall = false
+    @State private var showingAuth = false
 
     var body: some View {
         Group {
@@ -36,6 +37,11 @@ struct OnboardingView: View {
         .indexViewStyle(.page(backgroundDisplayMode: .always))
         .sheet(isPresented: $showingPaywall) {
             PaywallView(isHardPaywall: false)
+        }
+        .sheet(isPresented: $showingAuth) {
+            viewModel.continueWithExistingAccount()
+        } content: {
+            AuthView()
         }
     }
 
@@ -82,7 +88,14 @@ struct OnboardingView: View {
             }
             .buttonStyle(.borderedProminent)
             .padding(.horizontal, 32)
-            .padding(.bottom, 48)
+
+            Button("I already have an account") {
+                showingAuth = true
+            }
+            .frame(minHeight: 44)
+            .padding(.top, -20)
+            .padding(.bottom, 40)
+            .accessibilityHint("Sign in to bring back your trackers")
         }
     }
 
@@ -226,7 +239,14 @@ struct OnboardingView: View {
             }
             .buttonStyle(.borderedProminent)
             .padding(.horizontal, 32)
-            .padding(.bottom, 48)
+
+            Button("I already have an account") {
+                showingAuth = true
+            }
+            .frame(minHeight: 44)
+            .padding(.top, -20)
+            .padding(.bottom, 40)
+            .accessibilityHint("Sign in to bring back your trackers")
         }
     }
 

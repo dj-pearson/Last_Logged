@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 
+@MainActor
 @Observable
 final class SettingsViewModel {
     private let modelContext: ModelContext
@@ -13,6 +14,33 @@ final class SettingsViewModel {
 
     var userEmail: String? {
         SupabaseService.shared.currentUserEmail
+    }
+
+    var isSessionExpired: Bool {
+        SupabaseService.shared.session.isExpired
+    }
+
+    /// One line about the state of cloud backup.
+    var syncStatusText: String {
+        let service = SupabaseService.shared
+        if service.isSyncing { return String(localized: "sync.status.syncing") }
+        if !service.isNetworkAvailable || service.lastFailure == .offline {
+            return service.unsentCount == 0
+                ? String(localized: "sync.status.offline")
+                : String(localized: "sync.status.offlinePending \(service.unsentCount)")
+        }
+        if service.lastFailure != nil { return String(localized: "sync.status.failed") }
+        if service.unsentCount > 0 { return String(localized: "sync.status.pending \(service.unsentCount)") }
+        guard let date = service.lastSyncedAt else { return String(localized: "sync.status.never") }
+        return String(localized: "sync.status.upToDate \(date.formatted(.relative(presentation: .named)))")
+    }
+
+    var syncStatusIcon: String {
+        let service = SupabaseService.shared
+        if service.isSyncing { return "arrow.triangle.2.circlepath" }
+        if !service.isNetworkAvailable || service.lastFailure == .offline { return "wifi.slash" }
+        if service.lastFailure != nil { return "exclamationmark.icloud" }
+        return service.unsentCount > 0 ? "icloud.and.arrow.up" : "checkmark.icloud"
     }
 
     var subscriptionTierLabel: String {
@@ -73,6 +101,10 @@ final class SettingsViewModel {
     var isClearingData = false
     var isDeletingAccount = false
     var isSigningOut = false
+    /// Set while asking whether to sign out and lose this many changes.
+    var unsentAtSignOut: Int?
+    /// Confirms something that already happened.
+    var noticeMessage: String?
     var lastError: String?
 
     // MARK: - Navigation
@@ -104,14 +136,13 @@ final class SettingsViewModel {
 
     // MARK: - Actions
 
-    func signOut() {
+    /// Asks first when unsent changes would be lost.
+    func signOut(discardingUnsent: Bool = false) {
         isSigningOut = true
-        Task { @MainActor in
-            do {
-                try await SupabaseService.shared.signOut()
-            } catch {
-                lastError = "Failed to sign out. Please try again."
-                AnalyticsService.shared.trackError("sign_out_failed", error: error)
+        Task {
+            switch await SupabaseService.shared.signOut(discardingUnsent: discardingUnsent) {
+            case .done: noticeMessage = String(localized: "account.notice.signedOut")
+            case .unsentChanges(let count): unsentAtSignOut = count
             }
             isSigningOut = false
         }
@@ -119,50 +150,48 @@ final class SettingsViewModel {
 
     func deleteAccount() {
         guard deleteConfirmationText == "DELETE" else {
-            lastError = "Type DELETE to confirm account deletion."
+            lastError = String(localized: "account.error.typeDelete")
             return
         }
         isDeletingAccount = true
-        Task { @MainActor in
+        lastError = nil
+        Task {
             do {
                 try await SupabaseService.shared.deleteAccount()
-                AnalyticsService.shared.trackAccountDeleted()
-                // Clear local data after server deletion
-                try? modelContext.delete(model: CompletionLog.self)
-                try? modelContext.delete(model: TrackerItem.self)
-                try? modelContext.delete(model: TrackerCategory.self)
-                try? modelContext.save()
-                deleteConfirmationText = ""
-                showDeleteAccountConfirmation = false
+                noticeMessage = String(localized: "account.notice.deleted")
             } catch {
-                lastError = "Failed to delete account. Please try again."
+                lastError = (error as? AccountError ?? .server).localizedDescription
                 AnalyticsService.shared.trackError("delete_account_failed", error: error)
             }
+            deleteConfirmationText = ""
             isDeletingAccount = false
         }
     }
 
+    /// Clears the account's copy too: the deletions sync like any other edit.
     func clearAllData() {
         isClearingData = true
         do {
-            try modelContext.delete(model: CompletionLog.self)
-            try modelContext.delete(model: TrackerItem.self)
-            try modelContext.delete(model: TrackerCategory.self)
+            try TrackerStore.deleteEverything(in: modelContext)
             try modelContext.save()
             lastError = nil
         } catch {
-            lastError = "Failed to clear data. Please try again."
+            lastError = String(localized: "error.clearFailed")
             AnalyticsService.shared.trackError("clear_data_failed", error: error)
         }
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
+        SupabaseService.shared.scheduleSync()
+        let context = modelContext
+        Task { await NotificationService.shared.rescheduleAllNotifications(modelContext: context) }
         isClearingData = false
     }
 
     func exportDataLocally() -> String {
         var result: [String: Any] = [:]
 
-        let categoryDescriptor = FetchDescriptor<TrackerCategory>()
-        let itemDescriptor = FetchDescriptor<TrackerItem>()
-        let logDescriptor = FetchDescriptor<CompletionLog>()
+        let categoryDescriptor = TrackerStore.liveCategories()
+        let itemDescriptor = TrackerStore.liveTrackers()
+        let logDescriptor = TrackerStore.liveLogs()
 
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

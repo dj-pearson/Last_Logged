@@ -26,8 +26,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Safe to call on every launch: APNs tokens rotate (OS upgrade, restore
     /// from backup, app reinstall), and re-registering is how a stale token in
     /// `user_devices` gets replaced.
-    @MainActor
     static func registerForPushIfAuthorized() async {
+        // Pushes are per account. Registering after a sign-out could bring back
+        // the previous user's digests if the server never heard about it.
+        guard SupabaseService.shared.isSignedIn else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized
                 || settings.authorizationStatus == .provisional else {
@@ -63,7 +65,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 
     /// Without this, a reminder that fires while the app is open is swallowed
     /// silently — the user sees nothing and assumes reminders are broken.
-    func userNotificationCenter(
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
@@ -75,29 +77,28 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// `NotificationService` registers a `TRACKER_REMINDER` category with a
     /// "Log Now" button, but nothing implemented this callback — pressing it
     /// just foregrounded the app and dropped the action.
-    func userNotificationCenter(
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let userInfo = response.notification.request.content.userInfo
+        // Take what is needed off the response here: it isn't Sendable, and iOS
+        // calls this on a background thread.
+        guard let rawId = response.notification.request.content.userInfo["trackerItemId"] as? String,
+              let trackerId = UUID(uuidString: rawId) else { return }
+        await handleReminder(action: response.actionIdentifier, trackerId: trackerId)
+    }
 
-        guard
-            let rawId = userInfo["trackerItemId"] as? String,
-            let trackerId = UUID(uuidString: rawId)
-        else {
-            return
-        }
-
-        switch response.actionIdentifier {
+    @MainActor
+    private func handleReminder(action: String, trackerId: UUID) async {
+        switch action {
         case NotificationService.logActionIdentifier:
-            await NotificationService.shared.logCompletionFromNotification(trackerId: trackerId)
+            guard let context = SupabaseService.shared.mainContext else { return }
+            await NotificationService.shared.logCompletionFromNotification(trackerId: trackerId, in: context)
 
         case UNNotificationDefaultActionIdentifier:
             // A plain tap opens the tracker, reusing the deep-link path so
             // there is one place that decides where a tracker id navigates.
-            await MainActor.run {
-                DeepLinkRouter.shared.pendingTarget = .trackerDetail(trackerId)
-            }
+            DeepLinkRouter.shared.pendingTarget = .trackerDetail(trackerId)
 
         default:
             // Dismiss and any future actions need no handling.

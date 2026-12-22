@@ -1,0 +1,162 @@
+import Foundation
+import SwiftData
+
+/// Every local change to trackers and history goes through here, whether it comes
+/// from a screen, a notification action or the widget. Each change has to stamp an
+/// edit time and mark the row unsent, and a second copy of that logic is how the
+/// widget's logs once failed to reach the server.
+enum TrackerStore {
+
+    // MARK: - Reading
+
+    static func activeTrackers() -> FetchDescriptor<TrackerItem> {
+        FetchDescriptor(
+            predicate: #Predicate { !$0.isArchived && $0.deletedAt == nil },
+            sortBy: [SortDescriptor(\.sortOrder)]
+        )
+    }
+
+    static func liveTrackers() -> FetchDescriptor<TrackerItem> {
+        FetchDescriptor(
+            predicate: #Predicate { $0.deletedAt == nil },
+            sortBy: [SortDescriptor(\.sortOrder)]
+        )
+    }
+
+    static func liveCategories() -> FetchDescriptor<TrackerCategory> {
+        FetchDescriptor(
+            predicate: #Predicate { $0.deletedAt == nil },
+            sortBy: [SortDescriptor(\.sortOrder)]
+        )
+    }
+
+    /// Newest first.
+    static func liveLogs() -> FetchDescriptor<CompletionLog> {
+        FetchDescriptor(
+            predicate: #Predicate { $0.deletedAt == nil },
+            sortBy: [SortDescriptor(\.completedAt, order: .reverse)]
+        )
+    }
+
+    /// Newest first.
+    static func liveLogs(for trackerId: UUID) -> FetchDescriptor<CompletionLog> {
+        FetchDescriptor(
+            predicate: #Predicate { $0.trackerItemId == trackerId && $0.deletedAt == nil },
+            sortBy: [SortDescriptor(\.completedAt, order: .reverse)]
+        )
+    }
+
+    static func tracker(id: UUID, in context: ModelContext) throws -> TrackerItem? {
+        try context.fetch(
+            FetchDescriptor(predicate: #Predicate<TrackerItem> { $0.id == id && $0.deletedAt == nil })
+        ).first
+    }
+
+    // MARK: - Logging
+
+    @discardableResult
+    static func logCompletion(
+        for item: TrackerItem,
+        at completedAt: Date = Date(),
+        notes: String? = nil,
+        in context: ModelContext,
+        now: Date = Date()
+    ) -> CompletionLog {
+        let cleaned = notes.map(InputSanitizer.sanitizeNotes) ?? ""
+        let log = CompletionLog(
+            trackerItemId: item.id,
+            completedAt: completedAt,
+            notes: cleaned.isEmpty ? nil : cleaned,
+            updatedAt: now
+        )
+        context.insert(log)
+        if item.lastCompletedAt.map({ log.completedAt > $0 }) ?? true {
+            item.lastCompletedAt = log.completedAt
+        }
+        item.markEdited(now: now)
+        return log
+    }
+
+    /// Also how Undo works.
+    static func deleteLog(_ log: CompletionLog, in context: ModelContext, now: Date = Date()) throws {
+        let trackerId = log.trackerItemId
+        let logId = log.id
+        try remove(log, in: context, now: now)
+        guard let item = try tracker(id: trackerId, in: context) else { return }
+        let newest = try context.fetch(liveLogs(for: trackerId)).first { $0.id != logId }
+        item.lastCompletedAt = newest?.completedAt
+        item.markEdited(now: now)
+    }
+
+    // MARK: - Deleting
+
+    /// Deletes a tracker and its history.
+    static func deleteTracker(_ item: TrackerItem, in context: ModelContext, now: Date = Date()) throws {
+        for log in try context.fetch(liveLogs(for: item.id)) {
+            try remove(log, in: context, now: now)
+        }
+        try remove(item, in: context, now: now)
+    }
+
+    /// Deletes everything the user has, on every device of theirs, and leaves the
+    /// default categories so a new tracker can still be added.
+    static func deleteEverything(in context: ModelContext, now: Date = Date()) throws {
+        for log in try context.fetch(liveLogs()) { try remove(log, in: context, now: now) }
+        for item in try context.fetch(liveTrackers()) { try remove(item, in: context, now: now) }
+        for category in try context.fetch(liveCategories()) { try remove(category, in: context, now: now) }
+        DataSeeder.insertDefaultCategories(in: context, now: now)
+    }
+
+    /// With an account, a deletion has to be sent, so the row stays as a tombstone
+    /// until the server has it. Without one there is nobody to tell.
+    private static func remove<Model: SyncableModel>(
+        _ model: Model, in context: ModelContext, now: Date
+    ) throws {
+        guard try SyncState.existing(in: context)?.ownerAuthId != nil else {
+            context.delete(model)
+            return
+        }
+        model.markEdited(now: now)
+        model.deletedAt = model.updatedAt
+    }
+
+    // MARK: - Housekeeping
+
+    /// Changes not yet accepted by the server.
+    static func unsentCount(in context: ModelContext) throws -> Int {
+        try context.fetchCount(TrackerItem.notSynced())
+            + context.fetchCount(CompletionLog.notSynced())
+            + context.fetchCount(TrackerCategory.notSynced())
+    }
+
+    /// Run at launch, before any screen holds a model: drops tombstones the server
+    /// already has, and gives refused rows one more chance.
+    static func tidyAtLaunch(in context: ModelContext) throws {
+        try tidy(TrackerItem.self, in: context)
+        try tidy(CompletionLog.self, in: context)
+        try tidy(TrackerCategory.self, in: context)
+        if context.hasChanges { try context.save() }
+    }
+
+    private static func tidy<Model: SyncableModel>(_: Model.Type, in context: ModelContext) throws {
+        for model in try context.fetch(Model.finishedTombstones()) { context.delete(model) }
+        for model in try context.fetch(Model.withStatus(.rejected)) { model.syncStatus = .pending }
+    }
+
+    /// Removes every local row, including the owner and cursors, without telling
+    /// the server. Used when an account leaves this device.
+    static func wipe(in context: ModelContext) throws {
+        for log in try context.fetch(FetchDescriptor<CompletionLog>()) { context.delete(log) }
+        for item in try context.fetch(FetchDescriptor<TrackerItem>()) { context.delete(item) }
+        for category in try context.fetch(FetchDescriptor<TrackerCategory>()) { context.delete(category) }
+        for state in try context.fetch(FetchDescriptor<SyncState>()) { context.delete(state) }
+        DataSeeder.insertDefaultCategories(in: context)
+        try context.save()
+    }
+}
+
+extension Notification.Name {
+    /// Posted on the main thread after stored rows change behind a screen's back:
+    /// a sync, a sign-out, or a log made outside the app.
+    static let localDataDidChange = Notification.Name("LastLogged.localDataDidChange")
+}

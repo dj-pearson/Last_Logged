@@ -1,790 +1,427 @@
 import Foundation
-import SwiftData
-import Supabase
 import Network
-import UIKit
+import Observation
+import SwiftData
 
+/// The account on this device: who is signed in, whose data is stored, and when
+/// it is synced. `SyncEngine` does a pass; this decides whether one may run.
+@MainActor
 @Observable
 final class SupabaseService {
-    static let shared = SupabaseService()
+    static let shared = SupabaseService(
+        gateway: SupabaseGateway(
+            // The SDK traps on a URL without a valid host, which the placeholder is.
+            // AppSecrets.validate() reports it; requests to the stand-in just fail.
+            url: AppSecrets.serviceURL(AppSecrets.supabaseURL) ?? URL(string: "https://supabase.invalid")!,
+            key: AppSecrets.supabaseAnonKey
+        ),
+        edge: .configured(),
+        purchases: .shared,
+        device: SystemDeviceTraces()
+    )
 
-    // MARK: - Configuration (read from AppSecrets)
+    /// Someone signed in while this device still held another account's unsent
+    /// changes. Nothing syncs until the user decides.
+    struct AccountConflict: Equatable {
+        let newUser: AuthUser
+        let unsentCount: Int
+    }
 
-    private static let supabaseURL = URL(string: AppSecrets.supabaseURL)!
-    private static let supabaseAnonKey = AppSecrets.supabaseAnonKey
-
-    let client: SupabaseClient
+    enum SignOutResult: Equatable {
+        case done
+        /// Signing out now would lose these. Nothing has changed yet.
+        case unsentChanges(Int)
+    }
 
     // MARK: - State
 
+    private(set) var session = SessionState.unknown
     private(set) var isSyncing = false
     private(set) var lastSyncedAt: Date?
-    private(set) var isSignedIn = false
-    private(set) var currentUserEmail: String?
+    private(set) var unsentCount = 0
     private(set) var isNetworkAvailable = true
-    private(set) var sessionExpired = false
-    private var cachedUserId: UUID?
-    private var syncDebounceTask: Task<Void, Never>?
-    private let syncDebounceInterval: TimeInterval = 2.0
-    private var hasPendingSync = false
-    private var pendingSyncModelContext: ModelContext?
+    /// Why the last pass stopped, or nil if it finished.
+    private(set) var lastFailure: SyncFailure?
+    private(set) var accountConflict: AccountConflict?
+    private var isExpiryDismissed = false
 
-    // Network monitoring
-    private let networkMonitor = NWPathMonitor()
-    private let networkQueue = DispatchQueue(label: "com.pearsonmedia.lastlogged.network")
+    var isSignedIn: Bool { session.user != nil }
+    var currentUserEmail: String? { session.user?.email }
+    var showsExpiryNotice: Bool { session.isExpired && !isExpiryDismissed }
 
-    // Retry config
-    private static let maxRetryAttempts = 4
-    private static let baseRetryDelay: TimeInterval = 2.0
+    @ObservationIgnored private let gateway: any AccountGateway
+    @ObservationIgnored private let edge: EdgeFunctions
+    @ObservationIgnored private let purchases: RevenueCatService
+    @ObservationIgnored private let device: any DeviceTraces
+    @ObservationIgnored private let retry: RetryPolicy
 
-    // UserDefaults keys
-    private static let lastSyncTimestampKey = "com.pearsonmedia.lastlogged.lastSyncTimestamp"
-    private static let hasPendingSyncKey = "com.pearsonmedia.lastlogged.hasPendingSync"
+    @ObservationIgnored private var container: ModelContainer?
+    @ObservationIgnored private var profileIds: [UUID: UUID] = [:]
+    @ObservationIgnored private var settledUser: UUID?
+    @ObservationIgnored private var isEndingSession = false
+    @ObservationIgnored private var needsAnotherPass = false
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    @ObservationIgnored private var eventTask: Task<Void, Never>?
+    @ObservationIgnored private let networkMonitor = NWPathMonitor()
 
-    private var lastSyncTimestamp: Date? {
-        get { KeychainService.getDate(forKey: Self.lastSyncTimestampKey) }
-        set {
-            if let newValue {
-                KeychainService.setDate(newValue, forKey: Self.lastSyncTimestampKey)
-            } else {
-                KeychainService.delete(forKey: Self.lastSyncTimestampKey)
-            }
+    init(
+        gateway: any AccountGateway,
+        edge: EdgeFunctions,
+        purchases: RevenueCatService,
+        device: any DeviceTraces,
+        retry: RetryPolicy = RetryPolicy()
+    ) {
+        self.gateway = gateway
+        self.edge = edge
+        self.purchases = purchases
+        self.device = device
+        self.retry = retry
+    }
+
+    /// The store every screen, sync and notification action works in.
+    var mainContext: ModelContext? { container?.mainContext }
+
+    /// Call once at launch, before the first screen.
+    func start(container: ModelContainer, monitorsNetwork: Bool = true) {
+        self.container = container
+        refreshCounts()
+        lastSyncedAt = mainContext.flatMap { try? SyncState.existing(in: $0) }?.lastSyncedAt
+
+        let events = gateway.events
+        eventTask = Task { [weak self] in
+            for await event in events { await self?.handle(event) }
+        }
+        if monitorsNetwork { startNetworkMonitoring() }
+    }
+
+    // MARK: - Session
+
+    /// The one path by which `session` changes.
+    func handle(_ event: AuthEvent) async {
+        let owner = mainContext.flatMap { try? SyncState.existing(in: $0) }?.ownerAuthId
+        let previous = session
+        session = previous.reduce(event, isRequested: isEndingSession, localOwner: owner)
+
+        if session.isExpired, !previous.isExpired {
+            isExpiryDismissed = false
+            settledUser = nil
+            if case .signedIn = previous { AnalyticsService.shared.trackEvent("session_expired") }
+        }
+        if let user = session.user {
+            await settle(user)
+        } else {
+            settledUser = nil
+            if session == .signedOut, !isEndingSession { await purchases.identify(nil) }
         }
     }
 
-    // MARK: - Initialization
-
-    private init() {
-        client = SupabaseClient(
-            supabaseURL: Self.supabaseURL,
-            supabaseKey: Self.supabaseAnonKey
-        )
-        hasPendingSync = UserDefaults.standard.bool(forKey: Self.hasPendingSyncKey)
-        startNetworkMonitoring()
-        startAuthStateListener()
+    func dismissExpiryNotice() {
+        isExpiryDismissed = true
     }
 
-    // MARK: - Auth State Listener
-
-    private func startAuthStateListener() {
-        Task {
-            for await (event, session) in client.auth.authStateChanges {
-                await MainActor.run {
-                    switch event {
-                    case .signedIn:
-                        isSignedIn = true
-                        sessionExpired = false
-                        currentUserEmail = session?.user.email
-                    case .signedOut:
-                        isSignedIn = false
-                        currentUserEmail = nil
-                        cachedUserId = nil
-                        sessionExpired = false
-                    case .tokenRefreshed:
-                        sessionExpired = false
-                    default:
-                        break
-                    }
-                }
-            }
-        }
-    }
-
-    /// Called when a sync operation gets a 401/403 — session is expired
-    private func handleSessionExpiry() {
-        sessionExpired = true
-        isSignedIn = false
-        cachedUserId = nil
-        AnalyticsService.shared.trackEvent("session_expired")
-    }
-
-    /// Dismiss the session expired banner (after user signs in again)
-    func clearSessionExpiredBanner() {
-        sessionExpired = false
-    }
-
-    // MARK: - Network Monitoring
-
-    private func startNetworkMonitoring() {
-        networkMonitor.pathUpdateHandler = { [weak self] path in
-            let wasAvailable = self?.isNetworkAvailable ?? false
-            let isNowAvailable = path.status == .satisfied
-
-            Task { @MainActor in
-                self?.isNetworkAvailable = isNowAvailable
-
-                // Auto-sync when network returns and there are pending changes
-                if !wasAvailable && isNowAvailable && self?.hasPendingSync == true {
-                    if let context = self?.pendingSyncModelContext {
-                        self?.syncOnForeground(modelContext: context)
-                    }
-                }
-            }
-        }
-        networkMonitor.start(queue: networkQueue)
-    }
-
-    // MARK: - Retry Helper
-
-    private func withRetry<T>(
-        context: String,
-        operation: () async throws -> T
-    ) async throws -> T {
-        var lastError: Error?
-        for attempt in 0..<Self.maxRetryAttempts {
-            do {
-                return try await operation()
-            } catch {
-                lastError = error
-                // Check for auth errors (401/403) — don't retry, session is expired
-                let errorMessage = error.localizedDescription.lowercased()
-                if errorMessage.contains("401") || errorMessage.contains("403")
-                    || errorMessage.contains("jwt expired") || errorMessage.contains("invalid jwt")
-                    || errorMessage.contains("not authenticated") {
-                    await MainActor.run { handleSessionExpiry() }
-                    throw error
-                }
-                if attempt < Self.maxRetryAttempts - 1 {
-                    let delay = Self.baseRetryDelay * pow(2.0, Double(attempt))
-                    try? await Task.sleep(for: .seconds(delay))
-                }
-            }
-        }
-        AnalyticsService.shared.trackError("sync_\(context)_exhausted", error: lastError!)
-        throw lastError!
-    }
-
-    // MARK: - Session Restore
-
-    func restoreSession() async {
+    /// Makes the stored data belong to `user`, then connects everything that is
+    /// per account. Runs once per sign-in, however many events announce it.
+    private func settle(_ user: AuthUser) async {
+        guard settledUser != user.id, let context = mainContext else { return }
+        settledUser = user.id
         do {
-            let session = try await client.auth.session
-            isSignedIn = true
-            currentUserEmail = session.user.email
+            let state = try SyncState.current(in: context)
+            if let owner = state.ownerAuthId, owner != user.id {
+                let unsent = try TrackerStore.unsentCount(in: context)
+                guard unsent == 0 else {
+                    accountConflict = AccountConflict(newUser: user, unsentCount: unsent)
+                    return
+                }
+                try removeLocalData(in: context)
+            }
+            try adopt(user, in: context)
         } catch {
-            isSignedIn = false
-            currentUserEmail = nil
-            cachedUserId = nil
+            settledUser = nil
+            AnalyticsService.shared.trackError("account_adopt", error: error)
+            return
         }
+        await connect(user)
     }
 
-    // MARK: - Apple Sign In
-
-    func signInWithApple(idToken: String, nonce: String) async throws {
-        cachedUserId = nil
-        let session = try await client.auth.signInWithIdToken(
-            credentials: .init(
-                provider: .apple,
-                idToken: idToken,
-                nonce: nonce
-            )
-        )
-        isSignedIn = true
-        currentUserEmail = session.user.email
-        await createOrUpdateUserProfile(session: session)
+    private func adopt(_ user: AuthUser, in context: ModelContext) throws {
+        try SyncState.current(in: context).ownerAuthId = user.id
+        try context.save()
+        lastSyncedAt = try SyncState.current(in: context).lastSyncedAt
+        accountConflict = nil
+        refreshCounts()
     }
 
-    // MARK: - Email/Password Auth
+    private func connect(_ user: AuthUser) async {
+        syncNow()
+        await purchases.identify(user.id)
+        await device.requestPushToken()
+        await registerStoredPushToken()
+    }
 
-    func signUpEmail(email: String, password: String, agreedToTerms: Bool = false) async throws {
-        cachedUserId = nil
-        let session = try await client.auth.signUp(
-            email: email,
-            password: password
-        ).session
-        if let session {
-            isSignedIn = true
-            currentUserEmail = session.user.email
-            await createOrUpdateUserProfile(session: session, agreedToTerms: agreedToTerms)
+    /// Drops the previous account's data, unsent changes included.
+    func resolveConflictByReplacing() async {
+        guard let conflict = accountConflict, let context = mainContext else { return }
+        do {
+            try removeLocalData(in: context)
+            try adopt(conflict.newUser, in: context)
+        } catch {
+            AnalyticsService.shared.trackError("account_replace", error: error)
+            return
         }
+        await connect(conflict.newUser)
+    }
+
+    /// Signs the new account out again and keeps the previous account's data, so
+    /// its owner can sign in and sync.
+    func resolveConflictByKeeping() async {
+        guard accountConflict != nil else { return }
+        accountConflict = nil
+        settledUser = nil
+        isEndingSession = true
+        await gateway.signOut()
+        isEndingSession = false
+        let owner = mainContext.flatMap { try? SyncState.existing(in: $0) }?.ownerAuthId
+        session = SessionState.signedOut.reduce(.initial(nil), localOwner: owner)
+        isExpiryDismissed = false
+    }
+
+    // MARK: - Sign-in
+
+    func signInWithApple(idToken: String, nonce: String, fullName: String?) async throws {
+        await handle(.signedIn(try await gateway.signInWithApple(
+            idToken: idToken, nonce: nonce, fullName: fullName
+        )))
     }
 
     func signInEmail(email: String, password: String) async throws {
-        cachedUserId = nil
-        let session = try await client.auth.signIn(
-            email: email,
-            password: password
+        await handle(.signedIn(try await gateway.signIn(email: email, password: password)))
+    }
+
+    /// Leaves the user signed out when the address has to be confirmed first.
+    func signUpEmail(email: String, password: String, agreedToTerms: Bool) async throws {
+        let user = try await gateway.signUp(
+            email: email, password: password, agreedToTermsAt: agreedToTerms ? Date() : nil
         )
-        isSignedIn = true
-        currentUserEmail = session.user.email
-        await createOrUpdateUserProfile(session: session)
+        if let user { await handle(.signedIn(user)) }
     }
 
-    // MARK: - Server-side Auth Rate Limit Check
-
-    struct AuthRateLimitResponse: Decodable {
-        let allowed: Bool?
-        let remaining: Int?
-        let error: String?
-        let retryAfter: Int?
-    }
-
-    /// Check server-side rate limit before auth attempts. Returns true if allowed.
     func checkAuthRateLimit() async -> Bool {
-        let edgeFunctionURL = Self.supabaseURL.appendingPathComponent("auth/check-rate-limit")
-        var request = URLRequest(url: edgeFunctionURL)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let httpResponse = response as? HTTPURLResponse else { return true }
-
-            if httpResponse.statusCode == 429 {
-                return false
-            }
-
-            let result = try? JSONDecoder().decode(AuthRateLimitResponse.self, from: data)
-            return result?.allowed ?? true
-        } catch {
-            // If rate limit check fails, allow the attempt (fail open for availability)
-            return true
-        }
+        await edge.isSignInAllowed()
     }
-
-    // MARK: - Password Reset
 
     func resetPassword(email: String) async throws {
-        try await client.auth.resetPasswordForEmail(email)
+        try await gateway.sendPasswordReset(email: email)
     }
-
-    // MARK: - Resend Confirmation Email
 
     func resendConfirmation(email: String) async throws {
-        try await client.auth.resend(email: email, type: .signup)
+        try await gateway.resendConfirmation(email: email)
     }
 
-    // MARK: - Account Deletion
+    // MARK: - Leaving
 
+    /// Works offline. The account's data leaves this device, so unsent changes are
+    /// sent first, and if they can't be the user is asked before losing them.
+    func signOut(discardingUnsent: Bool = false) async -> SignOutResult {
+        debounceTask?.cancel()
+        if discardingUnsent {
+            syncTask?.cancel()
+        } else if accountConflict == nil {
+            await sync()
+            refreshCounts()
+            if unsentCount > 0 { return .unsentChanges(unsentCount) }
+        }
+        await syncTask?.value
+
+        if let token = device.pushToken, isSignedIn, isNetworkAvailable {
+            let gateway = gateway
+            await atMost(seconds: 5) { try? await gateway.unregisterDevice(token: token) }
+        }
+        await endSession()
+        return .done
+    }
+
+    /// Throws `AccountError`. Nothing local changes unless the server confirms.
     func deleteAccount() async throws {
-        let session = try await client.auth.session
-        let token = session.accessToken
-
-        // Call server-side delete endpoint
-        let edgeFunctionURL = Self.supabaseURL.appendingPathComponent("delete-account")
-        var request = URLRequest(url: edgeFunctionURL)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw NSError(domain: "DeleteAccount", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid response"])
-        }
-
-        if httpResponse.statusCode != 200 {
-            let body = String(data: data, encoding: .utf8) ?? "Unknown error"
-            throw NSError(domain: "DeleteAccount", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: "Account deletion failed: \(body)"])
-        }
-
-        // Sign out locally
-        try? await client.auth.signOut()
-        isSignedIn = false
-        currentUserEmail = nil
-        cachedUserId = nil
-
-        AnalyticsService.shared.trackEvent("account_deleted")
-    }
-
-    // MARK: - Sign Out
-
-    func signOut() async throws {
-        try await client.auth.signOut()
-        isSignedIn = false
-        currentUserEmail = nil
-        cachedUserId = nil
-    }
-
-    // MARK: - User Profile
-
-    private func createOrUpdateUserProfile(session: Session, agreedToTerms: Bool = false) async {
-        let authId = session.user.id
-        let displayName = session.user.userMetadata["full_name"]?.stringValue
-            ?? session.user.email
-            ?? "User"
-        let tier = RevenueCatService.shared.subscriptionTier.rawValue
-
-        let row = UserProfileRow(
-            authId: authId,
-            displayName: displayName,
-            subscriptionTier: tier,
-            agreedToTermsAt: agreedToTerms ? Date() : nil
-        )
+        guard edge.baseURL != nil else { throw AccountError.notAvailable }
         do {
-            try await client.from("users")
-                .upsert(row, onConflict: "auth_id")
-                .execute()
-        } catch {
-            AnalyticsService.shared.trackError("profile_upsert_failed", error: error)
+            try await edge.deleteAccount(accessToken: try await gateway.accessToken())
+        } catch let failure as SyncFailure {
+            throw AccountError(failure)
+        }
+        debounceTask?.cancel()
+        syncTask?.cancel()
+        await syncTask?.value
+        await endSession()
+        AnalyticsService.shared.trackAccountDeleted()
+    }
+
+    private func endSession() async {
+        isEndingSession = true
+        let gateway = gateway
+        await atMost(seconds: 5) { await gateway.signOut() }
+        await handle(.signedOut)
+        await purchases.identify(nil)
+        if let context = mainContext {
+            do {
+                try removeLocalData(in: context)
+            } catch {
+                AnalyticsService.shared.trackError("sign_out_wipe", error: error)
+            }
+        }
+        accountConflict = nil
+        isEndingSession = false
+    }
+
+    /// Leaving shouldn't hang on a bad connection. Both calls made this way have
+    /// already done their local part, or are covered by `DeviceTraces.clear()`.
+    private func atMost(seconds: Double, _ operation: @escaping @Sendable () async -> Void) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await operation() }
+            group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
+            await group.next()
+            group.cancelAll()
         }
     }
 
-    // MARK: - Device Token Registration
+    private func removeLocalData(in context: ModelContext) throws {
+        try TrackerStore.wipe(in: context)
+        profileIds = [:]
+        lastSyncedAt = nil
+        lastFailure = nil
+        unsentCount = 0
+        device.clear()
+        announceChange()
+    }
+
+    // MARK: - Push token
 
     func registerDeviceToken(_ token: String) async {
-        guard let userId = await currentUserId else { return }
+        device.pushToken = token
+        await registerStoredPushToken()
+    }
 
-        let deviceName = await UIDevice.current.name
-        let row = DeviceTokenRow(
-            userId: userId,
-            deviceToken: token,
-            deviceName: deviceName,
-            platform: "ios",
-            lastSeenAt: Date()
-        )
+    private func registerStoredPushToken() async {
+        guard isSignedIn, accountConflict == nil, let token = device.pushToken else { return }
         do {
-            try await client.from("user_devices")
-                .upsert(row, onConflict: "device_token")
-                .execute()
+            try await gateway.registerDevice(token: token, name: device.deviceName)
         } catch {
             AnalyticsService.shared.trackError("device_token_register_failed", error: error)
         }
     }
 
-    // MARK: - Auth State
+    // MARK: - Sync
 
-    var isAuthenticated: Bool {
-        get async {
-            do {
-                _ = try await client.auth.session
-                return true
-            } catch {
-                return false
-            }
-        }
-    }
-
-    var currentUserId: UUID? {
-        get async {
-            // Return cached value if available
-            if let cachedUserId {
-                return cachedUserId
-            }
-            do {
-                let session = try await client.auth.session
-                let authId = session.user.id
-                // Look up internal user ID from users table
-                let rows: [UserRow] = try await client.from("users")
-                    .select("id")
-                    .eq("auth_id", value: authId.uuidString)
-                    .execute()
-                    .value
-                let userId = rows.first?.id
-                cachedUserId = userId
-                return userId
-            } catch {
-                return nil
-            }
-        }
-    }
-
-    // MARK: - Sync Trigger (Debounced)
-
-    func scheduleSyncAfterWrite(modelContext: ModelContext) {
-        // Mark pending sync (persists across app restarts)
-        hasPendingSync = true
-        pendingSyncModelContext = modelContext
-        UserDefaults.standard.set(true, forKey: Self.hasPendingSyncKey)
-
-        // Debounce: only delays the trigger, does not cancel pending data
-        syncDebounceTask?.cancel()
-        let context = modelContext
-        syncDebounceTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(syncDebounceInterval))
+    /// Call after a local write. Waits a moment so a burst of edits goes together.
+    func scheduleSync() {
+        refreshCounts()
+        device.reloadWidgets()
+        guard isSignedIn else { return }
+        debounceTask?.cancel()
+        debounceTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            await sync(modelContext: context)
+            self?.syncNow()
         }
     }
 
-    func syncOnForeground(modelContext: ModelContext) {
-        pendingSyncModelContext = modelContext
-        Task { @MainActor in
-            await sync(modelContext: modelContext)
-        }
+    func syncNow() {
+        Task { await sync() }
     }
 
-    // MARK: - Full Sync (Push then Pull)
-
-    @MainActor
-    func sync(modelContext: ModelContext) async {
-        guard !sessionExpired else { return }
-        guard await isAuthenticated else {
-            handleSessionExpiry()
-            return
-        }
-        guard !isSyncing else { return }
+    /// Does nothing when nobody is signed in: that is a normal way to use the app.
+    func sync() async {
+        guard let user = session.user, accountConflict == nil, let context = mainContext else { return }
         guard isNetworkAvailable else {
-            hasPendingSync = true
-            UserDefaults.standard.set(true, forKey: Self.hasPendingSyncKey)
+            lastFailure = .offline
             return
         }
-
+        guard !isSyncing else {
+            needsAnotherPass = true
+            await syncTask?.value
+            return
+        }
+        // Claimed before the first await, so two callers can't both get past here.
         isSyncing = true
-        defer { isSyncing = false }
-
-        guard let userId = await currentUserId else {
-            AnalyticsService.shared.trackError("sync_no_user_id", error: NSError(domain: "Sync", code: -1, userInfo: [NSLocalizedDescriptionKey: "Could not resolve user ID"]))
-            return
+        let task = Task {
+            repeat {
+                needsAnotherPass = false
+                await runPass(for: user, in: context)
+            } while needsAnotherPass && lastFailure == nil && !Task.isCancelled
+            isSyncing = false
         }
-
-        await pushCategories(modelContext: modelContext, userId: userId)
-        await pushTrackerItems(modelContext: modelContext, userId: userId)
-        await pushCompletionLogs(modelContext: modelContext, userId: userId)
-
-        await pullCategories(modelContext: modelContext, userId: userId)
-        await pullTrackerItems(modelContext: modelContext, userId: userId)
-        await pullCompletionLogs(modelContext: modelContext, userId: userId)
-
-        lastSyncedAt = Date()
-        lastSyncTimestamp = Date()
-
-        // Clear pending flag on successful sync
-        hasPendingSync = false
-        UserDefaults.standard.set(false, forKey: Self.hasPendingSyncKey)
-
-        do {
-            try modelContext.save()
-        } catch {
-            AnalyticsService.shared.trackError("sync_save_failed", error: error)
-        }
+        syncTask = task
+        await task.value
     }
 
-    // MARK: - Push Categories
-
-    private func pushCategories(modelContext: ModelContext, userId: UUID) async {
-        let descriptor = FetchDescriptor<TrackerCategory>()
-        guard let categories = try? modelContext.fetch(descriptor) else { return }
-
-        for category in categories {
-            let row = TrackerCategoryRow(
-                id: category.id,
-                userId: userId,
-                name: category.name,
-                iconName: category.iconName,
-                colorHex: category.colorHex,
-                sortOrder: category.sortOrder,
-                isDefault: category.isDefault
-            )
+    private func runPass(for user: AuthUser, in context: ModelContext) async {
+        do {
+            let report: SyncEngine.Report
             do {
-                _ = try await withRetry(context: "push_category") {
-                    try await client.from("tracker_categories")
-                        .upsert(row, onConflict: "id")
-                        .execute()
-                }
-            } catch {
-                AnalyticsService.shared.trackError("push_category_failed", error: error)
+                report = try await attemptPass(for: user, in: context)
+            } catch SyncFailure.unauthorized {
+                // The token can be refused while it still looks valid here. If a new
+                // one is refused too, or can't be had, the session is over.
+                try await gateway.refreshSession()
+                report = try await attemptPass(for: user, in: context)
             }
-        }
-    }
-
-    // MARK: - Push Tracker Items
-
-    private func pushTrackerItems(modelContext: ModelContext, userId: UUID) async {
-        guard let items = try? modelContext.fetch(FetchDescriptor<TrackerItem>())
-            .filter({ $0.syncStatus != .synced }) else { return }
-
-        for item in items {
-            let row = TrackerItemRow(
-                id: item.id,
-                userId: userId,
-                name: item.name,
-                categoryId: item.categoryId,
-                reminderIntervalDays: item.reminderIntervalDays,
-                lastCompletedAt: item.lastCompletedAt,
-                createdAt: item.createdAt,
-                sortOrder: item.sortOrder,
-                iconName: item.iconName,
-                isArchived: item.isArchived,
-                syncStatus: "synced",
-                updatedAt: item.updatedAt
-            )
-            do {
-                _ = try await withRetry(context: "push_item") {
-                    try await client.from("tracker_items")
-                        .upsert(row, onConflict: "id")
-                        .execute()
-                }
-                // Only mark synced AFTER confirmed server push
-                item.syncStatus = .synced
-            } catch {
-                // Keep as .pending — will retry on next sync
-                AnalyticsService.shared.trackError("push_item_failed", error: error)
-            }
-        }
-    }
-
-    // MARK: - Push Completion Logs
-
-    private func pushCompletionLogs(modelContext: ModelContext, userId: UUID) async {
-        let descriptor = FetchDescriptor<CompletionLog>()
-        guard let logs = try? modelContext.fetch(descriptor) else { return }
-
-        for log in logs {
-            let row = CompletionLogRow(
-                id: log.id,
-                userId: userId,
-                trackerItemId: log.trackerItemId,
-                completedAt: log.completedAt,
-                notes: log.notes
-            )
-            do {
-                _ = try await withRetry(context: "push_log") {
-                    try await client.from("completion_logs")
-                        .upsert(row, onConflict: "id")
-                        .execute()
-                }
-            } catch {
-                AnalyticsService.shared.trackError("push_log_failed", error: error)
-            }
-        }
-    }
-
-    // MARK: - Pull Categories
-
-    private func pullCategories(modelContext: ModelContext, userId: UUID) async {
-        do {
-            var query = client.from("tracker_categories")
-                .select()
-                .eq("user_id", value: userId.uuidString)
-
-            if let since = lastSyncTimestamp {
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                query = query.gte("updated_at", value: formatter.string(from: since))
-            }
-
-            let rows: [TrackerCategoryRow] = try await query.execute().value
-
-            for row in rows {
-                let descriptor = FetchDescriptor<TrackerCategory>(
-                    predicate: #Predicate { $0.id == row.id }
-                )
-                let existing = try? modelContext.fetch(descriptor).first
-
-                if let existing {
-                    // Last-write-wins: remote is newer (we just pulled)
-                    existing.name = row.name
-                    existing.iconName = row.iconName
-                    existing.colorHex = row.colorHex
-                    existing.sortOrder = row.sortOrder
-                    existing.isDefault = row.isDefault
-                } else {
-                    let category = TrackerCategory(
-                        id: row.id,
-                        name: row.name,
-                        iconName: row.iconName,
-                        colorHex: row.colorHex,
-                        sortOrder: row.sortOrder,
-                        isDefault: row.isDefault
-                    )
-                    modelContext.insert(category)
-                }
+            lastFailure = nil
+            lastSyncedAt = try SyncState.existing(in: context)?.lastSyncedAt
+            for reason in report.rejections {
+                AnalyticsService.shared.trackError("sync_row_rejected", error: SyncFailure.rowRejected(reason))
             }
         } catch {
-            AnalyticsService.shared.trackError("pull_categories_failed", error: error)
+            let failure = error as? SyncFailure ?? (error is CancellationError ? .cancelled : .permanent("local"))
+            lastFailure = failure
+            switch failure {
+            case .unauthorized: await handle(.signedOut)
+            case .cancelled, .offline: break
+            default: AnalyticsService.shared.trackError("sync_failed", error: error)
+            }
         }
+        refreshCounts()
+        announceChange()
     }
 
-    // MARK: - Pull Tracker Items
-
-    private func pullTrackerItems(modelContext: ModelContext, userId: UUID) async {
-        do {
-            var query = client.from("tracker_items")
-                .select()
-                .eq("user_id", value: userId.uuidString)
-
-            if let since = lastSyncTimestamp {
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                query = query.gte("updated_at", value: formatter.string(from: since))
-            }
-
-            let rows: [TrackerItemRow] = try await query.execute().value
-
-            for row in rows {
-                let descriptor = FetchDescriptor<TrackerItem>(
-                    predicate: #Predicate { $0.id == row.id }
-                )
-                let existing = try? modelContext.fetch(descriptor).first
-
-                if let existing {
-                    let remoteUpdatedAt = row.updatedAt ?? .distantPast
-                    let localUpdatedAt = existing.updatedAt
-
-                    if localUpdatedAt > remoteUpdatedAt && existing.syncStatus != .synced {
-                        // Local is newer — keep local version, mark as pending for next push
-                        existing.syncStatus = .pending
-                        AnalyticsService.shared.trackSyncConflict(itemId: existing.id)
-                    } else {
-                        // Remote is newer or equal — overwrite local
-                        existing.name = row.name
-                        existing.categoryId = row.categoryId
-                        existing.reminderIntervalDays = row.reminderIntervalDays
-                        existing.lastCompletedAt = row.lastCompletedAt
-                        existing.sortOrder = row.sortOrder
-                        existing.iconName = row.iconName
-                        existing.isArchived = row.isArchived
-                        existing.syncStatus = .synced
-                        existing.updatedAt = remoteUpdatedAt
-                    }
-                } else {
-                    let item = TrackerItem(
-                        id: row.id,
-                        name: row.name,
-                        categoryId: row.categoryId,
-                        reminderIntervalDays: row.reminderIntervalDays,
-                        lastCompletedAt: row.lastCompletedAt,
-                        createdAt: row.createdAt,
-                        sortOrder: row.sortOrder,
-                        iconName: row.iconName,
-                        isArchived: row.isArchived,
-                        syncStatus: .synced,
-                        updatedAt: row.updatedAt ?? Date()
-                    )
-                    modelContext.insert(item)
-                }
-            }
-        } catch {
-            AnalyticsService.shared.trackError("pull_items_failed", error: error)
+    private func attemptPass(for user: AuthUser, in context: ModelContext) async throws -> SyncEngine.Report {
+        let gateway = gateway
+        // Makes sure the requests below carry a live token. Without one they would
+        // go out as an anonymous visitor and fail in misleading ways.
+        _ = try await retry.run { try await gateway.accessToken() }
+        let userId: UUID
+        if let known = profileIds[user.id] {
+            userId = known
+        } else {
+            userId = try await retry.run { try await gateway.profileId(for: user.id) }
+            profileIds[user.id] = userId
         }
+        return try await SyncEngine(context: context, backend: gateway, retry: retry)
+            .run(authId: user.id, userId: userId)
     }
 
-    // MARK: - Pull Completion Logs
+    private func refreshCounts() {
+        guard let context = mainContext else { return }
+        unsentCount = (try? TrackerStore.unsentCount(in: context)) ?? 0
+    }
 
-    private func pullCompletionLogs(modelContext: ModelContext, userId: UUID) async {
-        do {
-            var query = client.from("completion_logs")
-                .select()
-                .eq("user_id", value: userId.uuidString)
+    private func announceChange() {
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
+        device.reloadWidgets()
+    }
 
-            if let since = lastSyncTimestamp {
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                query = query.gte("created_at", value: formatter.string(from: since))
-            }
+    // MARK: - Network
 
-            let rows: [CompletionLogRow] = try await query.execute().value
-
-            for row in rows {
-                let descriptor = FetchDescriptor<CompletionLog>(
-                    predicate: #Predicate { $0.id == row.id }
-                )
-                let existing = try? modelContext.fetch(descriptor).first
-
-                if existing == nil {
-                    let log = CompletionLog(
-                        id: row.id,
-                        trackerItemId: row.trackerItemId,
-                        completedAt: row.completedAt,
-                        notes: row.notes
-                    )
-                    modelContext.insert(log)
-                }
-            }
-        } catch {
-            AnalyticsService.shared.trackError("pull_logs_failed", error: error)
+    private func startNetworkMonitoring() {
+        networkMonitor.pathUpdateHandler = { [weak self] path in
+            let isAvailable = path.status == .satisfied
+            Task { @MainActor in self?.networkDidChange(isAvailable: isAvailable) }
         }
+        networkMonitor.start(queue: DispatchQueue(label: "com.pearsonmedia.lastlogged.network"))
     }
-}
 
-// MARK: - Supabase Row DTOs
-
-private struct UserRow: Decodable {
-    let id: UUID
-}
-
-struct UserProfileRow: Encodable {
-    let authId: UUID
-    let displayName: String
-    let subscriptionTier: String
-    let agreedToTermsAt: Date?
-
-    enum CodingKeys: String, CodingKey {
-        case authId = "auth_id"
-        case displayName = "display_name"
-        case subscriptionTier = "subscription_tier"
-        case agreedToTermsAt = "agreed_to_terms_at"
-    }
-}
-
-struct TrackerCategoryRow: Codable {
-    let id: UUID
-    let userId: UUID
-    let name: String
-    let iconName: String
-    let colorHex: String
-    let sortOrder: Int
-    let isDefault: Bool
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case userId = "user_id"
-        case name
-        case iconName = "icon_name"
-        case colorHex = "color_hex"
-        case sortOrder = "sort_order"
-        case isDefault = "is_default"
-    }
-}
-
-struct TrackerItemRow: Codable {
-    let id: UUID
-    let userId: UUID
-    let name: String
-    let categoryId: UUID
-    let reminderIntervalDays: Int?
-    let lastCompletedAt: Date?
-    let createdAt: Date
-    let sortOrder: Int
-    let iconName: String
-    let isArchived: Bool
-    let syncStatus: String
-    let updatedAt: Date?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case userId = "user_id"
-        case name
-        case categoryId = "category_id"
-        case reminderIntervalDays = "reminder_interval_days"
-        case lastCompletedAt = "last_completed_at"
-        case createdAt = "created_at"
-        case sortOrder = "sort_order"
-        case iconName = "icon_name"
-        case isArchived = "is_archived"
-        case syncStatus = "sync_status"
-        case updatedAt = "updated_at"
-    }
-}
-
-struct CompletionLogRow: Codable {
-    let id: UUID
-    let userId: UUID
-    let trackerItemId: UUID
-    let completedAt: Date
-    let notes: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case userId = "user_id"
-        case trackerItemId = "tracker_item_id"
-        case completedAt = "completed_at"
-        case notes
-    }
-}
-
-struct DeviceTokenRow: Encodable {
-    let userId: UUID
-    let deviceToken: String
-    let deviceName: String
-    let platform: String
-    let lastSeenAt: Date
-
-    enum CodingKeys: String, CodingKey {
-        case userId = "user_id"
-        case deviceToken = "device_token"
-        case deviceName = "device_name"
-        case platform
-        case lastSeenAt = "last_seen_at"
+    func networkDidChange(isAvailable: Bool) {
+        let returned = isAvailable && !isNetworkAvailable
+        isNetworkAvailable = isAvailable
+        if returned { syncNow() }
     }
 }

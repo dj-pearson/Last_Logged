@@ -7,6 +7,7 @@ import Observation
 /// Mirrors `util/DeepLinks.kt` on Android — keep the accepted paths in sync with
 /// `APP_LINK_PATHS` in `website/src/config/app-association.ts`, which is what
 /// the served `apple-app-site-association` advertises.
+@MainActor
 @Observable
 final class DeepLinkRouter {
     static let shared = DeepLinkRouter()
@@ -21,8 +22,8 @@ final class DeepLinkRouter {
 
     private init() {}
 
-    static let webHost = "lastlogged.com"
-    static let customScheme = "lastlogged"
+    nonisolated static let webHost = "lastlogged.com"
+    nonisolated static let customScheme = "lastlogged"
 
     func handle(_ url: URL) {
         guard let target = Self.parse(url) else { return }
@@ -36,7 +37,7 @@ final class DeepLinkRouter {
 
     /// Returns nil for anything unrecognised so a malformed or hostile link
     /// leaves the user on Home instead of routing somewhere unexpected.
-    static func parse(_ url: URL) -> Target? {
+    nonisolated static func parse(_ url: URL) -> Target? {
         let scheme = url.scheme?.lowercased()
 
         if scheme == customScheme {
@@ -69,7 +70,7 @@ final class DeepLinkRouter {
         }
     }
 
-    private static func trackerTarget(_ rawId: String) -> Target? {
+    private nonisolated static func trackerTarget(_ rawId: String) -> Target? {
         guard let uuid = UUID(uuidString: rawId.trimmingCharacters(in: .whitespaces)) else {
             return nil
         }

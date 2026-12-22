@@ -1,6 +1,8 @@
+import Combine
 import Foundation
 import SwiftData
 
+@MainActor
 @Observable
 final class HomeViewModel {
     private var modelContext: ModelContext
@@ -8,9 +10,19 @@ final class HomeViewModel {
     var trackerItems: [TrackerItem] = []
     var categories: [TrackerCategory] = []
     var lastError: String?
+    @ObservationIgnored private var changes: AnyCancellable?
 
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
+        reload()
+        // Delivered synchronously, so a wiped store is reread before SwiftUI can
+        // draw a row whose model is gone.
+        changes = NotificationCenter.default.publisher(for: .localDataDidChange).sink { [weak self] _ in
+            MainActor.assumeIsolated { self?.reload() }
+        }
+    }
+
+    func reload() {
         fetchItems()
         fetchCategories()
     }
@@ -24,12 +36,8 @@ final class HomeViewModel {
     // MARK: - Fetch
 
     func fetchItems() {
-        let descriptor = FetchDescriptor<TrackerItem>(
-            predicate: #Predicate { !$0.isArchived },
-            sortBy: [SortDescriptor(\.sortOrder)]
-        )
         do {
-            trackerItems = try modelContext.fetch(descriptor)
+            trackerItems = try modelContext.fetch(TrackerStore.activeTrackers())
         } catch {
             trackerItems = []
             AnalyticsService.shared.trackError("fetch_items", error: error)
@@ -37,11 +45,8 @@ final class HomeViewModel {
     }
 
     func fetchCategories() {
-        let descriptor = FetchDescriptor<TrackerCategory>(
-            sortBy: [SortDescriptor(\.sortOrder)]
-        )
         do {
-            categories = try modelContext.fetch(descriptor)
+            categories = try modelContext.fetch(TrackerStore.liveCategories())
         } catch {
             categories = []
             AnalyticsService.shared.trackError("fetch_categories", error: error)
@@ -112,8 +117,7 @@ final class HomeViewModel {
 
     func archiveItem(_ item: TrackerItem) {
         item.isArchived = true
-        item.syncStatus = .pending
-        item.updatedAt = Date()
+        item.markEdited()
         save()
         fetchItems()
         scheduleNotifications()
@@ -124,42 +128,28 @@ final class HomeViewModel {
 
     struct LogUndoInfo {
         let completionLog: CompletionLog
-        let previousLastCompletedAt: Date?
         let item: TrackerItem
     }
 
-    func logCompletion(for item: TrackerItem) -> LogUndoInfo {
-        logCompletion(for: item, completedAt: Date(), notes: nil)
-    }
-
     @discardableResult
-    func logCompletion(for item: TrackerItem, completedAt: Date, notes: String?) -> LogUndoInfo {
-        let previousDate = item.lastCompletedAt
-        let log = CompletionLog(trackerItemId: item.id)
-        log.completedAt = completedAt
-        if let notes, !notes.isEmpty {
-            log.notes = InputSanitizer.sanitizeNotes(notes)
-        }
-        modelContext.insert(log)
-        // Only advance lastCompletedAt if this log is newer than the prior one.
-        if previousDate == nil || completedAt > (previousDate ?? .distantPast) {
-            item.lastCompletedAt = completedAt
-        }
-        item.syncStatus = .pending
-        item.updatedAt = Date()
+    func logCompletion(for item: TrackerItem, completedAt: Date = Date(), notes: String? = nil) -> LogUndoInfo {
+        let log = TrackerStore.logCompletion(for: item, at: completedAt, notes: notes, in: modelContext)
         save()
         fetchItems()
         scheduleNotifications()
         triggerSync()
         AnalyticsService.shared.trackItemLogged()
-        return LogUndoInfo(completionLog: log, previousLastCompletedAt: previousDate, item: item)
+        return LogUndoInfo(completionLog: log, item: item)
     }
 
     func undoLog(_ info: LogUndoInfo) {
-        modelContext.delete(info.completionLog)
-        info.item.lastCompletedAt = info.previousLastCompletedAt
-        info.item.syncStatus = .pending
-        info.item.updatedAt = Date()
+        // Signing out inside the undo window takes the log with it.
+        guard info.completionLog.modelContext != nil else { return }
+        do {
+            try TrackerStore.deleteLog(info.completionLog, in: modelContext)
+        } catch {
+            AnalyticsService.shared.trackError("undo_log", error: error)
+        }
         save()
         fetchItems()
         scheduleNotifications()
@@ -179,8 +169,7 @@ final class HomeViewModel {
         item.categoryId = categoryId
         item.reminderIntervalDays = reminderIntervalDays
         item.iconName = iconName
-        item.syncStatus = .pending
-        item.updatedAt = Date()
+        item.markEdited()
         save()
         fetchItems()
         scheduleNotifications()
@@ -191,15 +180,17 @@ final class HomeViewModel {
 
     func updateSortOrder(for item: TrackerItem, newOrder: Int) {
         item.sortOrder = newOrder
+        item.markEdited()
         save()
         fetchItems()
+        triggerSync()
     }
 
     // MARK: - Notifications
 
     private func scheduleNotifications() {
         let context = modelContext
-        Task { @MainActor in
+        Task {
             await NotificationService.shared.rescheduleAllNotifications(modelContext: context)
         }
     }
@@ -207,7 +198,7 @@ final class HomeViewModel {
     // MARK: - Sync
 
     private func triggerSync() {
-        SupabaseService.shared.scheduleSyncAfterWrite(modelContext: modelContext)
+        SupabaseService.shared.scheduleSync()
     }
 
     // MARK: - Persistence
@@ -217,7 +208,7 @@ final class HomeViewModel {
             try modelContext.save()
             lastError = nil
         } catch {
-            lastError = "Failed to save changes. Please try again."
+            lastError = String(localized: "error.saveFailed")
             AnalyticsService.shared.trackError("save_failed", error: error)
         }
     }

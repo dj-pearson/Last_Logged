@@ -65,7 +65,7 @@ final class InputSanitizerTests: XCTestCase {
     }
 
     func testNotesUseTheLongestLimit() {
-        let long = String(repeating: "x", count: 2000)
+        let long = String(repeating: "x", count: 3000)
         XCTAssertEqual(
             InputSanitizer.sanitizeNotes(long).count,
             InputSanitizer.maxNotesLength

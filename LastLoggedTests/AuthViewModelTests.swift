@@ -1,29 +1,19 @@
 import XCTest
-import SwiftData
 @testable import LastLogged
 
 /// Validation rules only — nothing here touches Supabase.
-///
-/// `AuthViewModel` takes a `ModelContext`, so each test gets an in-memory
-/// container rather than the App Group store.
 @MainActor
 final class AuthViewModelTests: XCTestCase {
 
-    private var container: ModelContainer!
     private var viewModel: AuthViewModel!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-
-        let schema = Schema(versionedSchema: SchemaV1.self)
-        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
-        container = try ModelContainer(for: schema, configurations: [configuration])
-        viewModel = AuthViewModel(modelContext: ModelContext(container))
+        viewModel = AuthViewModel()
     }
 
     override func tearDownWithError() throws {
         viewModel = nil
-        container = nil
         try super.tearDownWithError()
     }
 

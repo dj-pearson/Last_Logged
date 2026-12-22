@@ -4,7 +4,7 @@ enum InputSanitizer {
     /// Maximum lengths for each field type
     static let maxTrackerNameLength = 100
     static let maxCategoryNameLength = 50
-    static let maxNotesLength = 500
+    static let maxNotesLength = 2000
 
     /// Sanitize user input text by stripping control characters,
     /// zero-width characters, normalizing whitespace, and enforcing length limits.

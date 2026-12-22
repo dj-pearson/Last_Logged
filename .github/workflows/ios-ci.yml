@@ -6,12 +6,16 @@ on:
     paths:
       - 'LastLogged/**'
       - 'LastLoggedWidget/**'
+      - 'LastLoggedTests/**'
+      - 'scripts/check-ios-strings.sh'
       - 'LastLogged.xcodeproj/**'
       - '.github/workflows/ios-ci.yml'
   pull_request:
     paths:
       - 'LastLogged/**'
       - 'LastLoggedWidget/**'
+      - 'LastLoggedTests/**'
+      - 'scripts/check-ios-strings.sh'
       - 'LastLogged.xcodeproj/**'
       - '.github/workflows/ios-ci.yml'
   workflow_dispatch:
@@ -28,7 +32,7 @@ jobs:
   build:
     name: Build & Test (no signing)
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
@@ -84,6 +88,17 @@ jobs:
             -project "$PROJECT" \
             -scheme "$SCHEME"
 
+      # The example file is included first so a fresh checkout builds; the real
+      # file has to win. It once lost, and every release got placeholders.
+      - name: Check that Secrets.xcconfig overrides the example
+        run: |
+          cp LastLogged/Config/Secrets.xcconfig "$RUNNER_TEMP/secrets.bak"
+          echo 'EDGE_FUNCTIONS_URL = https:$()//override.invalid' >> LastLogged/Config/Secrets.xcconfig
+          VALUE=$(xcodebuild -showBuildSettings -project "$PROJECT" -target "$SCHEME" -configuration Release 2>/dev/null \
+            | sed -n 's/^ *EDGE_FUNCTIONS_URL = //p' | head -1)
+          cp "$RUNNER_TEMP/secrets.bak" LastLogged/Config/Secrets.xcconfig
+          [ "$VALUE" = "https://override.invalid" ] || { echo "::error::Secrets.xcconfig is ignored; got '$VALUE'"; exit 1; }
+
       # build-for-testing compiles both the app and LastLoggedTests, so a
       # separate build step would just duplicate the work.
       - name: Build & Run Tests
@@ -94,11 +109,18 @@ jobs:
             -scheme "$SCHEME" \
             -destination "$DESTINATION" \
             -configuration Debug \
+            -enableThreadSanitizer YES \
             -resultBundlePath "$RUNNER_TEMP/LastLogged.xcresult" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            | xcbeautify --renderer github-actions || exit $?
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions || exit $?
+
+      # Strict concurrency reports data races as warnings in Swift 5 mode.
+      - name: Fail on warnings in our own code
+        run: |
+          FOUND=$(grep -E "^$GITHUB_WORKSPACE/LastLogged(Widget)?/.*: warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u || true)
+          [ -z "$FOUND" ] || { echo "$FOUND"; echo "::error::The app or widget has compiler warnings"; exit 1; }
 
       - name: Upload test results
         if: always()

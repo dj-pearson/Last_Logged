@@ -1,6 +1,7 @@
 import Foundation
 import LocalAuthentication
 
+@MainActor
 @Observable
 final class BiometricService {
     static let shared = BiometricService()
@@ -59,7 +60,6 @@ final class BiometricService {
     }
 
     /// Authenticate with biometrics or device passcode
-    @MainActor
     func authenticate() async -> Bool {
         let context = LAContext()
         context.localizedFallbackTitle = "Use Passcode"
@@ -85,7 +85,6 @@ final class BiometricService {
     }
 
     /// Called when the setting is toggled — authenticate first to enable
-    @MainActor
     func toggleEnabled() async -> Bool {
         if isEnabled {
             // Disabling — no auth needed

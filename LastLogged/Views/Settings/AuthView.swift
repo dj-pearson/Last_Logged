@@ -3,15 +3,18 @@ import SwiftData
 import AuthenticationServices
 
 struct AuthView: View {
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: AuthViewModel?
+    @State private var account = SupabaseService.shared
+    @State private var isResolvingConflict = false
 
     var body: some View {
         NavigationStack {
             Group {
                 if let viewModel {
-                    if viewModel.isSignedIn {
+                    if let conflict = account.accountConflict {
+                        conflictView(conflict)
+                    } else if viewModel.isSignedIn {
                         signedInView(viewModel: viewModel)
                     } else {
                         signInView(viewModel: viewModel)
@@ -30,7 +33,7 @@ struct AuthView: View {
         }
         .onAppear {
             if viewModel == nil {
-                viewModel = AuthViewModel(modelContext: modelContext)
+                viewModel = AuthViewModel()
             }
         }
     }
@@ -57,27 +60,45 @@ struct AuthView: View {
             }
 
             Section {
-                Text("Your data is being synced to the cloud. You can access it on any device by signing in with the same account.")
+                Text("Your trackers are backed up to this account. Sign in on another device to see them there. If you sign out, they are removed from this device and stay in your account.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    // MARK: - Another Account's Changes
+
+    private func conflictView(_ conflict: SupabaseService.AccountConflict) -> some View {
+        Form {
+            Section {
+                Text("This device has \(conflict.unsentCount) unsynced changes from the account that was signed in before. Nothing has been mixed together or uploaded.")
+            }
 
             Section {
-                Button("Sign Out", role: .destructive) {
-                    viewModel.signOut()
+                Button("Keep Them and Sign Out") {
+                    resolve { await account.resolveConflictByKeeping() }
                 }
-                .disabled(viewModel.isLoading)
             } footer: {
-                Text("Signing out will stop cloud sync, but your local data will be preserved.")
+                Text("Sign in with the earlier account to sync those changes first.")
             }
 
-            if let error = viewModel.errorMessage {
-                Section {
-                    Text(error)
-                        .foregroundStyle(.red)
-                        .font(.caption)
+            Section {
+                Button("Remove Them and Continue", role: .destructive) {
+                    resolve { await account.resolveConflictByReplacing() }
                 }
+            } footer: {
+                Text("The unsynced changes are deleted. Anything that account had already synced stays in that account.")
             }
+        }
+        .disabled(isResolvingConflict)
+    }
+
+    private func resolve(_ action: @escaping @MainActor () async -> Void) {
+        isResolvingConflict = true
+        Task {
+            await action()
+            isResolvingConflict = false
         }
     }
 

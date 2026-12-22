@@ -14,6 +14,8 @@ struct HomeView: View {
     @State private var toastInfo: HomeViewModel.LogUndoInfo?
     @State private var toastDismissTask: Task<Void, Never>?
     @State private var showingSettings = false
+    @State private var showingAuth = false
+    @State private var account = SupabaseService.shared
     @State private var showingWidgetPrompt = false
     @State private var quickLogItem: TrackerItem?
     @State private var deepLinkedItem: TrackerItem?
@@ -33,6 +35,7 @@ struct HomeView: View {
                     ProgressView()
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) { accountNotice }
             .navigationTitle("Last Logged")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -107,6 +110,9 @@ struct HomeView: View {
         .sheet(isPresented: $showingSettings) {
             SettingsView()
         }
+        .sheet(isPresented: $showingAuth) {
+            AuthView()
+        }
         .sheet(isPresented: $showingWidgetPrompt) {
             WidgetPromptView()
         }
@@ -136,12 +142,6 @@ struct HomeView: View {
             }
         } message: { item in
             Text("'\(item.name)' will be hidden from your home list.")
-        }
-        .overlay(alignment: .top) {
-            if SupabaseService.shared.sessionExpired {
-                sessionExpiredBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
         }
         .overlay(alignment: .bottom) {
             if let error = viewModel?.lastError {
@@ -231,10 +231,7 @@ struct HomeView: View {
         case .home:
             deepLinkedItem = nil
         case .trackerDetail(let id):
-            let descriptor = FetchDescriptor<TrackerItem>(
-                predicate: #Predicate { $0.id == id }
-            )
-            deepLinkedItem = try? modelContext.fetch(descriptor).first
+            deepLinkedItem = try? TrackerStore.tracker(id: id, in: modelContext)
         }
     }
 
@@ -360,42 +357,26 @@ struct HomeView: View {
         .accessibilityLabel("Error: \(message)")
     }
 
-    // MARK: - Session Expired Banner
+    // MARK: - Account Notice
 
-    private var sessionExpiredBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.shield.fill")
-                .foregroundStyle(.white)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Session Expired")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.white)
-                Text("Please sign in again to resume syncing.")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.9))
-            }
-            Spacer()
-            Button {
-                SupabaseService.shared.clearSessionExpiredBanner()
-                showingSettings = true
-            } label: {
-                Text("Sign In")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.white.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
-            }
+    @ViewBuilder
+    private var accountNotice: some View {
+        if account.accountConflict != nil {
+            AccountNoticeBar(
+                title: "Finish signing in",
+                message: "This device still has unsynced changes from another account.",
+                actionTitle: "Review",
+                onAction: { showingAuth = true }
+            )
+        } else if account.showsExpiryNotice {
+            AccountNoticeBar(
+                title: "You've been signed out",
+                message: "Sign in again to keep backing up. Everything on this device is still here.",
+                actionTitle: "Sign In",
+                onAction: { showingAuth = true },
+                onDismiss: { account.dismissExpiryNotice() }
+            )
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.orange, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(radius: 4, y: 2)
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Your session has expired. Tap Sign In to re-authenticate.")
     }
 
     // MARK: - Toast View

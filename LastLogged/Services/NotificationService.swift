@@ -2,11 +2,12 @@ import Foundation
 import UserNotifications
 import SwiftData
 
+@MainActor
 final class NotificationService {
     static let shared = NotificationService()
 
-    static let categoryIdentifier = "TRACKER_REMINDER"
-    static let logActionIdentifier = "LOG_NOW_ACTION"
+    nonisolated static let categoryIdentifier = "TRACKER_REMINDER"
+    nonisolated static let logActionIdentifier = "LOG_NOW_ACTION"
 
     private let center = UNUserNotificationCenter.current()
 
@@ -54,13 +55,9 @@ final class NotificationService {
 
     // MARK: - Reschedule All
 
-    @MainActor
     func rescheduleAllNotifications(modelContext: ModelContext) async {
         // Fetch non-archived items with reminder intervals
-        let descriptor = FetchDescriptor<TrackerItem>(
-            predicate: #Predicate { !$0.isArchived }
-        )
-        guard let items = try? modelContext.fetch(descriptor) else { return }
+        guard let items = try? modelContext.fetch(TrackerStore.activeTrackers()) else { return }
 
         let itemsWithReminders = items.filter { $0.reminderIntervalDays != nil && $0.reminderIntervalDays! > 0 }
         guard !itemsWithReminders.isEmpty else {
@@ -207,36 +204,12 @@ final class NotificationService {
 
     // MARK: - Notification Actions
 
-    /// Logs a completion in response to the "Log Now" notification action.
-    ///
-    /// Runs without any view being alive, so it opens its own context on the
-    /// shared App Group container — the same store the app and widget use, so
-    /// all three agree immediately.
-    @MainActor
-    func logCompletionFromNotification(trackerId: UUID) async {
-        guard let container = WidgetDataProvider.shared.makeSharedModelContainer() else {
-            return
-        }
-
-        let context = ModelContext(container)
-        let descriptor = FetchDescriptor<TrackerItem>(
-            predicate: #Predicate { $0.id == trackerId }
-        )
-
-        // The tracker may have been deleted between the notification being
-        // scheduled and the user acting on it.
-        guard let item = try? context.fetch(descriptor).first else { return }
-
-        let now = Date()
-        let log = CompletionLog(trackerItemId: item.id)
-        log.completedAt = now
-        context.insert(log)
-
-        item.lastCompletedAt = now
-        item.syncStatus = .pending
-        item.updatedAt = now
-
+    /// Logs a completion in response to the "Log Now" action.
+    func logCompletionFromNotification(trackerId: UUID, in context: ModelContext) async {
         do {
+            // The tracker may have been deleted since the reminder was scheduled.
+            guard let item = try TrackerStore.tracker(id: trackerId, in: context) else { return }
+            TrackerStore.logCompletion(for: item, in: context)
             try context.save()
         } catch {
             AnalyticsService.shared.trackError("notification_log_failed", error: error)
@@ -244,6 +217,8 @@ final class NotificationService {
         }
 
         AnalyticsService.shared.trackItemLogged()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
+        SupabaseService.shared.scheduleSync()
 
         // The reminder that just fired is spent; reschedule so the next one
         // reflects the new completion date instead of re-firing immediately.

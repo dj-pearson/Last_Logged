@@ -4,8 +4,8 @@ import TelemetryDeck
 import WidgetKit
 
 struct LogCompletionIntent: AppIntent {
-    static var title: LocalizedStringResource = "Log Completion"
-    static var description = IntentDescription("Log a completion for a tracked item")
+    static let title: LocalizedStringResource = "Log Completion"
+    static let description = IntentDescription("Log a completion for a tracked item")
 
     @Parameter(title: "Tracker Item ID")
     var trackerItemIdString: String
@@ -16,33 +16,25 @@ struct LogCompletionIntent: AppIntent {
         self.trackerItemIdString = trackerItemId.uuidString
     }
 
+    /// Throws rather than returning quietly, so a tap that saved nothing isn't
+    /// reported as done.
     func perform() async throws -> some IntentResult {
-        guard let trackerItemId = UUID(uuidString: trackerItemIdString) else {
-            return .result()
-        }
-
-        guard let container = WidgetDataProvider.shared.makeSharedModelContainer() else {
+        guard let trackerItemId = UUID(uuidString: trackerItemIdString),
+              let container = WidgetDataProvider.shared.makeSharedModelContainer() else {
             return .result()
         }
 
         let context = ModelContext(container)
-        let descriptor = FetchDescriptor<TrackerItem>(
-            predicate: #Predicate { $0.id == trackerItemId }
-        )
-
-        guard let item = try? context.fetch(descriptor).first else {
-            return .result()
+        // Deleted since the widget was drawn: the reload below removes the row.
+        if let item = try TrackerStore.tracker(id: trackerItemId, in: context) {
+            // Leaves the tracker and the log pending. The app sends them when it
+            // next becomes active.
+            TrackerStore.logCompletion(for: item, in: context)
+            try context.save()
+            TelemetryDeck.signal("widget_tapped")
         }
 
-        let log = CompletionLog(trackerItemId: item.id)
-        context.insert(log)
-        item.lastCompletedAt = log.completedAt
-        try? context.save()
-
         WidgetCenter.shared.reloadAllTimelines()
-
-        TelemetryDeck.signal("widget_tapped")
-
         return .result()
     }
 }

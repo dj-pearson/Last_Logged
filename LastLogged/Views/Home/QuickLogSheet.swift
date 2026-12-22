@@ -10,7 +10,7 @@ struct QuickLogSheet: View {
     @State private var completedAt: Date = Date()
     @State private var notes: String = ""
 
-    private let notesLimit = 500
+    private let notesLimit = InputSanitizer.maxNotesLength
 
     var body: some View {
         NavigationStack {

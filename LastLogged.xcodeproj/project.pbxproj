@@ -70,6 +70,35 @@
 		A1000000000000000000003E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003B /* Localizable.xcstrings */; };
 		A10000000000000000000036 /* QuickLogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* QuickLogSheet.swift */; };
 		BBA088160BA12D79828A5D30 /* SharedStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9397EA2A6229472CC421683 /* SharedStoreTests.swift */; };
+		B940954D2B58BE86FED041A3 /* SyncDate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0EA2F1618186156604A99E /* SyncDate.swift */; };
+		BBB7D9E1138BD36B0FB6D2AE /* SyncDate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0EA2F1618186156604A99E /* SyncDate.swift */; };
+		BCF560E27A63B5105866356C /* SyncRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF3EB6F772B10A601388FD1D /* SyncRows.swift */; };
+		B02C15783D0A41A3DCE60036 /* SyncRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF3EB6F772B10A601388FD1D /* SyncRows.swift */; };
+		B5EAED486FCC5F1F4163BEBF /* SyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0CA7262E7A0FAAF937E72A /* SyncPolicy.swift */; };
+		BA15EF4BC16BB2C279A1A75C /* SyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0CA7262E7A0FAAF937E72A /* SyncPolicy.swift */; };
+		B929659CF39C9C98655254CA /* SyncBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = B705B812DC5547EC8DEB557F /* SyncBackend.swift */; };
+		B08DF430604E02C427E9BE85 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF59CE45034C23E73E2CE9CC /* SyncEngine.swift */; };
+		B14D2822567C1B2BCB038487 /* SyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF74D66F947A23F53D01783E /* SyncState.swift */; };
+		B2423757D12515EA45D0030A /* SyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF74D66F947A23F53D01783E /* SyncState.swift */; };
+		B98C25AFCBE8562CA8EEE963 /* SyncableModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FDD6A0848D794214210C2E /* SyncableModel.swift */; };
+		B99B67205DF7C466AB6EA07C /* SyncableModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FDD6A0848D794214210C2E /* SyncableModel.swift */; };
+		BD71E1DB17C1659183BB6359 /* LocalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C6923FF2BB5CD7C7E88469 /* LocalStore.swift */; };
+		BF4A352024161D2A95FC9800 /* LocalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C6923FF2BB5CD7C7E88469 /* LocalStore.swift */; };
+		B11896C6340996F98D74F4F8 /* TrackerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F6BF9A78EE6F48EACAE8D4 /* TrackerStore.swift */; };
+		BBDCE683A9CE0C23ED7CF125 /* TrackerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F6BF9A78EE6F48EACAE8D4 /* TrackerStore.swift */; };
+		BA0BD86C12A74C1D2AE40A45 /* SessionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9D6674EDD39E441B6FF9632 /* SessionState.swift */; };
+		BDE3835F55942365344272CC /* EdgeFunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12C91541EB6A961A86DCDEC /* EdgeFunctions.swift */; };
+		BEEBE82832C5E19B9E1B9C1C /* AccountGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74B603EFE0D2E4603091E48 /* AccountGateway.swift */; };
+		B7607B9F3522137199F631A7 /* SupabaseGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDCFD26D626958258A9CE4EE /* SupabaseGateway.swift */; };
+		B35A6810B83CBC6C3C31D9BF /* DeviceTraces.swift in Sources */ = {isa = PBXBuildFile; fileRef = B949A64314E247038C5DA323 /* DeviceTraces.swift */; };
+		B890BB2920CA582606FE86B1 /* AccountNoticeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFB0F5C941BF22EEE66B03F5 /* AccountNoticeBar.swift */; };
+		BD0000000000000000000A00 /* DataSeeder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* DataSeeder.swift */; };
+		BD0000000000000000000A01 /* InputSanitizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000029 /* InputSanitizer.swift */; };
+		BE52088B38E029734266F6C3 /* Fakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAB2FA5268AFBB23B55FED28 /* Fakes.swift */; };
+		B34F651695E4A15E711E1AFF /* SyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD8858F6E46173F2ECC217B /* SyncPolicyTests.swift */; };
+		B749D90BAF15BD0FCB1951D1 /* SyncEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9766F1B9FEDAB350C1E4FA /* SyncEngineTests.swift */; };
+		BDAA3FEB855D38ADE9F2C406 /* AccountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20E454197A14181749B19F4 /* AccountTests.swift */; };
+		BC0810A5B28AA7F3A5B95246 /* RevenueCatServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23DAD6210B8B68B7CCDC776 /* RevenueCatServiceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -165,6 +194,26 @@
 		A20000000000000000000032 /* QuickLogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogSheet.swift; sourceTree = "<group>"; };
 		B9397EA2A6229472CC421683 /* SharedStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStoreTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BD0EA2F1618186156604A99E /* SyncDate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncDate.swift; sourceTree = "<group>"; };
+		BF3EB6F772B10A601388FD1D /* SyncRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncRows.swift; sourceTree = "<group>"; };
+		BA0CA7262E7A0FAAF937E72A /* SyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncPolicy.swift; sourceTree = "<group>"; };
+		B705B812DC5547EC8DEB557F /* SyncBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncBackend.swift; sourceTree = "<group>"; };
+		BF59CE45034C23E73E2CE9CC /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		BF74D66F947A23F53D01783E /* SyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncState.swift; sourceTree = "<group>"; };
+		B9FDD6A0848D794214210C2E /* SyncableModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncableModel.swift; sourceTree = "<group>"; };
+		B4C6923FF2BB5CD7C7E88469 /* LocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStore.swift; sourceTree = "<group>"; };
+		B7F6BF9A78EE6F48EACAE8D4 /* TrackerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerStore.swift; sourceTree = "<group>"; };
+		B9D6674EDD39E441B6FF9632 /* SessionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionState.swift; sourceTree = "<group>"; };
+		B12C91541EB6A961A86DCDEC /* EdgeFunctions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeFunctions.swift; sourceTree = "<group>"; };
+		B74B603EFE0D2E4603091E48 /* AccountGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountGateway.swift; sourceTree = "<group>"; };
+		BDCFD26D626958258A9CE4EE /* SupabaseGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseGateway.swift; sourceTree = "<group>"; };
+		B949A64314E247038C5DA323 /* DeviceTraces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceTraces.swift; sourceTree = "<group>"; };
+		BFB0F5C941BF22EEE66B03F5 /* AccountNoticeBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountNoticeBar.swift; sourceTree = "<group>"; };
+		BAB2FA5268AFBB23B55FED28 /* Fakes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fakes.swift; sourceTree = "<group>"; };
+		BCD8858F6E46173F2ECC217B /* SyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncPolicyTests.swift; sourceTree = "<group>"; };
+		BC9766F1B9FEDAB350C1E4FA /* SyncEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngineTests.swift; sourceTree = "<group>"; };
+		B20E454197A14181749B19F4 /* AccountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountTests.swift; sourceTree = "<group>"; };
+		B23DAD6210B8B68B7CCDC776 /* RevenueCatServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RevenueCatServiceTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -199,6 +248,11 @@
 		A3000000000000000000001A /* LastLoggedTests */ = {
 			isa = PBXGroup;
 			children = (
+				B23DAD6210B8B68B7CCDC776 /* RevenueCatServiceTests.swift */,
+				B20E454197A14181749B19F4 /* AccountTests.swift */,
+				BC9766F1B9FEDAB350C1E4FA /* SyncEngineTests.swift */,
+				BCD8858F6E46173F2ECC217B /* SyncPolicyTests.swift */,
+				BAB2FA5268AFBB23B55FED28 /* Fakes.swift */,
 				B9397EA2A6229472CC421683 /* SharedStoreTests.swift */,
 				A20000000000000000000035 /* InputSanitizerTests.swift */,
 				A20000000000000000000036 /* CategoryTemplatesTests.swift */,
@@ -222,6 +276,7 @@
 		A30000000000000000000002 /* LastLogged */ = {
 			isa = PBXGroup;
 			children = (
+				BFAC0EE68AA089DEEEA0EEA7 /* Sync */,
 				A20000000000000000000001 /* LastLoggedApp.swift */,
 				A20000000000000000000002 /* ContentView.swift */,
 				A30000000000000000000003 /* Models */,
@@ -253,6 +308,8 @@
 		A30000000000000000000003 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				B9FDD6A0848D794214210C2E /* SyncableModel.swift */,
+				BF74D66F947A23F53D01783E /* SyncState.swift */,
 				A20000000000000000000007 /* SyncStatus.swift */,
 				A20000000000000000000008 /* TrackerItem.swift */,
 				A20000000000000000000009 /* CompletionLog.swift */,
@@ -325,6 +382,7 @@
 		A3000000000000000000000A /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				BFB0F5C941BF22EEE66B03F5 /* AccountNoticeBar.swift */,
 				A2000000000000000000001A /* PaywallView.swift */,
 				A20000000000000000000024 /* CancellationView.swift */,
 				A20000000000000000000025 /* WidgetPromptView.swift */,
@@ -335,6 +393,13 @@
 		A3000000000000000000000B /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				B949A64314E247038C5DA323 /* DeviceTraces.swift */,
+				BDCFD26D626958258A9CE4EE /* SupabaseGateway.swift */,
+				B74B603EFE0D2E4603091E48 /* AccountGateway.swift */,
+				B12C91541EB6A961A86DCDEC /* EdgeFunctions.swift */,
+				B9D6674EDD39E441B6FF9632 /* SessionState.swift */,
+				B7F6BF9A78EE6F48EACAE8D4 /* TrackerStore.swift */,
+				B4C6923FF2BB5CD7C7E88469 /* LocalStore.swift */,
 				A20000000000000000000033 /* AppDelegate.swift */,
 				A2000000000000000000003A /* CrashReportingService.swift */,
 				A20000000000000000000023 /* AnalyticsService.swift */,
@@ -397,6 +462,18 @@
 				A20000000000000000000016 /* LastLoggedWidget.entitlements */,
 			);
 			path = LastLoggedWidget;
+			sourceTree = "<group>";
+		};
+		BFAC0EE68AA089DEEEA0EEA7 /* Sync */ = {
+			isa = PBXGroup;
+			children = (
+				BF59CE45034C23E73E2CE9CC /* SyncEngine.swift */,
+				B705B812DC5547EC8DEB557F /* SyncBackend.swift */,
+				BA0CA7262E7A0FAAF937E72A /* SyncPolicy.swift */,
+				BF3EB6F772B10A601388FD1D /* SyncRows.swift */,
+				BD0EA2F1618186156604A99E /* SyncDate.swift */,
+			);
+			path = Sync;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -545,6 +622,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BC0810A5B28AA7F3A5B95246 /* RevenueCatServiceTests.swift in Sources */,
+				BDAA3FEB855D38ADE9F2C406 /* AccountTests.swift in Sources */,
+				B749D90BAF15BD0FCB1951D1 /* SyncEngineTests.swift in Sources */,
+				B34F651695E4A15E711E1AFF /* SyncPolicyTests.swift in Sources */,
+				BE52088B38E029734266F6C3 /* Fakes.swift in Sources */,
 				BBA088160BA12D79828A5D30 /* SharedStoreTests.swift in Sources */,
 				A10000000000000000000039 /* InputSanitizerTests.swift in Sources */,
 				A1000000000000000000003A /* CategoryTemplatesTests.swift in Sources */,
@@ -557,6 +639,21 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B890BB2920CA582606FE86B1 /* AccountNoticeBar.swift in Sources */,
+				B35A6810B83CBC6C3C31D9BF /* DeviceTraces.swift in Sources */,
+				B7607B9F3522137199F631A7 /* SupabaseGateway.swift in Sources */,
+				BEEBE82832C5E19B9E1B9C1C /* AccountGateway.swift in Sources */,
+				BDE3835F55942365344272CC /* EdgeFunctions.swift in Sources */,
+				BA0BD86C12A74C1D2AE40A45 /* SessionState.swift in Sources */,
+				B11896C6340996F98D74F4F8 /* TrackerStore.swift in Sources */,
+				BD71E1DB17C1659183BB6359 /* LocalStore.swift in Sources */,
+				B98C25AFCBE8562CA8EEE963 /* SyncableModel.swift in Sources */,
+				B14D2822567C1B2BCB038487 /* SyncState.swift in Sources */,
+				B08DF430604E02C427E9BE85 /* SyncEngine.swift in Sources */,
+				B929659CF39C9C98655254CA /* SyncBackend.swift in Sources */,
+				B5EAED486FCC5F1F4163BEBF /* SyncPolicy.swift in Sources */,
+				BCF560E27A63B5105866356C /* SyncRows.swift in Sources */,
+				B940954D2B58BE86FED041A3 /* SyncDate.swift in Sources */,
 				A10000000000000000000001 /* LastLoggedApp.swift in Sources */,
 				A10000000000000000000002 /* ContentView.swift in Sources */,
 				A10000000000000000000007 /* SyncStatus.swift in Sources */,
@@ -603,6 +700,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BD0000000000000000000A01 /* InputSanitizer.swift in Sources */,
+				BD0000000000000000000A00 /* DataSeeder.swift in Sources */,
+				BBDCE683A9CE0C23ED7CF125 /* TrackerStore.swift in Sources */,
+				BF4A352024161D2A95FC9800 /* LocalStore.swift in Sources */,
+				B99B67205DF7C466AB6EA07C /* SyncableModel.swift in Sources */,
+				B2423757D12515EA45D0030A /* SyncState.swift in Sources */,
+				BA15EF4BC16BB2C279A1A75C /* SyncPolicy.swift in Sources */,
+				B02C15783D0A41A3DCE60036 /* SyncRows.swift in Sources */,
+				BBB7D9E1138BD36B0FB6D2AE /* SyncDate.swift in Sources */,
 				A10000000000000000000014 /* LastLoggedWidgetBundle.swift in Sources */,
 				A10000000000000000000015 /* LastLoggedWidget.swift in Sources */,
 				A1000000000000000000001C /* LogCompletionIntent.swift in Sources */,
@@ -726,6 +832,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -783,6 +890,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;

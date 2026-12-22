@@ -10,7 +10,7 @@ import Foundation
 //   LastLogged/Config/Secrets.example.xcconfig — committed placeholder
 //
 // Info.plist declares $(SUPABASE_URL), $(SUPABASE_ANON_KEY),
-// $(REVENUECAT_API_KEY), $(TELEMETRYDECK_APP_ID). Those values are
+// $(EDGE_FUNCTIONS_URL), $(REVENUECAT_API_KEY), $(TELEMETRYDECK_APP_ID). Those values are
 // substituted at build time and read here via Bundle.main.
 //
 // validate() prints a warning in DEBUG and fatalErrors in RELEASE if
@@ -29,6 +29,21 @@ enum AppSecrets {
     /// `validate()` — an absent DSN must not fail a release build.
     static let sentryDSN: String = infoValue("SENTRY_DSN")
 
+    /// Optional host of the edge service: account deletion, export and the sign-in
+    /// rate limit. nil when blank, and those features say they aren't available.
+    static let edgeFunctionsURL: URL? = serviceURL(infoValue("EDGE_FUNCTIONS_URL"))
+
+    static func serviceURL(_ value: String) -> URL? {
+        guard !isPlaceholder(value), let url = URL(string: value), url.host != nil, url.scheme == "https" else {
+            return nil
+        }
+        return url
+    }
+
+    static func isPlaceholder(_ value: String) -> Bool {
+        value.isEmpty || value.contains("YOUR_") || value.contains("your-")
+    }
+
     static var isCrashReportingConfigured: Bool {
         !sentryDSN.isEmpty && !sentryDSN.hasPrefix("YOUR_")
     }
@@ -46,18 +61,18 @@ enum AppSecrets {
         ]
 
         for check in checks {
-            let value = check.value
-            let isPlaceholder = value.isEmpty
-                || value.hasPrefix("YOUR_")
-                || value.contains("YOUR_PROJECT")
-                || value.contains("your-")
-            if isPlaceholder {
+            if isPlaceholder(check.value) {
                 #if DEBUG
                 print("⚠️ [AppSecrets] \(check.key) is still a placeholder. Fill in Config/Secrets.xcconfig.")
                 #else
                 fatalError("[AppSecrets] \(check.key) is a placeholder. Configure real credentials before building for release.")
                 #endif
             }
+        }
+
+        // Not fatal: the app works without it, minus account deletion.
+        if edgeFunctionsURL == nil {
+            print("[AppSecrets] EDGE_FUNCTIONS_URL is not set. Delete Account will be unavailable.")
         }
     }
 }

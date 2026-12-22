@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-struct OverdueItem {
+struct OverdueItem: Sendable {
     let id: UUID
     let name: String
     let iconName: String
@@ -30,54 +30,36 @@ struct OverdueItem {
     }
 }
 
-enum UrgencyLevel {
+enum UrgencyLevel: Sendable {
     case onSchedule
     case approaching
     case overdue
     case neutral
 }
 
-class WidgetDataProvider {
+final class WidgetDataProvider: Sendable {
     static let shared = WidgetDataProvider()
 
     private init() {}
 
     /// Reads premium status from App Group UserDefaults (written by RevenueCatService)
     var isPremium: Bool {
-        let defaults = UserDefaults(suiteName: "group.com.pearsonmedia.lastlogged")
+        let defaults = UserDefaults(suiteName: LocalStore.appGroup)
         return defaults?.bool(forKey: "isPremium") ?? false
     }
 
     func makeSharedModelContainer() -> ModelContainer? {
-        let schema = Schema(versionedSchema: SchemaV1.self)
-
-        guard let appGroupURL = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.pearsonmedia.lastlogged"
-        ) else {
-            return nil
-        }
-
-        let storeURL = appGroupURL.appending(path: "LastLogged.sqlite")
-        let configuration = ModelConfiguration(url: storeURL)
-
-        return try? ModelContainer(
-            for: schema,
-            migrationPlan: LastLoggedMigrationPlan.self,
-            configurations: [configuration]
-        )
+        // Outside the app group there is nothing to share.
+        guard let url = LocalStore.sharedURL else { return nil }
+        return try? LocalStore.makeContainer(url: url)
     }
 
     func getTopOverdueItems(count: Int) -> [OverdueItem] {
         guard let container = makeSharedModelContainer() else { return [] }
         let context = ModelContext(container)
 
-        let itemDescriptor = FetchDescriptor<TrackerItem>(
-            predicate: #Predicate { !$0.isArchived }
-        )
-        let categoryDescriptor = FetchDescriptor<TrackerCategory>()
-
-        guard let items = try? context.fetch(itemDescriptor),
-              let categories = try? context.fetch(categoryDescriptor) else {
+        guard let items = try? context.fetch(TrackerStore.activeTrackers()),
+              let categories = try? context.fetch(TrackerStore.liveCategories()) else {
             return []
         }
 

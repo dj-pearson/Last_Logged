@@ -71,6 +71,31 @@ struct SettingsView: View {
         } message: {
             Text("This will permanently delete your account and all associated data. This action cannot be undone. Type DELETE to confirm.")
         }
+        .confirmationDialog(
+            "Sign Out and Lose Changes?",
+            isPresented: Binding(
+                get: { viewModel?.unsentAtSignOut != nil },
+                set: { if !$0 { viewModel?.unsentAtSignOut = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: viewModel?.unsentAtSignOut
+        ) { _ in
+            Button("Sign Out and Lose Changes", role: .destructive) {
+                viewModel?.signOut(discardingUnsent: true)
+            }
+            Button("Stay Signed In", role: .cancel) {}
+        } message: { count in
+            Text("\(count) changes haven't been backed up yet. Signing out removes your trackers from this device, so those changes would be lost.")
+        }
+        .alert(
+            viewModel?.noticeMessage ?? "",
+            isPresented: Binding(
+                get: { viewModel?.noticeMessage != nil },
+                set: { if !$0 { viewModel?.noticeMessage = nil } }
+            )
+        ) {
+            Button("OK") {}
+        }
     }
 
     // MARK: - Settings Form
@@ -125,6 +150,8 @@ struct SettingsView: View {
                     }
                 }
 
+                syncStatusRow(viewModel: viewModel)
+
                 HStack {
                     Text("Subscription")
                     Spacer()
@@ -175,7 +202,10 @@ struct SettingsView: View {
                 Button {
                     viewModel.showingAuth = true
                 } label: {
-                    Label("Sign In to Sync", systemImage: "person.crop.circle")
+                    Label(
+                        viewModel.isSessionExpired ? "Sign In Again" : "Sign In to Sync",
+                        systemImage: "person.crop.circle"
+                    )
                 }
 
                 HStack {
@@ -196,6 +226,20 @@ struct SettingsView: View {
         }
     }
 
+    private func syncStatusRow(viewModel: SettingsViewModel) -> some View {
+        HStack {
+            Label(viewModel.syncStatusText, systemImage: viewModel.syncStatusIcon)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("Sync Now") {
+                SupabaseService.shared.syncNow()
+            }
+            .buttonStyle(.borderless)
+            .disabled(SupabaseService.shared.isSyncing || !SupabaseService.shared.isNetworkAvailable)
+        }
+        .font(.subheadline)
+    }
+
     // MARK: - Security Section
 
     @State private var biometricService = BiometricService.shared
@@ -209,7 +253,7 @@ struct SettingsView: View {
                         get: { biometricService.isEnabled },
                         set: { _ in
                             Task {
-                                await biometricService.toggleEnabled()
+                                _ = await biometricService.toggleEnabled()
                             }
                         }
                     )
@@ -300,7 +344,7 @@ struct SettingsView: View {
                 }
             }
             .disabled(viewModel.isClearingData)
-            .accessibilityHint("Permanently delete all trackers and history")
+            .accessibilityHint("Permanently deletes all trackers and history")
             .confirmationDialog(
                 "Clear All Data?",
                 isPresented: Binding(
@@ -313,7 +357,7 @@ struct SettingsView: View {
                     viewModel.clearAllData()
                 }
             } message: {
-                Text("This will permanently delete all your trackers, categories, and completion history. This cannot be undone.")
+                Text("This permanently deletes all your trackers and history. If you are signed in, it deletes them from your account and your other devices too.")
             }
         }
     }

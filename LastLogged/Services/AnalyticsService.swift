@@ -1,7 +1,7 @@
 import Foundation
 import TelemetryDeck
 
-final class AnalyticsService {
+final class AnalyticsService: Sendable {
     static let shared = AnalyticsService()
 
     private init() {}
@@ -49,13 +49,6 @@ final class AnalyticsService {
 
     func trackCategorySelected() {
         TelemetryDeck.signal("category_selected")
-    }
-
-    func trackSyncConflict(itemId: UUID) {
-        TelemetryDeck.signal(
-            "sync_conflict",
-            parameters: ["itemId": itemId.uuidString]
-        )
     }
 
     func trackAccountDeleted() {

@@ -1,8 +1,8 @@
 import Foundation
-import SwiftData
 import AuthenticationServices
 import CryptoKit
 
+@MainActor
 @Observable
 final class AuthViewModel {
     // MARK: - State
@@ -21,7 +21,6 @@ final class AuthViewModel {
     var resendCooldownSeconds = 0
     private var resendCooldownTimer: Task<Void, Never>?
 
-    private let modelContext: ModelContext
     private var currentNonce: String?
 
     // MARK: - Rate Limiting
@@ -88,9 +87,7 @@ final class AuthViewModel {
 
     // MARK: - Initialization
 
-    init(modelContext: ModelContext) {
-        self.modelContext = modelContext
-    }
+    init() {}
 
     // MARK: - Apple Sign In
 
@@ -114,13 +111,17 @@ final class AuthViewModel {
 
             isLoading = true
             errorMessage = nil
+            let fullName = appleIDCredential.fullName.map {
+                PersonNameComponentsFormatter.localizedString(from: $0, style: .default)
+            }
 
-            Task { @MainActor in
+            Task {
                 do {
-                    try await SupabaseService.shared.signInWithApple(idToken: idToken, nonce: nonce)
-                    SupabaseService.shared.syncOnForeground(modelContext: modelContext)
+                    try await SupabaseService.shared.signInWithApple(
+                        idToken: idToken, nonce: nonce, fullName: fullName
+                    )
                 } catch {
-                    errorMessage = error.localizedDescription
+                    errorMessage = Self.sanitizeAuthError(error)
                 }
                 isLoading = false
             }
@@ -147,7 +148,7 @@ final class AuthViewModel {
 
         let trimmedEmail = email.trimmingCharacters(in: .whitespaces)
 
-        Task { @MainActor in
+        Task {
             // Server-side rate limit check
             let serverAllowed = await SupabaseService.shared.checkAuthRateLimit()
             guard serverAllowed else {
@@ -179,7 +180,6 @@ final class AuthViewModel {
                 failedAttemptCount = 0
                 cooldownExpiresAt = nil
                 cooldownTimer?.cancel()
-                SupabaseService.shared.syncOnForeground(modelContext: modelContext)
                 email = ""
                 password = ""
             } catch {
@@ -204,7 +204,7 @@ final class AuthViewModel {
         isLoading = true
         errorMessage = nil
 
-        Task { @MainActor in
+        Task {
             do {
                 try await SupabaseService.shared.resendConfirmation(email: signUpEmail_)
                 startResendCooldown()
@@ -218,7 +218,7 @@ final class AuthViewModel {
     private func startResendCooldown() {
         resendCooldownSeconds = 60
         resendCooldownTimer?.cancel()
-        resendCooldownTimer = Task { @MainActor in
+        resendCooldownTimer = Task {
             while resendCooldownSeconds > 0 {
                 try? await Task.sleep(for: .seconds(1))
                 resendCooldownSeconds -= 1
@@ -249,7 +249,7 @@ final class AuthViewModel {
         isLoading = true
         errorMessage = nil
 
-        Task { @MainActor in
+        Task {
             do {
                 try await SupabaseService.shared.resetPassword(email: trimmedEmail)
                 resetPasswordSent = true
@@ -271,7 +271,7 @@ final class AuthViewModel {
     private func startCooldown() {
         cooldownExpiresAt = Date().addingTimeInterval(Self.cooldownDuration)
         cooldownTimer?.cancel()
-        cooldownTimer = Task { @MainActor in
+        cooldownTimer = Task {
             while cooldownSecondsRemaining > 0 {
                 try? await Task.sleep(for: .seconds(1))
                 // Force observation update by touching the property
@@ -280,22 +280,6 @@ final class AuthViewModel {
             // Cooldown expired — reset
             failedAttemptCount = 0
             cooldownExpiresAt = nil
-        }
-    }
-
-    // MARK: - Sign Out
-
-    func signOut() {
-        isLoading = true
-        errorMessage = nil
-
-        Task { @MainActor in
-            do {
-                try await SupabaseService.shared.signOut()
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-            isLoading = false
         }
     }
 
@@ -321,6 +305,9 @@ final class AuthViewModel {
     // MARK: - Error Sanitization
 
     static func sanitizeAuthError(_ error: Error) -> String {
+        if let error = error as? URLError {
+            return AccountError(SyncFailure.from(urlError: error.code)).localizedDescription
+        }
         let message = error.localizedDescription.lowercased()
 
         if message.contains("invalid login credentials") || message.contains("invalid_credentials") {

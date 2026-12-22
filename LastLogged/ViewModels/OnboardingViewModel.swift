@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 import SwiftUI
 
+@MainActor
 @Observable
 final class OnboardingViewModel {
     private var modelContext: ModelContext
@@ -24,11 +25,8 @@ final class OnboardingViewModel {
     // MARK: - Fetch
 
     func fetchCategories() {
-        let descriptor = FetchDescriptor<TrackerCategory>(
-            sortBy: [SortDescriptor(\.sortOrder)]
-        )
         do {
-            categories = try modelContext.fetch(descriptor)
+            categories = try modelContext.fetch(TrackerStore.liveCategories())
         } catch {
             categories = []
         }
@@ -47,6 +45,15 @@ final class OnboardingViewModel {
 
     func isCategorySelected(_ category: TrackerCategory) -> Bool {
         selectedCategoryIds.contains(category.id)
+    }
+
+    // MARK: - Existing Account
+
+    /// The account brings its own trackers, so no starter items are created.
+    func continueWithExistingAccount() {
+        guard SupabaseService.shared.isSignedIn else { return }
+        onboardingCompleted = true
+        AnalyticsService.shared.trackOnboardingCompleted()
     }
 
     // MARK: - Complete Onboarding
@@ -72,7 +79,7 @@ final class OnboardingViewModel {
         do {
             try modelContext.save()
         } catch {
-            // Save failed silently
+            AnalyticsService.shared.trackError("onboarding_save", error: error)
         }
 
         // Schedule notifications for the newly created items
@@ -82,7 +89,7 @@ final class OnboardingViewModel {
         }
 
         // Trigger sync
-        SupabaseService.shared.scheduleSyncAfterWrite(modelContext: modelContext)
+        SupabaseService.shared.scheduleSync()
 
         onboardingCompleted = true
         AnalyticsService.shared.trackOnboardingCompleted()

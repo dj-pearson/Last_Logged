@@ -107,10 +107,8 @@ struct CancellationView: View {
     }
 
     private func computeStats() -> UserStats {
-        let logDescriptor = FetchDescriptor<CompletionLog>()
-        let itemDescriptor = FetchDescriptor<TrackerItem>(
-            predicate: #Predicate { !$0.isArchived }
-        )
+        let logDescriptor = TrackerStore.liveLogs()
+        let itemDescriptor = TrackerStore.activeTrackers()
 
         let logs = (try? modelContext.fetch(logDescriptor)) ?? []
         let items = (try? modelContext.fetch(itemDescriptor)) ?? []

@@ -2,6 +2,129 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "%lld changes haven't been backed up yet. Signing out removes your trackers from this device, so those changes would be lost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change hasn't been backed up yet. Signing out removes your trackers from this device, so that change would be lost."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes haven't been backed up yet. Signing out removes your trackers from this device, so those changes would be lost."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This device has %lld unsynced changes from the account that was signed in before. Nothing has been mixed together or uploaded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This device has %lld unsynced change from the account that was signed in before. Nothing has been mixed together or uploaded."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This device has %lld unsynced changes from the account that was signed in before. Nothing has been mixed together or uploaded."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "account.error.notAvailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This isn't available in this version of the app. Email support@lastlogged.com and we'll help."
+          }
+        }
+      }
+    },
+    "account.error.offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're offline. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "account.error.server": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Our server had a problem. Nothing was changed. Please try again in a few minutes."
+          }
+        }
+      }
+    },
+    "account.error.sessionExpired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your session has ended. Sign in again, then retry."
+          }
+        }
+      }
+    },
+    "account.error.typeDelete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type DELETE to confirm."
+          }
+        }
+      }
+    },
+    "account.notice.deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account and its data have been deleted."
+          }
+        }
+      }
+    },
+    "account.notice.signedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're signed out. Your trackers are safe in your account."
+          }
+        }
+      }
+    },
     "auth.error.appleCredentials": {
       "extractionState": "manual",
       "localizations": {
@@ -200,6 +323,28 @@
         }
       }
     },
+    "error.clearFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data couldn't be cleared. Please try again."
+          }
+        }
+      }
+    },
+    "error.saveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your change couldn't be saved. Please try again."
+          }
+        }
+      }
+    },
     "paywall.error.noSubscription": {
       "extractionState": "manual",
       "localizations": {
@@ -218,6 +363,107 @@
           "stringUnit": {
             "state": "translated",
             "value": "Product not available. Please try again later."
+          }
+        }
+      }
+    },
+    "sync.status.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't sync. We'll try again."
+          }
+        }
+      }
+    },
+    "sync.status.never": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not synced yet"
+          }
+        }
+      }
+    },
+    "sync.status.offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        }
+      }
+    },
+    "sync.status.offlinePending %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Offline, %lld change waiting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Offline, %lld changes waiting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sync.status.pending %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change waiting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes waiting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sync.status.syncing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing"
+          }
+        }
+      }
+    },
+    "sync.status.upToDate %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced %@"
           }
         }
       }
