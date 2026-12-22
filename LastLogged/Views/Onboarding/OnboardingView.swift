@@ -205,7 +205,7 @@ struct OnboardingView: View {
                     .padding(.top, 40)
 
                 VStack(spacing: 12) {
-                    Text("Keep it on your home screen")
+                    Text("Keep it on your Home Screen")
                         .font(.title.bold())
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)

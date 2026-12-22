@@ -148,7 +148,7 @@ struct AuthView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal)
                 .accessibilityLabel("Sign in with Apple")
-                .accessibilityHint("Use your Apple ID to sign in")
+                .accessibilityHint("Use your Apple Account to sign in")
 
                 // Apple makes the account on first use, so the agreement is stated here.
                 Text("By continuing with Apple you agree to our [Terms of Service](https://lastlogged.com/terms) and [Privacy Policy](https://lastlogged.com/privacy).")

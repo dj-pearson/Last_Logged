@@ -15,7 +15,7 @@ struct WidgetPromptView: View {
                     Text("Add the Widget")
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
-                    Text("See what's due and log it from your home screen.")
+                    Text("See what's due and log it from your Home Screen.")
                         .foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)
@@ -38,7 +38,7 @@ struct WidgetPromptView: View {
 struct WidgetSteps: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            row(1, "Touch and hold an empty spot on your home screen")
+            row(1, "Touch and hold an empty spot on your Home Screen")
             row(2, "Tap Edit, then Add Widget")
             row(3, "Search for Last Logged")
             row(4, "Pick a size and tap Add Widget")

@@ -62,7 +62,10 @@ final class ScreenshotTests: UITestCase {
         app.swipeUp()
         try save("settings-end\(suffix)")
 
+        // The website shows this one, so it holds what the free plan does.
         launch(["-demo", "trackers"])
+        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 60))
+        try save("home-free\(suffix)")
         tap(app.buttons["Settings"])
         let premium = app.buttons["See Premium"]
         for _ in 0..<4 where !premium.isHittable { app.swipeUp() }

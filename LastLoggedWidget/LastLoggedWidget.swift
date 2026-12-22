@@ -187,7 +187,7 @@ struct SmallWidgetView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .privacySensitive()
-            WidgetStatus(item: item, date: date).minimumScaleFactor(0.7)
+            WidgetStatus(item: item, date: date, lines: 2).minimumScaleFactor(0.8)
             if showsElapsed {
                 Text(ElapsedText.string(since: item.lastCompletedAt, now: date))
                     .font(.caption)
@@ -258,6 +258,7 @@ struct WidgetRowView: View {
 struct WidgetStatus: View {
     let item: OverdueItem
     let date: Date
+    var lines = 1
 
     var body: some View {
         Label {
@@ -268,7 +269,7 @@ struct WidgetStatus: View {
         .labelStyle(.titleAndIcon)
         .font(.caption)
         .foregroundStyle(item.urgencyLevel(at: date).color)
-        .lineLimit(1)
+        .lineLimit(lines)
     }
 }
 

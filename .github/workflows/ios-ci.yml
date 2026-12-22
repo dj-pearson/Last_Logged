@@ -72,6 +72,12 @@ jobs:
           [ -n "$PHONE" ] && [ -n "$PAD" ] || { echo "::error::No iPhone and iPad simulator available"; xcrun simctl list; exit 1; }
           echo "DESTINATION=platform=iOS Simulator,id=$PHONE" >> "$GITHUB_ENV"
           echo "IPAD=platform=iOS Simulator,id=$PAD" >> "$GITHUB_ENV"
+          # Some of the pictures go on the website and in the store.
+          for DEVICE in "$PHONE" "$PAD"; do
+            xcrun simctl bootstatus "$DEVICE" -b
+            xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 \
+              --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4
+          done
 
       - name: Cache SwiftPM
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
