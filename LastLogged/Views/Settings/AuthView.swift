@@ -11,6 +11,10 @@ struct AuthView: View {
     @State private var account = SupabaseService.shared
     @State private var isResolvingConflict = false
 
+    init(viewModel: AuthViewModel? = nil) {
+        _viewModel = State(initialValue: viewModel)
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -122,6 +126,7 @@ struct AuthView: View {
                         .foregroundStyle(Color.accentColor)
                     Text("Sign In to Sync")
                         .font(.title2.bold())
+                        .multilineTextAlignment(.center)
                     Text("Back up your data and access it across all your devices. Signing in is optional.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -168,10 +173,11 @@ struct AuthView: View {
                             Image(systemName: "envelope.fill")
                             Text("Continue with Email")
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(.fill.tertiary)
-                        .cornerRadius(10)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal)
@@ -182,8 +188,9 @@ struct AuthView: View {
                 // Error
                 if let error = viewModel.errorMessage {
                     Text(error)
-                        .foregroundStyle(.red)
-                        .font(.caption)
+                        .foregroundStyle(UrgencyLevel.overdue.color)
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
 
@@ -221,7 +228,7 @@ struct AuthView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.caption2)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(UrgencyLevel.overdue.color)
                     Text(emailError)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -241,7 +248,7 @@ struct AuthView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.caption2)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(UrgencyLevel.overdue.color)
                             Text(message)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -251,7 +258,7 @@ struct AuthView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.caption2)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(UrgencyLevel.onSchedule.color)
                             Text("Password meets requirements")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -294,10 +301,10 @@ struct AuthView: View {
             if viewModel.isLockedOut {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(UrgencyLevel.approaching.color)
                     Text("Try again in \(viewModel.cooldownSecondsRemaining)s")
                         .font(.subheadline)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(UrgencyLevel.approaching.color)
                 }
                 .padding(.horizontal)
             }
@@ -307,7 +314,7 @@ struct AuthView: View {
             } label: {
                 Text(viewModel.isSignUp ? "Create Account" : "Sign In")
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                    .frame(minHeight: 50)
             }
             .buttonStyle(.primary)
             .disabled(!viewModel.isFormValid || viewModel.isLoading || viewModel.isLockedOut)
@@ -369,11 +376,11 @@ struct AuthView: View {
                 if viewModel.resendCooldownSeconds > 0 {
                     Text("Resend in \(viewModel.resendCooldownSeconds)s")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                 } else {
                     Text("Resend Confirmation Email")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                 }
             }
             .buttonStyle(.bordered)
@@ -394,8 +401,9 @@ struct AuthView: View {
 
             if let error = viewModel.errorMessage {
                 Text(error)
-                    .foregroundStyle(.red)
-                    .font(.caption)
+                    .foregroundStyle(UrgencyLevel.overdue.color)
+                    .font(.subheadline)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal)
             }
 
@@ -413,7 +421,7 @@ struct AuthView: View {
                 // Success state
                 Image(systemName: "envelope.badge.fill")
                     .font(.system(size: 48))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(UrgencyLevel.onSchedule.color)
                     .padding(.top, 24)
 
                 Text("Check Your Email")
@@ -430,7 +438,7 @@ struct AuthView: View {
                 } label: {
                     Text("Back to Sign In")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                 }
                 .buttonStyle(.primary)
                 .padding(.horizontal)
@@ -474,10 +482,10 @@ struct AuthView: View {
                 if viewModel.isLockedOut {
                     HStack(spacing: 8) {
                         Image(systemName: "lock.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(UrgencyLevel.approaching.color)
                         Text("Try again in \(viewModel.cooldownSecondsRemaining)s")
                             .font(.subheadline)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(UrgencyLevel.approaching.color)
                     }
                 }
 
@@ -486,7 +494,7 @@ struct AuthView: View {
                 } label: {
                     Text("Send Reset Link")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                 }
                 .buttonStyle(.primary)
                 .disabled(!viewModel.isEmailValid || viewModel.isLoading || viewModel.isLockedOut)
@@ -510,7 +518,7 @@ struct AuthView: View {
         if let error = viewModel.errorMessage {
             Text(error)
                 .font(.subheadline)
-                .foregroundStyle(.red)
+                .foregroundStyle(UrgencyLevel.overdue.color)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
         }

@@ -76,6 +76,33 @@ final class SmokeTests: UITestCase {
         XCTAssertTrue(shared.waitForExistence(timeout: 20), "the share sheet doesn't show the file")
     }
 
+    /// Save is tapped while the number still has the keyboard.
+    func testATypedReminderIsSaved() {
+        launch("-demo", "trackers", "-demo-premium")
+        tap(app.buttons["Add Tracker"])
+        tap(app.buttons["New Tracker"])
+        let name = app.descendants(matching: .any)["tracker-name"].firstMatch
+        tap(name)
+        name.typeText("Aquarium Pump\n")
+        let number = app.textFields["reminder-number"]
+        for _ in 0..<3 where !number.isHittable { app.swipeUp() }
+        XCTAssertTrue(number.isHittable)
+        number.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        number.typeText(XCUIKeyboardKey.delete.rawValue + "4")
+        XCTAssertEqual(number.value as? String, "4")
+        tap(app.buttons["Save"])
+
+        let search = app.searchFields.firstMatch
+        tap(search)
+        search.typeText("Aquarium")
+        tap(row("Aquarium Pump"))
+        let interval = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Every 4 months' OR value CONTAINS 'Every 4 months'")
+        ).firstMatch
+        for _ in 0..<4 where !interval.exists { app.swipeUp() }
+        XCTAssertTrue(interval.waitForExistence(timeout: 10))
+    }
+
     func testHistoryCanBeCorrected() {
         launch("-demo", "trackers")
         tap(row("Haircut"))

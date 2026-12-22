@@ -96,10 +96,10 @@ struct SettingsView: View {
             Text("\(count) changes haven't been backed up yet. Signing out removes your trackers from this device, so those changes would be lost.")
         }
         .alert(
-            viewModel?.noticeMessage ?? "",
+            viewModel?.alertMessage ?? "",
             isPresented: Binding(
-                get: { viewModel?.noticeMessage != nil },
-                set: { if !$0 { viewModel?.noticeMessage = nil } }
+                get: { viewModel?.alertMessage != nil },
+                set: { if !$0 { viewModel?.dismissAlert() } }
             )
         ) {
             Button("OK") {}
@@ -110,10 +110,6 @@ struct SettingsView: View {
 
     private func settingsForm(viewModel: SettingsViewModel) -> some View {
         Form {
-            if let error = viewModel.lastError {
-                Section { ErrorNotice(message: error) { viewModel.lastError = nil } }
-            }
-
             accountSection(viewModel: viewModel)
             subscriptionSection(viewModel: viewModel)
             organizeSection

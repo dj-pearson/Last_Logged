@@ -57,6 +57,9 @@ final class PaywallModel {
         guard let offer = selectedOffer, !isBusy else { return }
         await run {
             switch try await purchases.purchase(offer.plan) {
+            case .purchased(.free):
+                // Paid, but the store hasn't connected it to Premium.
+                message = String(localized: "Your purchase went through, but Premium hasn't turned on yet. Try Restore Purchases in a few minutes.")
             case .purchased:
                 outcome = .purchased
                 AnalyticsService.shared.trackPaywallConverted()

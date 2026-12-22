@@ -110,10 +110,15 @@ final class PaywallTests: XCTestCase {
         XCTAssertEqual(model.outcome, .pending)
         XCTAssertNil(model.message)
 
+        client.outcome = .purchased(.free)
+        await model.buy()
+        XCTAssertNil(model.outcome, "nobody is told they have what they don't")
+        XCTAssertNotNil(model.message)
+
         client.outcome = .purchased(.premium)
         await model.buy()
         XCTAssertEqual(model.outcome, .purchased)
-        XCTAssertEqual(client.bought, [.annual, .annual, .annual])
+        XCTAssertEqual(client.bought, [.annual, .annual, .annual, .annual])
         XCTAssertFalse(model.isBusy)
     }
 

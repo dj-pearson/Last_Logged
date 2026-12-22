@@ -51,6 +51,14 @@ final class SettingsViewModel {
     var noticeMessage: String?
     var lastError: String?
 
+    /// Shown as an alert. The form is long, and what failed may be far from its top.
+    var alertMessage: String? { lastError ?? noticeMessage }
+
+    func dismissAlert() {
+        lastError = nil
+        noticeMessage = nil
+    }
+
     // MARK: - Navigation
 
     var showingPaywall = false

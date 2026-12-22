@@ -46,6 +46,13 @@ struct ReminderInterval: Equatable, Sendable {
         ReminderInterval(value: min(max(value, 1), unit.largestValue), unit: unit)
     }
 
+    /// For a text field. A number format would hand over what was typed only once the
+    /// field loses focus, and tapping Save doesn't take it away.
+    var typedValue: String {
+        get { value == 0 ? "" : String(value) }
+        set { value = newValue.compactMap(\.wholeNumberValue).prefix(5).reduce(0) { $0 * 10 + $1 } }
+    }
+
     var days: Int { clamped.value * unit.rawValue }
 
     /// "Every 2 years"

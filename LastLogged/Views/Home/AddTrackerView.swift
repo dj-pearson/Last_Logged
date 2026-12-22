@@ -112,7 +112,8 @@ struct AddTrackerView: View {
             Toggle("Remind Me", isOn: $hasReminder.animation()).tint(Color.accentColor)
             if hasReminder {
                 LabeledContent("Every") {
-                    TextField("Number", value: $reminderInterval.value, format: .number)
+                    TextField("Number", text: $reminderInterval.typedValue)
+                        .accessibilityIdentifier("reminder-number")
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Every how many")

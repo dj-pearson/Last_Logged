@@ -153,7 +153,42 @@ final class AuthViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isFormValid)
     }
 
+    func testAnOldPasswordThatBreaksTodaysRulesCanStillSignIn() {
+        viewModel.email = "user@example.com"
+        viewModel.password = "correct horse"
+        XCTAssertTrue(viewModel.isFormValid)
+        viewModel.isSignUp = true
+        viewModel.hasAgreedToTerms = true
+        XCTAssertFalse(viewModel.isFormValid)
+    }
+
     // MARK: - Rate limiting
+
+    func testOnlyWrongGuessesLeadToAWait() async throws {
+        let phone = try Phone(FakeDatabase())
+        let viewModel = AuthViewModel(account: phone.service)
+        viewModel.email = "user@example.com"
+        viewModel.password = "Passw0rdd"
+        func submit() async {
+            viewModel.submitEmailForm()
+            await wait { !viewModel.isLoading }
+        }
+
+        phone.gateway.signInFailure = URLError(.notConnectedToInternet)
+        for _ in 0..<6 { await submit() }
+        XCTAssertFalse(viewModel.isLockedOut)
+        XCTAssertNotNil(viewModel.errorMessage)
+
+        phone.gateway.signInFailure = ServerError(errorDescription: "Invalid login credentials")
+        for _ in 0..<4 { await submit() }
+        XCTAssertFalse(viewModel.isLockedOut)
+        await submit()
+        XCTAssertEqual(viewModel.cooldownSecondsRemaining, 30)
+        // The number on screen counts down by itself.
+        for _ in 0..<60 where viewModel.cooldownSecondsRemaining == 30 { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertLessThan(viewModel.cooldownSecondsRemaining, 30)
+        XCTAssertTrue(viewModel.isLockedOut)
+    }
 
     func testNoCooldownIsActiveInitially() {
         XCTAssertEqual(viewModel.cooldownSecondsRemaining, 0)

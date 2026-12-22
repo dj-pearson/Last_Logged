@@ -79,6 +79,19 @@ final class DisplayLogicTests: XCTestCase {
 
     func testIntervalsStayBetweenOneDayAndTenYears() {
         XCTAssertEqual(ReminderInterval(value: 0, unit: .weeks).days, 7)
+
+        // What a text field shows and hands back, key by key.
+        var typed = ReminderInterval(value: 3, unit: .days)
+        XCTAssertEqual(typed.typedValue, "3")
+        typed.typedValue = ""
+        XCTAssertEqual(typed.value, 0)
+        XCTAssertEqual(typed.typedValue, "")
+        typed.typedValue = "4x5"
+        XCTAssertEqual(typed.days, 45)
+        typed.typedValue = "\u{0661}\u{0662}" // 12 on an Arabic keyboard
+        XCTAssertEqual(typed.days, 12)
+        typed.typedValue = "99999999999999999999"
+        XCTAssertEqual(typed.days, 3650)
         XCTAssertEqual(ReminderInterval(value: -3, unit: .days).days, 1)
         XCTAssertEqual(ReminderInterval(value: 9_999_999_999_999_999, unit: .years).days, 3650)
         XCTAssertEqual(ReminderInterval(value: 200, unit: .months).days, 3630)

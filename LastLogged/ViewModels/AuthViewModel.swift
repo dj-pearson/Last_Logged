@@ -29,13 +29,9 @@ final class AuthViewModel {
     private static let cooldownDuration: TimeInterval = 30
 
     private var failedAttemptCount = 0
-    private var cooldownExpiresAt: Date?
     private var cooldownTimer: Task<Void, Never>?
 
-    var cooldownSecondsRemaining: Int {
-        guard let expiresAt = cooldownExpiresAt else { return 0 }
-        return max(0, Int(expiresAt.timeIntervalSinceNow.rounded(.up)))
-    }
+    private(set) var cooldownSecondsRemaining = 0
 
     var isLockedOut: Bool {
         cooldownSecondsRemaining > 0
@@ -61,12 +57,17 @@ final class AuthViewModel {
     var emailValidationMessage: String? {
         let trimmed = email.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
-        return isEmailValid ? nil : "Enter a valid email address"
+        return isEmailValid ? nil : String(localized: "Enter a valid email address")
     }
 
     var isFormValid: Bool {
-        isEmailValid && isPasswordValid && (!isSignUp || hasAgreedToTerms)
+        guard isEmailValid else { return false }
+        // Today's rules are for new passwords. An older one may break them and still work.
+        return isSignUp ? isPasswordValid && hasAgreedToTerms : password.count >= Self.shortestPassword
     }
+
+    /// Supabase's own default minimum. Nothing shorter can be right.
+    private static let shortestPassword = 6
 
     var isPasswordValid: Bool {
         password.count >= 8
@@ -187,13 +188,16 @@ final class AuthViewModel {
                 }
                 // Success — reset rate limiting
                 failedAttemptCount = 0
-                cooldownExpiresAt = nil
                 cooldownTimer?.cancel()
+                cooldownSecondsRemaining = 0
                 email = ""
                 password = ""
             } catch where Self.isUnconfirmed(error) {
                 // The password was right. What's missing is the email link.
                 showConfirmation(for: trimmedEmail, justSent: false)
+            } catch let error as URLError {
+                // The server never saw it, so it isn't a wrong guess.
+                errorMessage = Self.sanitizeAuthError(error)
             } catch {
                 failedAttemptCount += 1
                 if failedAttemptCount >= Self.maxFailedAttempts {
@@ -249,6 +253,7 @@ final class AuthViewModel {
         resendCooldownTimer = Task {
             while resendCooldownSeconds > 0 {
                 try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
                 resendCooldownSeconds -= 1
             }
         }
@@ -287,6 +292,8 @@ final class AuthViewModel {
                 try await account.resetPassword(email: trimmedEmail)
                 resetPasswordSent = true
                 startResendCooldown()
+            } catch let error as URLError {
+                errorMessage = Self.sanitizeAuthError(error)
             } catch {
                 failedAttemptCount += 1
                 if failedAttemptCount >= Self.maxFailedAttempts {
@@ -309,17 +316,18 @@ final class AuthViewModel {
     // MARK: - Cooldown
 
     private func startCooldown() {
-        cooldownExpiresAt = Date().addingTimeInterval(Self.cooldownDuration)
+        let end = Date().addingTimeInterval(Self.cooldownDuration)
+        cooldownSecondsRemaining = Int(Self.cooldownDuration)
         cooldownTimer?.cancel()
         cooldownTimer = Task {
             while cooldownSecondsRemaining > 0 {
                 try? await Task.sleep(for: .seconds(1))
-                // Force observation update by touching the property
-                _ = cooldownSecondsRemaining
+                guard !Task.isCancelled else { return }
+                // From the clock, because the app may have been asleep in between.
+                cooldownSecondsRemaining = max(0, Int(end.timeIntervalSinceNow.rounded(.up)))
             }
-            // Cooldown expired — reset
             failedAttemptCount = 0
-            cooldownExpiresAt = nil
+            errorMessage = nil
         }
     }
 
@@ -351,28 +359,28 @@ final class AuthViewModel {
         let message = error.localizedDescription.lowercased()
 
         if message.contains("invalid login credentials") || message.contains("invalid_credentials") {
-            return "Incorrect email or password. Please try again."
+            return String(localized: "Incorrect email or password. Please try again.")
         }
         if message.contains("email not confirmed") {
-            return "Please confirm your email address before signing in. Check your inbox."
+            return String(localized: "Please confirm your email address before signing in. Check your inbox.")
         }
         if message.contains("user already registered") || message.contains("already been registered") {
-            return "An account with this email already exists. Try signing in instead."
+            return String(localized: "An account with this email already exists. Try signing in instead.")
         }
         if message.contains("email rate limit") || message.contains("rate limit") {
-            return "Too many requests. Please wait a moment and try again."
+            return String(localized: "Too many requests. Please wait a moment and try again.")
         }
         if message.contains("network") || message.contains("connection") || message.contains("offline") {
-            return "Network error. Please check your connection and try again."
+            return String(localized: "Network error. Please check your connection and try again.")
         }
         if message.contains("weak password") || message.contains("password") {
-            return "Password does not meet requirements. Please use a stronger password."
+            return String(localized: "Password does not meet requirements. Please use a stronger password.")
         }
         if message.contains("signup is disabled") {
-            return "Sign up is currently unavailable. Please try again later."
+            return String(localized: "Sign up is currently unavailable. Please try again later.")
         }
 
         // Generic fallback — never expose raw error
-        return "Something went wrong. Please try again."
+        return String(localized: "Something went wrong. Please try again.")
     }
 }

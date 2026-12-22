@@ -154,6 +154,13 @@ final class ScreenTests: XCTestCase {
     func testSettingsAndAccount() async throws {
         try await show("settings", SettingsView())
         try await show("account", AuthView())
+        let signUp = AuthViewModel()
+        signUp.showingEmailForm = true
+        signUp.isSignUp = true
+        signUp.email = "someone@example"
+        signUp.password = "short"
+        signUp.errorMessage = AuthViewModel.sanitizeAuthError(URLError(.notConnectedToInternet))
+        try await show("account-sign-up", AuthView(viewModel: signUp))
         try await show("reminder-offer", ReminderOfferView())
     }
 
