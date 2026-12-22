@@ -134,7 +134,13 @@ struct SettingsView: View {
 
     private func accountSection(viewModel: SettingsViewModel) -> some View {
         Section("Account") {
-            if viewModel.isSignedIn {
+            if SupabaseService.shared.accountConflict != nil {
+                Button {
+                    viewModel.showingAuth = true
+                } label: {
+                    Label("Finish Signing In", systemImage: "exclamationmark.icloud")
+                }
+            } else if viewModel.isSignedIn {
                 HStack {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.title2)

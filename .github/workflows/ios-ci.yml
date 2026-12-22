@@ -93,7 +93,7 @@ jobs:
       - name: Check that Secrets.xcconfig overrides the example
         run: |
           cp LastLogged/Config/Secrets.xcconfig "$RUNNER_TEMP/secrets.bak"
-          echo 'EDGE_FUNCTIONS_URL = https:$()//override.invalid' >> LastLogged/Config/Secrets.xcconfig
+          echo 'EDGE_FUNCTIONS_URL = https:/$()/override.invalid' >> LastLogged/Config/Secrets.xcconfig
           VALUE=$(xcodebuild -showBuildSettings -project "$PROJECT" -target "$SCHEME" -configuration Release 2>/dev/null \
             | sed -n 's/^ *EDGE_FUNCTIONS_URL = //p' | head -1)
           cp "$RUNNER_TEMP/secrets.bak" LastLogged/Config/Secrets.xcconfig

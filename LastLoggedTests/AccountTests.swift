@@ -173,6 +173,12 @@ final class AccountTests: XCTestCase {
         XCTAssertFalse(phone.service.isSignedIn)
         XCTAssertEqual(try phone.trackers().count, 1)
 
+        // Plain Sign Out is just as careful.
+        await phone.signIn(b)
+        let result = await phone.service.signOut()
+        XCTAssertEqual(result, .done)
+        XCTAssertEqual(try phone.trackers().count, 1)
+
         await phone.signIn(b)
         await phone.service.resolveConflictByReplacing()
         await phone.service.sync()

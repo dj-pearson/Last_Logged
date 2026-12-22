@@ -223,10 +223,15 @@ final class SupabaseService {
     /// Works offline. The account's data leaves this device, so unsent changes are
     /// sent first, and if they can't be the user is asked before losing them.
     func signOut(discardingUnsent: Bool = false) async -> SignOutResult {
+        guard accountConflict == nil else {
+            // The stored data belongs to someone else. Leave it alone.
+            await resolveConflictByKeeping()
+            return .done
+        }
         debounceTask?.cancel()
         if discardingUnsent {
             syncTask?.cancel()
-        } else if accountConflict == nil {
+        } else {
             await sync()
             refreshCounts()
             if unsentCount > 0 { return .unsentChanges(unsentCount) }
@@ -243,7 +248,7 @@ final class SupabaseService {
 
     /// Throws `AccountError`. Nothing local changes unless the server confirms.
     func deleteAccount() async throws {
-        guard edge.baseURL != nil else { throw AccountError.notAvailable }
+        guard edge.baseURL != nil, accountConflict == nil else { throw AccountError.notAvailable }
         do {
             try await edge.deleteAccount(accessToken: try await gateway.accessToken())
         } catch let failure as SyncFailure {
