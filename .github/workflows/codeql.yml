@@ -1,0 +1,143 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 5 * * 2'
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CODEQL_CONFIG: |
+    paths-ignore:
+      - '**/node_modules/**'
+      - '**/dist/**'
+
+jobs:
+  analyze:
+    name: Analyze ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          # Kotlin has no build-free mode; the extractor watches the compiler.
+          - language: java-kotlin
+            build-mode: manual
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        if: matrix.language == 'java-kotlin'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config: ${{ env.CODEQL_CONFIG }}
+
+      # Build cache and daemon off, so every file really is compiled where the
+      # extractor can see it.
+      - name: Build the Android app
+        if: matrix.language == 'java-kotlin'
+        working-directory: android
+        run: |
+          cp local.properties.example local.properties
+          printf '\nsdk.dir=%s\n' "$ANDROID_SDK_ROOT" >> local.properties
+          ./gradlew --no-daemon --no-build-cache --rerun-tasks compileDebugKotlin
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  # Swift needs a macOS build, about ten times the cost of the others, so a pull
+  # request pays for it only when Swift code changed.
+  swift-changes:
+    name: Look for Swift changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -z "$BASE_REF" ] || ! git diff --quiet "origin/$BASE_REF...HEAD" -- \
+              LastLogged LastLoggedWidget LastLogged.xcodeproj .github/workflows/codeql.yml; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  swift:
+    name: Analyze swift
+    needs: swift-changes
+    if: needs.swift-changes.outputs.run == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | grep -vi beta | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "::error::No Xcode 26 on this runner"; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          cp LastLogged/Config/Secrets.example.xcconfig LastLogged/Config/Secrets.xcconfig
+
+      # Packages are resolved first so CodeQL times and traces only our build.
+      - name: Resolve packages
+        run: |
+          xcodebuild -resolvePackageDependencies -project LastLogged.xcodeproj -scheme LastLogged \
+            -derivedDataPath "$RUNNER_TEMP/dd"
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: swift
+          build-mode: manual
+
+      - name: Build the iOS app
+        run: |
+          xcodebuild build -project LastLogged.xcodeproj -scheme LastLogged \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -quiet
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:swift
