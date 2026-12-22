@@ -2,6 +2,8 @@ package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,10 +53,12 @@ class SecureStorageService @Inject constructor(
 
     // --- Biometric Lock ---
 
-    fun getBiometricEnabled(): Boolean = prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+    private val _biometricEnabled by lazy { MutableStateFlow(prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)) }
+    val biometricEnabled: StateFlow<Boolean> get() = _biometricEnabled
 
     fun setBiometricEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply()
+        _biometricEnabled.value = enabled
     }
 
     // --- Onboarding ---
@@ -96,6 +100,7 @@ class SecureStorageService @Inject constructor(
 
     fun clearAll() {
         prefs.edit().clear().apply()
+        _biometricEnabled.value = false
     }
 
     // --- Generic Access ---

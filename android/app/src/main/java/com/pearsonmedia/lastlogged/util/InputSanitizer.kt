@@ -4,7 +4,7 @@ object InputSanitizer {
 
     const val MAX_TRACKER_NAME = 100
     const val MAX_CATEGORY_NAME = 50
-    const val MAX_NOTES = 500
+    const val MAX_NOTES = 2000
 
     fun sanitize(text: String, maxLength: Int): String {
         return text
@@ -19,7 +19,12 @@ object InputSanitizer {
 
     fun sanitizeCategoryName(text: String): String = sanitize(text, MAX_CATEGORY_NAME)
 
-    fun sanitizeNotes(text: String): String = sanitize(text, MAX_NOTES)
+    /** Notes keep their line breaks. */
+    fun sanitizeNotes(text: String): String = text.lines()
+        .joinToString("\n") { sanitize(it, MAX_NOTES) }
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+        .take(MAX_NOTES)
 
     fun remainingCharacters(text: String, maxLength: Int): Int {
         return maxLength - text.length

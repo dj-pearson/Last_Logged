@@ -108,6 +108,7 @@ class SupabaseService @Inject constructor(
         client.auth.resetPasswordForEmail(email, redirectUrl = RESET_PASSWORD_URL)
     }
 
+    /** No redirect to pass: the email template builds its link from the server's SITE_URL. */
     suspend fun resendConfirmation(email: String) {
         client.auth.resendEmail(OtpType.Email.SIGNUP, email)
     }

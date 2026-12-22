@@ -16,7 +16,8 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("tracker_item_id")]
+    // Both columns: history, totals and the streak all read one tracker by time.
+    indices = [Index("tracker_item_id", "completed_at")]
 )
 data class CompletionLog(
     @PrimaryKey

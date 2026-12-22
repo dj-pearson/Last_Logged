@@ -9,7 +9,13 @@ import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.service.AccountService
+import com.pearsonmedia.lastlogged.service.AuthenticationResult
 import com.pearsonmedia.lastlogged.service.BiometricService
+import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.service.NotificationService
+import com.pearsonmedia.lastlogged.service.ReminderScheduler
+import com.pearsonmedia.lastlogged.ui.components.CancellationStats
+import androidx.fragment.app.FragmentActivity
 import com.pearsonmedia.lastlogged.service.DeleteAccountResult
 import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.service.SecureStorageService
@@ -18,6 +24,7 @@ import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import com.pearsonmedia.lastlogged.service.SyncService
 import com.pearsonmedia.lastlogged.service.SyncUiState
+import com.pearsonmedia.lastlogged.util.AppLog
 import com.pearsonmedia.lastlogged.util.DataExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,6 +50,10 @@ data class SettingsUiState(
     val defaultReminderMinute: Int = 0,
     val biometricLockEnabled: Boolean = false,
     val biometricAvailable: Boolean = false,
+    val biometricError: String? = null,
+    /** Reminders are on here but Android won't show them. */
+    val notificationsBlocked: Boolean = false,
+    val cancellation: CancellationStats? = null,
     val successSoundEnabled: Boolean = false,
     val appVersion: String = "",
     val appBuildNumber: Int = 0,
@@ -70,6 +81,8 @@ class SettingsViewModel @Inject constructor(
     private val revenueCatService: RevenueCatService,
     private val secureStorageService: SecureStorageService,
     private val biometricService: BiometricService,
+    private val reminderScheduler: ReminderScheduler,
+    private val notificationService: NotificationService,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -87,6 +100,9 @@ class SettingsViewModel @Inject constructor(
             revenueCatService.tier.collect { _uiState.value = _uiState.value.copy(subscriptionTier = it) }
         }
         viewModelScope.launch {
+            biometricService.isEnabled.collect { _uiState.value = _uiState.value.copy(biometricLockEnabled = it) }
+        }
+        viewModelScope.launch {
             syncService.uiState.collect { _uiState.value = _uiState.value.copy(sync = it) }
         }
     }
@@ -100,11 +116,17 @@ class SettingsViewModel @Inject constructor(
                 remindersEnabled = secureStorageService.getRemindersEnabled(),
                 defaultReminderHour = secureStorageService.getDefaultReminderHour(),
                 defaultReminderMinute = secureStorageService.getDefaultReminderMinute(),
-                biometricLockEnabled = biometricService.isEnabled,
-                biometricAvailable = biometricService.canUseBiometricOrDeviceCredential,
                 successSoundEnabled = secureStorageService.getSuccessSoundEnabled()
             )
         } catch (_: Exception) { }
+    }
+
+    /** Things the user can change in Android's own settings and come back from. */
+    fun onResume() {
+        _uiState.value = _uiState.value.copy(
+            biometricAvailable = biometricService.isAvailable,
+            notificationsBlocked = _uiState.value.remindersEnabled && !notificationService.canNotify()
+        )
     }
 
     private fun observeAuthState() {
@@ -118,7 +140,11 @@ class SettingsViewModel @Inject constructor(
 
     fun toggleReminders(enabled: Boolean) {
         secureStorageService.setRemindersEnabled(enabled)
-        _uiState.value = _uiState.value.copy(remindersEnabled = enabled)
+        _uiState.value = _uiState.value.copy(
+            remindersEnabled = enabled,
+            notificationsBlocked = enabled && !notificationService.canNotify()
+        )
+        reminderScheduler.requestReschedule()
     }
 
     fun setDefaultReminderTime(hour: Int, minute: Int) {
@@ -128,11 +154,36 @@ class SettingsViewModel @Inject constructor(
             defaultReminderHour = hour,
             defaultReminderMinute = minute
         )
+        reminderScheduler.requestReschedule()
     }
 
-    fun toggleBiometricLock(enabled: Boolean) {
-        biometricService.setEnabled(enabled)
-        _uiState.value = _uiState.value.copy(biometricLockEnabled = enabled)
+    /** The switch moves only once the user has proved who they are. */
+    fun toggleBiometricLock(activity: FragmentActivity, enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(biometricError = null)
+        biometricService.setEnabled(activity, enabled) { result ->
+            _uiState.value = _uiState.value.copy(
+                biometricError = when (result) {
+                    is AuthenticationResult.Failed -> result.message
+                    AuthenticationResult.NothingEnrolled -> context.getString(R.string.lock_nothing_enrolled)
+                    else -> null
+                }
+            )
+        }
+    }
+
+    fun explainCancellation() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                cancellation = CancellationStats(
+                    activeTrackers = repository.getActiveItemCount(),
+                    hiddenEntries = repository.countLogsBeyond(FreeTierLimits.MAX_HISTORY_PER_ITEM)
+                )
+            )
+        }
+    }
+
+    fun closeCancellation() {
+        _uiState.value = _uiState.value.copy(cancellation = null)
     }
 
     fun toggleSuccessSound(enabled: Boolean) {
@@ -176,9 +227,10 @@ class SettingsViewModel @Inject constructor(
                     exportedFileUri = uri
                 )
             } catch (e: Exception) {
+                AppLog.w("SettingsViewModel", "Data action failed", e)
                 _uiState.value = _uiState.value.copy(
                     isExporting = false,
-                    error = context.getString(R.string.error_export_failed, e.message.orEmpty())
+                    error = context.getString(R.string.error_export_failed)
                 )
             }
         }
@@ -200,9 +252,10 @@ class SettingsViewModel @Inject constructor(
                 repository.clearAllData()
                 _uiState.value = _uiState.value.copy(isClearing = false)
             } catch (e: Exception) {
+                AppLog.w("SettingsViewModel", "Data action failed", e)
                 _uiState.value = _uiState.value.copy(
                     isClearing = false,
-                    error = context.getString(R.string.error_clear_data_failed, e.message.orEmpty())
+                    error = context.getString(R.string.error_clear_data_failed)
                 )
             }
         }

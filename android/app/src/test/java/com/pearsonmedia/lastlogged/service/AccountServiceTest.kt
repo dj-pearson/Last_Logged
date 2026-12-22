@@ -55,7 +55,7 @@ class AccountServiceTest {
     private val analytics = mockk<AnalyticsService>(relaxed = true)
     private val storage = mockk<SecureStorageService>(relaxed = true)
     private val widget = mockk<WidgetUpdater>(relaxed = true)
-    private val repository = TrackerRepository(db, widget) {}
+    private val repository = TrackerRepository(db, widget, { true }) {}
 
     private val deletions = mutableListOf<HttpRequestData>()
     private var deletionReplies = ArrayDeque<HttpStatusCode?>()

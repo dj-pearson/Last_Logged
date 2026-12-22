@@ -1,5 +1,6 @@
 package com.pearsonmedia.lastlogged.util
 
+import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,6 +37,9 @@ object TimeFormatUtil {
 
     /** [NONE] is a tracker without a reminder: it can't be due. */
     enum class UrgencyLevel { NONE, GOOD, DUE_SOON, OVERDUE }
+
+    fun isOverdue(item: TrackerItem): Boolean =
+        urgencyLevel(item.lastCompletedAt, item.reminderIntervalDays) == UrgencyLevel.OVERDUE
 
     fun urgencyLevel(lastCompletedAt: Long?, reminderIntervalDays: Int?): UrgencyLevel {
         if (reminderIntervalDays == null) return UrgencyLevel.NONE

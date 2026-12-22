@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import com.pearsonmedia.lastlogged.BuildConfig
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.data.repository.TrackerQuota
 import com.pearsonmedia.lastlogged.util.AppLog
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.LogLevel
@@ -20,6 +21,8 @@ import com.revenuecat.purchases.interfaces.PurchaseCallback
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
 import com.revenuecat.purchases.interfaces.UpdatedCustomerInfoListener
+import com.revenuecat.purchases.models.Period
+import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.StoreTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +37,6 @@ enum class SubscriptionTier { FREE, PREMIUM, LIFETIME }
 object FreeTierLimits {
     const val MAX_TRACKERS = 5
     const val MAX_HISTORY_PER_ITEM = 10
-    const val MAX_WIDGET_ITEMS = 1
 }
 
 enum class PlanPeriod { MONTHLY, ANNUAL, LIFETIME, OTHER }
@@ -45,8 +47,25 @@ data class PackageInfo(
     val period: PlanPeriod,
     val title: String,
     val price: String,
-    val description: String
+    val description: String,
+    /** The annual price spread over its months, formatted by the store. */
+    val pricePerMonth: String? = null,
+    /** Set only when Google Play says this customer can still have it. */
+    val intro: IntroOffer? = null
 )
+
+enum class PeriodUnit { DAY, WEEK, MONTH, YEAR }
+
+data class OfferPeriod(val count: Int, val unit: PeriodUnit)
+
+sealed interface IntroOffer {
+    val period: OfferPeriod
+
+    data class FreeTrial(override val period: OfferPeriod) : IntroOffer
+
+    /** [price] is charged for each [period], [cycles] times. */
+    data class LowerPrice(val price: String, override val period: OfferPeriod, val cycles: Int) : IntroOffer
+}
 
 sealed interface PlansState {
     data object Loading : PlansState
@@ -68,7 +87,7 @@ enum class PurchaseOutcome { PURCHASED, PENDING, RESTORED, NOTHING_TO_RESTORE }
 class RevenueCatService @Inject constructor(
     @ApplicationContext private val context: Context,
     private val secureStorageService: SecureStorageService
-) {
+) : TrackerQuota {
     companion object {
         private const val TAG = "RevenueCatService"
         private const val PLACEHOLDER_KEY = "placeholder-key"
@@ -187,7 +206,10 @@ class RevenueCatService @Inject constructor(
                                 period = periodOf(pkg.packageType, pkg.product.id),
                                 title = pkg.product.title,
                                 price = pkg.product.price.formatted,
-                                description = pkg.product.description
+                                description = pkg.product.description,
+                                pricePerMonth = pkg.product.pricePerMonth()?.formatted
+                                    .takeIf { periodOf(pkg.packageType, pkg.product.id) == PlanPeriod.ANNUAL },
+                                intro = introOf(pkg.product)
                             )
                         }
                     )
@@ -212,6 +234,28 @@ class RevenueCatService @Inject constructor(
             PRODUCT_LIFETIME -> PlanPeriod.LIFETIME
             else -> PlanPeriod.OTHER
         }
+    }
+
+    /**
+     * What a purchase of this product would really start with. Google Play returns only
+     * offers the customer is eligible for, and `defaultOption` is the one a purchase uses.
+     */
+    private fun introOf(product: StoreProduct): IntroOffer? {
+        val option = product.defaultOption ?: return null
+        option.freePhase?.let { phase ->
+            return phase.billingPeriod.toOfferPeriod()?.let { IntroOffer.FreeTrial(it) }
+        }
+        val phase = option.introPhase ?: return null
+        val period = phase.billingPeriod.toOfferPeriod() ?: return null
+        return IntroOffer.LowerPrice(phase.price.formatted, period, phase.billingCycleCount ?: 1)
+    }
+
+    private fun Period.toOfferPeriod(): OfferPeriod? = when (unit) {
+        Period.Unit.DAY -> OfferPeriod(value, PeriodUnit.DAY)
+        Period.Unit.WEEK -> OfferPeriod(value, PeriodUnit.WEEK)
+        Period.Unit.MONTH -> OfferPeriod(value, PeriodUnit.MONTH)
+        Period.Unit.YEAR -> OfferPeriod(value, PeriodUnit.YEAR)
+        Period.Unit.UNKNOWN -> null
     }
 
     fun purchase(activity: Activity, packageIdentifier: String) {
@@ -301,13 +345,8 @@ class RevenueCatService @Inject constructor(
         )
     }
 
-    fun canCreateTracker(currentCount: Int): Boolean {
-        return _isPremium.value || currentCount < FreeTierLimits.MAX_TRACKERS
-    }
-
-    fun getHistoryLimit(): Int {
-        return if (_isPremium.value) Int.MAX_VALUE else FreeTierLimits.MAX_HISTORY_PER_ITEM
-    }
+    override fun canCreateTracker(activeTrackers: Int): Boolean =
+        _isPremium.value || activeTrackers < FreeTierLimits.MAX_TRACKERS
 
     fun dismissError() {
         _error.value = null

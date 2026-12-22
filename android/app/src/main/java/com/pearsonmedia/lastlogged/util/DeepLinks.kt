@@ -1,5 +1,6 @@
 package com.pearsonmedia.lastlogged.util
 
+import android.content.Intent
 import android.net.Uri
 
 /**
@@ -21,6 +22,39 @@ object DeepLinks {
 
         /** Open the app with no further routing. */
         data object Home : Target
+
+        /** Home, showing only what's overdue. */
+        data object Overdue : Target
+
+        /** The plans, from the widget. */
+        data object Premium : Target
+    }
+
+    const val OVERDUE_URI = "$SCHEME://overdue"
+    const val PREMIUM_URI = "$SCHEME://premium"
+
+    private const val KEY_TYPE = "type"
+    private const val KEY_TRACKER_ID = "tracker_id"
+    private const val TYPE_DIGEST = "reminder_digest"
+
+    /**
+     * Where an intent that started the app wants to go. The system puts a push
+     * message's data in the extras when the user taps one it displayed itself.
+     */
+    fun parse(intent: Intent?): Target? = parse(intent?.data) ?: intent?.extras?.let { extras ->
+        fromMessage(listOf(KEY_TYPE, KEY_TRACKER_ID).associateWith { extras.getString(it).orEmpty() })
+    }
+
+    /** The data part of a push message from the edge service. */
+    fun fromMessage(data: Map<String, String>): Target? =
+        data[KEY_TRACKER_ID]?.let(::trackerTarget)
+            ?: Target.Overdue.takeIf { data[KEY_TYPE] == TYPE_DIGEST }
+
+    fun uriFor(target: Target): String = when (target) {
+        is Target.TrackerDetail -> trackerUri(target.trackerId)
+        Target.Home -> "$SCHEME://open"
+        Target.Overdue -> OVERDUE_URI
+        Target.Premium -> PREMIUM_URI
     }
 
     fun trackerUri(trackerId: String): String = "$SCHEME://tracker/$trackerId"
@@ -40,6 +74,8 @@ object DeepLinks {
                 when (uri.host?.lowercase()) {
                     "tracker" -> segments.firstOrNull()?.let(::trackerTarget)
                     "open" -> Target.Home
+                    "overdue" -> Target.Overdue
+                    "premium" -> Target.Premium
                     else -> null
                 }
             }

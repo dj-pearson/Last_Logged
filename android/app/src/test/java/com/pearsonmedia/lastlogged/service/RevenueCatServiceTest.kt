@@ -19,6 +19,9 @@ import com.revenuecat.purchases.interfaces.PurchaseCallback
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
 import com.revenuecat.purchases.interfaces.UpdatedCustomerInfoListener
+import com.revenuecat.purchases.models.Period
+import com.revenuecat.purchases.models.PricingPhase
+import com.revenuecat.purchases.models.SubscriptionOption
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -82,7 +85,7 @@ class RevenueCatServiceTest {
         }.orEmpty()
     }
 
-    private fun pkg(id: String, type: PackageType, productId: String, amount: String): Package = mockk {
+    private fun pkg(id: String, type: PackageType, productId: String, amount: String, option: SubscriptionOption? = null, perMonth: String? = null): Package = mockk {
         every { identifier } returns id
         every { packageType } returns type
         every { presentedOfferingContext } returns mockk(relaxed = true)
@@ -92,6 +95,8 @@ class RevenueCatServiceTest {
             every { description } returns ""
             every { purchasingData } returns mockk(relaxed = true)
             every { price.formatted } returns amount
+            every { defaultOption } returns option
+            every { pricePerMonth(any()) } returns perMonth?.let { mockk { every { formatted } returns it } }
         }
     }
 
@@ -243,11 +248,46 @@ class RevenueCatServiceTest {
         verify { purchases.logOut(any()) }
     }
 
+    private fun phase(amount: String, period: String, cycles: Int): PricingPhase = mockk {
+        every { price.formatted } returns amount
+        every { billingPeriod } returns Period.create(period)
+        every { billingCycleCount } returns cycles
+    }
+
+    @Test
+    fun `trials and lower prices come only from an offer the store makes`() {
+        val trial = mockk<SubscriptionOption> {
+            every { freePhase } returns phase("Free", "P1W", 1)
+            every { introPhase } returns null
+        }
+        val lower = mockk<SubscriptionOption> {
+            every { freePhase } returns null
+            every { introPhase } returns phase("0,99 EUR", "P1M", 3)
+        }
+        val plain = mockk<SubscriptionOption> {
+            every { freePhase } returns null
+            every { introPhase } returns null
+        }
+        offer(
+            pkg("a", PackageType.ANNUAL, "premium_annual", "24,99 EUR", trial, perMonth = "2,08 EUR"),
+            pkg("m", PackageType.MONTHLY, "premium_monthly", "3,99 EUR", lower, perMonth = "3,99 EUR"),
+            pkg("n", PackageType.MONTHLY, "premium_monthly", "3,99 EUR", plain)
+        )
+        service.configure("key")
+        val plans = (service.plans.value as PlansState.Ready).plans.associateBy { it.identifier }
+        assertEquals(IntroOffer.FreeTrial(OfferPeriod(1, PeriodUnit.WEEK)), plans.getValue("a").intro)
+        assertEquals("2,08 EUR", plans.getValue("a").pricePerMonth)
+        assertEquals(
+            IntroOffer.LowerPrice("0,99 EUR", OfferPeriod(1, PeriodUnit.MONTH), 3), plans.getValue("m").intro
+        )
+        assertNull("a monthly plan has no monthly equivalent", plans.getValue("m").pricePerMonth)
+        assertNull(plans.getValue("n").intro)
+    }
+
     @Test
     fun `free limits follow the contract`() {
         assertTrue(service.canCreateTracker(4))
         assertFalse(service.canCreateTracker(5))
-        assertEquals(10, service.getHistoryLimit())
         service.updateTier(SubscriptionTier.LIFETIME)
         assertTrue(service.canCreateTracker(500))
     }

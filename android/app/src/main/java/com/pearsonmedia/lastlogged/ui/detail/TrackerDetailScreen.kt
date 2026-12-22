@@ -54,26 +54,36 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.data.repository.LogStats
+import com.pearsonmedia.lastlogged.ui.components.LogFeedback
+import com.pearsonmedia.lastlogged.ui.components.LogSheet
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextAlign
 import com.pearsonmedia.lastlogged.ui.theme.UrgencyColors
 import com.pearsonmedia.lastlogged.util.TimeFormatUtil
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
+import android.text.format.DateUtils
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackerDetailScreen(
-    trackerId: String,
     onNavigateBack: () -> Unit,
+    onNavigateHome: () -> Unit,
+    onNavigateToPaywall: () -> Unit,
     onNavigateToEdit: () -> Unit,
     viewModel: TrackerDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-    LaunchedEffect(trackerId) {
-        viewModel.loadTracker(trackerId)
-    }
+    val undoableLogId by viewModel.undoableLogId.collectAsState()
+    val error by viewModel.error.collectAsState()
+    var showLogSheet by rememberSaveable { mutableStateOf(false) }
 
     val urgency = uiState.item?.let {
         TimeFormatUtil.urgencyLevel(it.lastCompletedAt, it.reminderIntervalDays)
@@ -108,7 +118,7 @@ fun TrackerDetailScreen(
                 LargeTopAppBar(
                     title = {
                         Text(
-                            text = uiState.item?.name ?: "Tracker Detail",
+                            text = uiState.item?.name.orEmpty(),
                             fontWeight = FontWeight.Bold
                         )
                     },
@@ -121,8 +131,10 @@ fun TrackerDetailScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = onNavigateToEdit) {
-                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                        if (uiState.item != null) {
+                            IconButton(onClick = onNavigateToEdit) {
+                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.largeTopAppBarColors(
@@ -136,16 +148,21 @@ fun TrackerDetailScreen(
         floatingActionButton = {
             if (uiState.item != null) {
                 ExtendedFloatingActionButton(
-                    onClick = { viewModel.logNow() },
+                    onClick = { viewModel.log() },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text(stringResource(R.string.log_now), fontWeight = FontWeight.SemiBold) },
-                    containerColor = urgencyColor,
-                    contentColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             }
+        },
+        snackbarHost = {
+            LogFeedback(undoableLogId, error, onUndo = viewModel::undo, onDismissError = viewModel::dismissError)
         }
     ) { padding ->
-        if (uiState.isLoading) {
+        if (uiState.isMissing) {
+            NotFound(onNavigateHome, Modifier.padding(padding))
+        } else if (uiState.isLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -175,6 +192,12 @@ fun TrackerDetailScreen(
                             stats = uiState.stats,
                             urgencyColor = urgencyColor
                         )
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = { showLogSheet = true },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) { Text(stringResource(R.string.log_with_details)) }
                     }
                 }
 
@@ -211,9 +234,70 @@ fun TrackerDetailScreen(
                             tint = urgencyColor
                         )
                     }
+                    if (uiState.hiddenEntries > 0) {
+                        item {
+                            HiddenHistory(uiState.hiddenEntries, onNavigateToPaywall)
+                        }
+                    }
+                    if (uiState.hasOlder) {
+                        item {
+                            // Reaching the end asks for the next page.
+                            LaunchedEffect(uiState.logs.size) { viewModel.loadOlder() }
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showLogSheet) {
+        LogSheet(
+            trackerName = uiState.item?.name.orEmpty(),
+            onDismiss = { showLogSheet = false },
+            onLog = { completedAt, notes ->
+                viewModel.log(completedAt, notes)
+                showLogSheet = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun NotFound(onNavigateHome: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            stringResource(R.string.tracker_not_found_title),
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.tracker_not_found_body),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onNavigateHome) { Text(stringResource(R.string.go_home)) }
+    }
+}
+
+@Composable
+private fun HiddenHistory(count: Int, onNavigateToPaywall: () -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text(
+            pluralStringResource(R.plurals.history_hidden, count, count),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        TextButton(onClick = onNavigateToPaywall) { Text(stringResource(R.string.see_full_history)) }
     }
 }
 
@@ -266,7 +350,7 @@ private fun HeroSummary(
 
 @Composable
 private fun StatsRow(
-    stats: DetailStats,
+    stats: LogStats,
     urgencyColor: Color
 ) {
     Row(
@@ -279,21 +363,23 @@ private fun StatsRow(
             modifier = Modifier.weight(1f),
             icon = Icons.Outlined.LocalFireDepartment,
             label = stringResource(R.string.stat_streak),
-            value = if (stats.streak > 0) stats.streak.toString() else "—",
+            value = stats.streak.toString(),
             accent = urgencyColor
         )
         StatCard(
             modifier = Modifier.weight(1f),
             icon = Icons.Outlined.TaskAlt,
             label = stringResource(R.string.stat_total_logs),
-            value = stats.totalLogs.toString(),
+            value = stats.total.toString(),
             accent = MaterialTheme.colorScheme.primary
         )
         StatCard(
             modifier = Modifier.weight(1f),
             icon = Icons.Outlined.Schedule,
             label = stringResource(R.string.stat_avg_interval),
-            value = stats.avgIntervalDays?.let { "${it}d" } ?: "—",
+            value = stats.averageIntervalDays
+                ?.let { pluralStringResource(R.plurals.length_days, it, it) }
+                ?: stringResource(R.string.stat_none),
             accent = MaterialTheme.colorScheme.secondary
         )
     }
@@ -341,10 +427,6 @@ private fun StatCard(
             )
         }
     }
-}
-
-private val timelineFormatter: SimpleDateFormat by lazy {
-    SimpleDateFormat("EEE, MMM d • h:mm a", Locale.getDefault())
 }
 
 @Composable
@@ -402,7 +484,12 @@ private fun TimelineEntry(
                 .padding(vertical = 8.dp)
         ) {
             Text(
-                text = timelineFormatter.format(Date(timestamp)),
+                text = DateUtils.formatDateTime(
+                    LocalContext.current,
+                    timestamp,
+                    DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL or
+                        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface

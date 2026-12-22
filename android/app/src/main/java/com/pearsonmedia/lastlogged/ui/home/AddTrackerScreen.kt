@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -50,31 +51,47 @@ import com.pearsonmedia.lastlogged.util.InputSanitizer
 @Composable
 fun AddTrackerScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToPaywall: () -> Unit,
     editingTrackerId: String?,
     viewModel: AddTrackerViewModel = hiltViewModel()
 ) {
     val categories by viewModel.categories.collectAsState()
     val isEditing = editingTrackerId != null
 
-    var name by remember { mutableStateOf("") }
-    var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    // Saved, so the form survives a visit to the plans and a rotation.
+    var name by rememberSaveable { mutableStateOf("") }
+    var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     // Every tracker has a category, so a new one starts in the first.
     val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
         ?: categories.firstOrNull().takeIf { !isEditing }
-    var reminderEnabled by remember { mutableStateOf(true) }
-    var reminderDays by remember { mutableIntStateOf(30) }
+    var reminderEnabled by rememberSaveable { mutableStateOf(true) }
+    var reminderDays by rememberSaveable { mutableIntStateOf(30) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
-    var isSaved by remember { mutableStateOf(false) }
+    val saveState by viewModel.saveState.collectAsState()
+    val isSaving = saveState == SaveState.SAVING || saveState == SaveState.SAVED
+    LaunchedEffect(saveState) {
+        when (saveState) {
+            SaveState.SAVED -> onNavigateBack()
+            SaveState.LIMIT_REACHED -> {
+                viewModel.onLimitShown()
+                onNavigateToPaywall()
+            }
+            else -> Unit
+        }
+    }
+
+    var loaded by rememberSaveable { mutableStateOf(false) }
 
     // Load existing tracker data for editing
     LaunchedEffect(editingTrackerId) {
-        if (editingTrackerId != null) {
+        if (editingTrackerId != null && !loaded) {
             viewModel.loadTracker(editingTrackerId)?.let { item ->
                 name = item.name
                 selectedCategoryId = item.categoryId
                 reminderEnabled = item.reminderIntervalDays != null
                 item.reminderIntervalDays?.let { reminderDays = it }
             }
+            loaded = true
         }
     }
 
@@ -188,22 +205,26 @@ fun AddTrackerScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
+            if (saveState == SaveState.FAILED) {
+                Text(
+                    text = stringResource(R.string.error_save_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
+
             // Save button
             Button(
                 onClick = {
-                    if (!isSaved) {
-                        isSaved = true
-                        val sanitizedName = InputSanitizer.sanitizeTrackerName(name)
-                        val interval = reminderDays.takeIf { reminderEnabled }
-                        if (isEditing && editingTrackerId != null) {
-                            viewModel.updateTracker(editingTrackerId, sanitizedName, selectedCategory?.id, interval)
-                        } else {
-                            viewModel.createTracker(sanitizedName, selectedCategory?.id, interval)
-                        }
-                        onNavigateBack()
-                    }
+                    viewModel.save(
+                        editingId = editingTrackerId,
+                        name = InputSanitizer.sanitizeTrackerName(name),
+                        categoryId = selectedCategory?.id,
+                        reminderDays = reminderDays.takeIf { reminderEnabled }
+                    )
                 },
-                enabled = isFormValid && !isSaved,
+                enabled = isFormValid && !isSaving,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(if (isEditing) R.string.save_changes else R.string.create_tracker))

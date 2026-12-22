@@ -71,3 +71,14 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         )
     }
 }
+
+/** One index over both columns: a tracker's history, totals and streak are all read by time. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS `index_completion_logs_tracker_item_id`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_completion_logs_tracker_item_id_completed_at` " +
+                "ON `completion_logs` (`tracker_item_id`, `completed_at`)"
+        )
+    }
+}

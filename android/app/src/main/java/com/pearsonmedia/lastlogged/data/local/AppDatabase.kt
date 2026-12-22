@@ -21,7 +21,7 @@ import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
         TrackerCategory::class,
         SyncState::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -46,6 +46,6 @@ abstract class AppDatabase : RoomDatabase() {
          * so Room re-exports `app/schemas/…/<version>.json`, commit that JSON, and
          * add a case to `AppDatabaseMigrationTest`.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }

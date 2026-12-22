@@ -1,19 +1,17 @@
 package com.pearsonmedia.lastlogged.ui.home
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.R
-import com.pearsonmedia.lastlogged.data.local.entity.CompletionLog
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
-import com.pearsonmedia.lastlogged.service.SuccessSoundService
+import com.pearsonmedia.lastlogged.data.repository.TrackerQuota
+import com.pearsonmedia.lastlogged.service.NotificationService
 import com.pearsonmedia.lastlogged.service.SyncService
+import com.pearsonmedia.lastlogged.ui.components.LogRecorder
 import com.pearsonmedia.lastlogged.util.StreakUtil
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,11 +21,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-data class UndoState(
-    val logId: String,
-    val trackerItemId: String
-)
 
 data class MilestoneEvent(
     val trackerName: String,
@@ -39,15 +32,15 @@ data class MilestoneEvent(
 class HomeViewModel @Inject constructor(
     private val repository: TrackerRepository,
     private val syncService: SyncService,
-    private val successSoundService: SuccessSoundService,
-    @ApplicationContext private val context: Context
+    private val quota: TrackerQuota,
+    private val notificationService: NotificationService,
+    private val recorder: LogRecorder
 ) : ViewModel() {
 
-    private val _undoState = MutableStateFlow<UndoState?>(null)
-    val undoState: StateFlow<UndoState?> = _undoState.asStateFlow()
+    val undoableLogId: StateFlow<String?> = recorder.undoableLogId
+    val error: StateFlow<String?> = recorder.error
 
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
+    private val permissionAnswered = MutableStateFlow(false)
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -65,80 +58,50 @@ class HomeViewModel @Inject constructor(
 
     fun clearMilestone() { _milestoneEvent.value = null }
 
-    val trackerItems: StateFlow<List<TrackerItem>> = repository.getActiveItems()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Null until the database has answered, so an empty list always means no trackers. */
+    val trackerItems: StateFlow<List<TrackerItem>?> = repository.getActiveItems()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val categories: StateFlow<List<TrackerCategory>> = repository.getAllCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val itemsByCategory: StateFlow<Map<TrackerCategory?, List<TrackerItem>>> =
-        combine(trackerItems, categories) { items, cats ->
-            val catMap = cats.associateBy { it.id }
-            items.groupBy { item -> item.categoryId?.let { catMap[it] } }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    /** Whether to explain notifications now: there's a reminder, and nobody has asked yet. */
+    val askForNotifications: StateFlow<Boolean> = combine(trackerItems, permissionAnswered) { items, answered ->
+        !answered && items.orEmpty().any { it.reminderIntervalDays != null } &&
+            notificationService.shouldAskForPermission()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun onNotificationsAnswered() {
+        notificationService.markPermissionAsked()
+        permissionAnswered.value = true
+    }
+
+    /** False sends the user to the plans instead. The repository has the final say. */
+    fun canAddTracker(): Boolean = quota.canCreateTracker(trackerItems.value.orEmpty().size)
 
     fun logCompletion(item: TrackerItem, completedAt: Long? = null, notes: String? = null) {
         viewModelScope.launch {
-            try {
-                val log = if (completedAt != null) {
-                    repository.logCompletionAt(item.id, completedAt, notes)
-                } else {
-                    repository.logCompletion(item.id, notes)
-                }
-                _undoState.value = UndoState(
-                    logId = log.id,
-                    trackerItemId = item.id
+            val log = recorder.log(item.id, completedAt, notes) ?: return@launch
+            StreakUtil.milestoneFor(repository.getLogCountForTracker(item.id))?.let { milestone ->
+                _milestoneEvent.value = MilestoneEvent(
+                    trackerName = item.name,
+                    milestone = milestone,
+                    label = StreakUtil.labelFor(milestone)
                 )
-
-                // Optional opt-in success chime (off by default, respects silent mode).
-                successSoundService.playIfEnabled()
-
-                // Check for streak milestone (3/7/14/30/100 total logs)
-                val count = repository.getLogCountForTracker(item.id)
-                StreakUtil.milestoneFor(count)?.let { milestone ->
-                    _milestoneEvent.value = MilestoneEvent(
-                        trackerName = item.name,
-                        milestone = milestone,
-                        label = StreakUtil.labelFor(milestone)
-                    )
-                }
-
-                // Auto-dismiss undo after 4 seconds
-                delay(4000)
-                if (_undoState.value?.logId == log.id) {
-                    _undoState.value = null
-                }
-            } catch (e: Exception) {
-                _error.value = context.getString(R.string.error_log_failed, e.message.orEmpty())
             }
+            recorder.expireUndo(log.id)
         }
     }
 
     fun undoLastLog() {
-        val state = _undoState.value ?: return
-        viewModelScope.launch {
-            try {
-                repository.deleteLog(state.logId)
-                _undoState.value = null
-            } catch (e: Exception) {
-                _error.value = context.getString(R.string.error_undo_failed, e.message.orEmpty())
-            }
-        }
+        viewModelScope.launch { recorder.undo() }
     }
 
     fun archiveItem(item: TrackerItem) {
-        viewModelScope.launch {
-            try {
-                repository.archiveItem(item.id)
-            } catch (e: Exception) {
-                _error.value = context.getString(R.string.error_archive_failed, e.message.orEmpty())
-            }
-        }
+        viewModelScope.launch { recorder.attempt(R.string.error_archive_failed) { repository.archiveItem(item.id) } }
     }
 
-    fun dismissError() {
-        _error.value = null
-    }
+    fun dismissError() = recorder.dismissError()
 
     /** Pull-to-refresh: spins until the pass ends. Problems show in Settings. */
     fun refresh() {

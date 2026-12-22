@@ -9,12 +9,14 @@ import com.pearsonmedia.lastlogged.data.local.dao.SyncDao
 import com.pearsonmedia.lastlogged.data.local.dao.TrackerCategoryDao
 import com.pearsonmedia.lastlogged.data.local.dao.TrackerItemDao
 import com.pearsonmedia.lastlogged.data.repository.LocalChangeListener
+import com.pearsonmedia.lastlogged.data.repository.TrackerQuota
 import com.pearsonmedia.lastlogged.data.sync.SupabaseSyncRemote
 import com.pearsonmedia.lastlogged.data.sync.SyncEngine
 import com.pearsonmedia.lastlogged.data.sync.SyncRemote
 import com.pearsonmedia.lastlogged.service.AnalyticsService
 import com.pearsonmedia.lastlogged.service.AuthGateway
 import com.pearsonmedia.lastlogged.service.EdgeFunctionsClient
+import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.service.SecureSessionManager
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import com.pearsonmedia.lastlogged.service.SyncService
@@ -125,4 +127,7 @@ interface AppBindings {
 
     @Binds
     fun bindLocalChangeListener(impl: SyncService): LocalChangeListener
+
+    @Binds
+    fun bindTrackerQuota(impl: RevenueCatService): TrackerQuota
 }

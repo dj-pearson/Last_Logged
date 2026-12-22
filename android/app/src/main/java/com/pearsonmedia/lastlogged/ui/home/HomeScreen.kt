@@ -1,16 +1,9 @@
 package com.pearsonmedia.lastlogged.ui.home
 
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,7 +44,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Surface
@@ -75,8 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -87,6 +77,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.ui.components.LogFeedback
+import com.pearsonmedia.lastlogged.ui.components.LogSheet
+import com.pearsonmedia.lastlogged.ui.components.NotificationRationale
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.ui.theme.UrgencyColors
@@ -100,17 +96,23 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToAddTracker: () -> Unit,
     onNavigateToDetail: (String) -> Unit,
-    onNavigateToEditTracker: (String) -> Unit,
+    onNavigateToTemplates: () -> Unit,
+    onNavigateToPaywall: () -> Unit,
     onNavigateToAuth: () -> Unit,
+    overdueOnly: Boolean = false,
+    onShowAll: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
-    val itemsByCategory by viewModel.itemsByCategory.collectAsState()
-    val undoState by viewModel.undoState.collectAsState()
+    val trackers by viewModel.trackerItems.collectAsState()
+    val categories by viewModel.categories.collectAsState()
+    val undoableLogId by viewModel.undoableLogId.collectAsState()
+    val askForNotifications by viewModel.askForNotifications.collectAsState()
     val error by viewModel.error.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val sessionExpired by viewModel.sessionExpired.collectAsState()
     val milestone by viewModel.milestoneEvent.collectAsState()
     var showAddMenu by remember { mutableStateOf(false) }
+    val addTracker = { if (viewModel.canAddTracker()) onNavigateToAddTracker() else onNavigateToPaywall() }
     var quickLogItem by remember { mutableStateOf<TrackerItem?>(null) }
     val reduceMotion = AccessibilityUtil.rememberReduceMotion()
     val pullState = rememberPullToRefreshState()
@@ -148,7 +150,14 @@ fun HomeScreen(
                                 text = { Text(stringResource(R.string.new_tracker)) },
                                 onClick = {
                                     showAddMenu = false
-                                    onNavigateToAddTracker()
+                                    addTracker()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.add_from_templates)) },
+                                onClick = {
+                                    showAddMenu = false
+                                    onNavigateToTemplates()
                                 }
                             )
                         }
@@ -166,6 +175,21 @@ fun HomeScreen(
                 .padding(padding)
         ) {
             if (sessionExpired) SessionExpiredBanner(onSignIn = onNavigateToAuth)
+            if (overdueOnly) {
+                FilterChip(
+                    selected = true,
+                    onClick = onShowAll,
+                    label = { Text(stringResource(R.string.overdue_filter)) },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.overdue_filter_clear),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = viewModel::refresh,
@@ -181,10 +205,23 @@ fun HomeScreen(
                     )
                 }
             ) {
-                if (itemsByCategory.isEmpty() || itemsByCategory.values.all { it.isEmpty() }) {
+                val all = trackers
+                val shown = all.orEmpty().filter { !overdueOnly || TimeFormatUtil.isOverdue(it) }
+                val categoriesById = categories.associateBy { it.id }
+                val itemsByCategory = shown.groupBy { categoriesById[it.categoryId] }
+                if (all == null) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                } else if (all.isEmpty()) {
                     EmptyState(
-                        onAddTracker = onNavigateToAddTracker,
+                        onAddTracker = addTracker,
+                        onAddFromTemplates = onNavigateToTemplates,
                         modifier = Modifier.align(Alignment.Center)
+                    )
+                } else if (shown.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.nothing_overdue),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.align(Alignment.Center).padding(32.dp)
                     )
                 } else {
                     LazyColumn(
@@ -223,56 +260,30 @@ fun HomeScreen(
                     )
                 }
 
-                // Undo Snackbar
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = undoState != null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                ) {
-                    Snackbar(
-                        action = {
-                            TextButton(onClick = { viewModel.undoLastLog() }) {
-                                Text(stringResource(R.string.undo), color = MaterialTheme.colorScheme.inversePrimary)
-                            }
-                        }
-                    ) {
-                        Text(stringResource(R.string.logged_message))
-                    }
-                }
-
-                // Quick-log bottom sheet (long-press on a tracker row)
-                quickLogItem?.let { item ->
-                    QuickLogSheet(
-                        item = item,
-                        onDismiss = { quickLogItem = null },
-                        onConfirm = { completedAt, notes ->
-                            viewModel.logCompletion(item, completedAt = completedAt, notes = notes)
-                            quickLogItem = null
-                        }
-                    )
-                }
-
-                // Error Snackbar
-                error?.let { errorMessage ->
-                    Snackbar(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(16.dp),
-                        action = {
-                            TextButton(onClick = { viewModel.dismissError() }) {
-                                Text(stringResource(R.string.dismiss))
-                            }
-                        }
-                    ) {
-                        Text(errorMessage)
-                    }
-                }
+                LogFeedback(
+                    undoableLogId = undoableLogId,
+                    error = error,
+                    onUndo = viewModel::undoLastLog,
+                    onDismissError = viewModel::dismissError,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
     }
+
+    // Long-press on a tracker
+    quickLogItem?.let { item ->
+        LogSheet(
+            trackerName = item.name,
+            onDismiss = { quickLogItem = null },
+            onLog = { completedAt, notes ->
+                viewModel.logCompletion(item, completedAt, notes)
+                quickLogItem = null
+            }
+        )
+    }
+
+    if (askForNotifications) NotificationRationale(onAnswered = viewModel::onNotificationsAnswered)
 }
 
 /** The account's data is still here, but nothing syncs until the user signs in again. */
@@ -345,8 +356,6 @@ private fun TrackerRow(
     onLongClick: () -> Unit,
     onArchive: () -> Unit
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
     val indication = androidx.compose.foundation.LocalIndication.current
     val palette = urgencyPaletteFor(item.lastCompletedAt, item.reminderIntervalDays)
     val elapsedText = TimeFormatUtil.elapsedTimeString(item.lastCompletedAt)
@@ -487,7 +496,6 @@ private fun TrackerRow(
                     onClick = {
                         onLog()
                         showSuccess = true
-                        performLogHaptic(context, view)
                     },
                     modifier = Modifier
                         .size(52.dp)
@@ -506,32 +514,10 @@ private fun TrackerRow(
     }
 }
 
-/**
- * Richer haptic for log action. Uses HapticFeedbackConstants.CONFIRM on API 30+,
- * falls back to a short Vibrator one-shot on older devices.
- */
-private fun performLogHaptic(context: android.content.Context, view: android.view.View) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        return
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val vibratorManager = context.getSystemService(VibratorManager::class.java)
-        vibratorManager?.defaultVibrator?.vibrate(
-            VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE)
-        )
-    } else {
-        @Suppress("DEPRECATION")
-        val vibrator = context.getSystemService(Vibrator::class.java)
-        vibrator?.vibrate(
-            VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE)
-        )
-    }
-}
-
 @Composable
 private fun EmptyState(
     onAddTracker: () -> Unit,
+    onAddFromTemplates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -572,112 +558,7 @@ private fun EmptyState(
             Spacer(modifier = Modifier.width(8.dp))
             Text(stringResource(R.string.empty_state_cta))
         }
-    }
-}
-
-/**
- * Quick-log bottom sheet: long-press a tracker row to log with optional
- * custom completion time and notes, without leaving the home screen.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QuickLogSheet(
-    item: TrackerItem,
-    onDismiss: () -> Unit,
-    onConfirm: (completedAt: Long, notes: String?) -> Unit
-) {
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(
-        skipPartiallyExpanded = true
-    )
-    val context = LocalContext.current
-    val view = LocalView.current
-    var notes by remember { mutableStateOf("") }
-    var completedAt by remember { mutableStateOf(System.currentTimeMillis()) }
-    var showDatePicker by remember { mutableStateOf(false) }
-
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
-            Text(
-                text = item.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.quick_log_title),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Date row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.quick_log_when), style = MaterialTheme.typography.labelLarge)
-                Spacer(modifier = Modifier.width(12.dp))
-                androidx.compose.material3.AssistChip(
-                    onClick = { showDatePicker = true },
-                    label = { Text(TimeFormatUtil.formatDate(completedAt)) }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            androidx.compose.material3.OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(stringResource(R.string.quick_log_notes_label)) },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                maxLines = 4
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            androidx.compose.material3.Button(
-                onClick = {
-                    performLogHaptic(context, view)
-                    onConfirm(completedAt, notes.ifBlank { null })
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Icon(Icons.Default.Check, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.quick_log_submit), fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-
-        if (showDatePicker) {
-            val datePickerState = androidx.compose.material3.rememberDatePickerState(
-                initialSelectedDateMillis = completedAt
-            )
-            androidx.compose.material3.DatePickerDialog(
-                onDismissRequest = { showDatePicker = false },
-                confirmButton = {
-                    TextButton(onClick = {
-                        datePickerState.selectedDateMillis?.let { completedAt = it }
-                        showDatePicker = false
-                    }) { Text(stringResource(R.string.ok)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) }
-                }
-            ) {
-                androidx.compose.material3.DatePicker(state = datePickerState)
-            }
-        }
+        TextButton(onClick = onAddFromTemplates) { Text(stringResource(R.string.add_from_templates)) }
     }
 }
 

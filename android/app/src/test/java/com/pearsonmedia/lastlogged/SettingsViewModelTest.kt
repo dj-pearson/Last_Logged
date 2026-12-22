@@ -3,7 +3,11 @@ package com.pearsonmedia.lastlogged
 import android.content.Context
 import com.pearsonmedia.lastlogged.service.AccountService
 import com.pearsonmedia.lastlogged.service.DeleteAccountResult
+import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.service.NotificationService
 import com.pearsonmedia.lastlogged.service.RevenueCatService
+import com.pearsonmedia.lastlogged.ui.components.CancellationStats
+import io.mockk.verify
 import com.pearsonmedia.lastlogged.service.SignOutResult
 import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.service.SupabaseService
@@ -33,9 +37,12 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
 
+    private val notifications = mockk<NotificationService>(relaxed = true) { every { canNotify() } returns false }
+    private val repository = mockk<TrackerRepository>(relaxed = true)
     private val tier = MutableStateFlow(SubscriptionTier.FREE)
     private val sync = MutableStateFlow(SyncUiState())
     private val account = mockk<AccountService>()
+    private val scheduler = mockk<com.pearsonmedia.lastlogged.service.ReminderScheduler>(relaxed = true)
     private val context = mockk<Context>(relaxed = true) {
         every { getString(any()) } answers { "string-${firstArg<Int>()}" }
     }
@@ -46,7 +53,7 @@ class SettingsViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         viewModel = SettingsViewModel(
-            repository = mockk(relaxed = true),
+            repository = repository,
             supabaseService = mockk<SupabaseService> {
                 every { isSignedIn } returns MutableStateFlow(true)
                 every { currentUserEmail } returns MutableStateFlow("a@example.com")
@@ -55,7 +62,11 @@ class SettingsViewModelTest {
             syncService = mockk<SyncService>(relaxed = true) { every { uiState } returns sync },
             revenueCatService = mockk<RevenueCatService> { every { tier } returns this@SettingsViewModelTest.tier },
             secureStorageService = mockk(relaxed = true),
-            biometricService = mockk(relaxed = true),
+            biometricService = mockk(relaxed = true) {
+                every { isEnabled } returns MutableStateFlow(false)
+            },
+            reminderScheduler = scheduler,
+            notificationService = notifications,
             context = context
         )
     }
@@ -70,6 +81,28 @@ class SettingsViewModelTest {
         assertTrue(state.isPremium)
         sync.value = SyncUiState(problem = SyncProblem.NO_RESPONSE)
         assertEquals(SyncProblem.NO_RESPONSE, state.sync.problem)
+    }
+
+    @Test
+    fun `reminder settings reschedule and say when Android blocks them`() {
+        viewModel.toggleReminders(true)
+        verify(exactly = 1) { scheduler.requestReschedule() }
+        assertTrue(state.notificationsBlocked)
+        viewModel.toggleReminders(false)
+        assertFalse(state.notificationsBlocked)
+        viewModel.setDefaultReminderTime(18, 30)
+        verify(exactly = 3) { scheduler.requestReschedule() }
+        assertEquals(18 to 30, state.defaultReminderHour to state.defaultReminderMinute)
+    }
+
+    @Test
+    fun `the cancellation text is counted from the database`() {
+        coEvery { repository.getActiveItemCount() } returns 8
+        coEvery { repository.countLogsBeyond(10) } returns 41
+        viewModel.explainCancellation()
+        assertEquals(CancellationStats(8, 41), state.cancellation)
+        viewModel.closeCancellation()
+        assertNull(state.cancellation)
     }
 
     @Test

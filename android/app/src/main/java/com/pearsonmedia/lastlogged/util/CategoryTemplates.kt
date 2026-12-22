@@ -6,7 +6,18 @@ data class TrackerTemplate(
     val reminderIntervalDays: Int
 )
 
+/** A template picked by the user, with the starter category it belongs to. */
+data class TemplateChoice(val category: String, val template: TrackerTemplate) {
+    /** Templates have no id, so a tracker counts as added while it keeps the name. */
+    fun matches(trackerName: String): Boolean = template.name.equals(trackerName.trim(), ignoreCase = true)
+}
+
 object CategoryTemplates {
+
+    val all: List<TemplateChoice>
+        get() = defaultCategories.flatMap { category ->
+            templatesFor(category.name).map { TemplateChoice(category.name, it) }
+        }
 
     val defaultCategories = listOf(
         CategoryTemplate("Home Maintenance", "home", "#4f46e5"),

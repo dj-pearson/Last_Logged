@@ -85,6 +85,27 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun `version 2 gets the index that serves history in date order`() = runBlocking {
+        createVersion(2).close()
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, NAME)
+            .addMigrations(*AppDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val indexes = mutableListOf<String>()
+            // Opening validates the whole schema against version 3.
+            room.openHelper.writableDatabase
+                .query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'completion_logs'")
+                .use { while (it.moveToNext()) indexes += it.getString(0) }
+            assertTrue(indexes.toString(), "index_completion_logs_tracker_item_id_completed_at" in indexes)
+            assertTrue(indexes.toString(), "index_completion_logs_tracker_item_id" !in indexes)
+        } finally {
+            room.close()
+            context.deleteDatabase(NAME)
+        }
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

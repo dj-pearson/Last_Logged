@@ -20,7 +20,7 @@ class TestPhone(private val server: FakeSupabase, var clock: Long = 1_767_000_00
     val db = inMemoryDatabase()
     var changes = 0
     val conflicts = mutableListOf<String>()
-    val repository = TrackerRepository(db, mockk(relaxed = true)) { changes++ }.also { it.clock = { clock } }
+    val repository = TrackerRepository(db, mockk(relaxed = true), { true }) { changes++ }.also { it.clock = { clock } }
     val engine = SyncEngine(
         db = db,
         remote = server.remote,

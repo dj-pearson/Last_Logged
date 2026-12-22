@@ -4,8 +4,31 @@ import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.service.RevenueCatService
+import com.pearsonmedia.lastlogged.service.SubscriptionTier
+import com.pearsonmedia.lastlogged.service.SyncUiState
+import com.pearsonmedia.lastlogged.sync.inMemoryDatabase
+import com.pearsonmedia.lastlogged.ui.components.LogRecorder
+import com.pearsonmedia.lastlogged.ui.home.HomeViewModel
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.runner.RunWith
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,9 +36,17 @@ import java.util.UUID
 
 /**
  * Tests for HomeViewModel logic (grouping, sorting, urgency calculation).
- * Uses plain unit tests without Hilt injection.
+ * Built by hand, without Hilt.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
 class HomeViewModelTest {
+
+    @Before
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
 
     private fun createItem(
         name: String,
@@ -135,14 +166,60 @@ class HomeViewModelTest {
         assertTrue(grouped.isEmpty())
     }
 
+    /** The real repository, database and plan check, with only the paywall's own state faked. */
+    private class Fixture {
+        val db = inMemoryDatabase()
+        val plan = RevenueCatService(mockk(relaxed = true), mockk(relaxed = true))
+        val repository = TrackerRepository(db, mockk(relaxed = true), plan) { }
+        val viewModel = HomeViewModel(
+            repository,
+            mockk(relaxed = true) { every { uiState } returns MutableStateFlow(SyncUiState()) },
+            plan,
+            mockk(relaxed = true),
+            LogRecorder(repository, mockk(relaxed = true), mockk(relaxed = true) { every { getString(any()) } returns "error" })
+        )
+    }
+
     @Test
-    fun `free tier limit check works`() {
-        // The contract's free tier is five trackers.
-        val maxTrackers = FreeTierLimits.MAX_TRACKERS
-        assertEquals(5, maxTrackers)
-        assertEquals(true, 0 < maxTrackers)   // can create
-        assertEquals(true, 4 < maxTrackers)   // can create
-        assertEquals(false, 5 < maxTrackers)  // at limit
-        assertEquals(false, 6 < maxTrackers)  // over limit
+    fun `add opens the paywall at the free limit and the form after upgrading`() = runBlocking {
+        with(Fixture()) {
+            val collecting = launch(Dispatchers.Default) { viewModel.trackerItems.collect { } }
+            suspend fun waitFor(count: Int) =
+                withTimeout(5_000) { viewModel.trackerItems.first { it?.size == count } }
+
+            repeat(FreeTierLimits.MAX_TRACKERS - 1) { repository.createItem("Tracker $it", null, 30, "air") }
+            waitFor(4)
+            assertTrue(viewModel.canAddTracker())
+            repository.createItem("Fifth", null, 30, "air")
+            waitFor(5)
+            assertFalse(viewModel.canAddTracker())
+            plan.updateTier(SubscriptionTier.PREMIUM)
+            assertTrue(viewModel.canAddTracker())
+
+            // After a downgrade nothing is lost, but there's no room for more.
+            repository.createItem("Sixth", null, 30, "air")
+            plan.updateTier(SubscriptionTier.FREE)
+            waitFor(6)
+            assertFalse(viewModel.canAddTracker())
+            collecting.cancel()
+            db.close()
+        }
+    }
+
+    @Test
+    fun `undo is offered for four seconds and a failed log says so`() = runBlocking {
+        with(Fixture()) {
+            val item = repository.createItem("Filter", null, 30, "air")
+            viewModel.logCompletion(item)
+            withTimeout(5_000) { viewModel.undoableLogId.first { it != null } }
+            viewModel.undoLastLog()
+            withTimeout(5_000) { repository.observeItem(item.id).first { it?.lastCompletedAt == null } }
+            assertNull(viewModel.undoableLogId.value)
+
+            viewModel.logCompletion(item, completedAt = System.currentTimeMillis() + 60_000)
+            assertEquals("error", withTimeout(5_000) { viewModel.error.first { it != null } })
+            assertNull(viewModel.undoableLogId.value)
+            db.close()
+        }
     }
 }

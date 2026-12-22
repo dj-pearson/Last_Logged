@@ -1,108 +1,106 @@
 package com.pearsonmedia.lastlogged.ui.detail
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.data.local.entity.CompletionLog
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
+import com.pearsonmedia.lastlogged.data.repository.LogStats
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.service.RevenueCatService
+import com.pearsonmedia.lastlogged.ui.components.LogRecorder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.math.roundToInt
-
-data class DetailStats(
-    val streak: Int = 0,
-    val totalLogs: Int = 0,
-    val avgIntervalDays: Int? = null
-)
 
 data class DetailUiState(
+    val isLoading: Boolean = true,
+    /** Null once loaded means it was deleted, here or on another device. */
     val item: TrackerItem? = null,
     val category: TrackerCategory? = null,
     val logs: List<CompletionLog> = emptyList(),
-    val stats: DetailStats = DetailStats(),
-    val isLoading: Boolean = true
-)
+    val stats: LogStats = LogStats(),
+    val isPremium: Boolean = false
+) {
+    val isMissing: Boolean get() = !isLoading && item == null
 
+    /** Entries the free plan doesn't show. They're still counted in [stats]. */
+    val hiddenEntries: Int get() = if (isPremium) 0 else (stats.total - FreeTierLimits.MAX_HISTORY_PER_ITEM).coerceAtLeast(0)
+
+    val hasOlder: Boolean get() = isPremium && logs.size >= TrackerDetailViewModel.PAGE_SIZE && logs.size < stats.total
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class TrackerDetailViewModel @Inject constructor(
-    private val repository: TrackerRepository
+    savedStateHandle: SavedStateHandle,
+    private val repository: TrackerRepository,
+    revenueCatService: RevenueCatService,
+    private val recorder: LogRecorder
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(DetailUiState())
-    val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
+    private val trackerId: String = checkNotNull(savedStateHandle["trackerId"])
 
-    fun loadTracker(trackerId: String) {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
-            val item = repository.getItemById(trackerId)
-            val category = item?.categoryId?.let { repository.getCategoryById(it) }
+    val undoableLogId: StateFlow<String?> = recorder.undoableLogId
+    val error: StateFlow<String?> = recorder.error
 
-            _uiState.value = _uiState.value.copy(
-                item = item,
-                category = category,
-                isLoading = false
-            )
+    private val pageEnd = MutableStateFlow(PAGE_SIZE)
 
-            // Collect logs reactively
-            repository.getLogsForTrackerLimited(trackerId, 100).collect { logs ->
-                _uiState.value = _uiState.value.copy(
-                    logs = logs,
-                    stats = computeStats(logs, item?.reminderIntervalDays ?: 0)
-                )
-            }
+    private data class History(val logs: List<CompletionLog>, val isPremium: Boolean)
+
+    private val history = combine(revenueCatService.isPremium, pageEnd, ::Pair)
+        .distinctUntilChanged()
+        .flatMapLatest { (premium, end) ->
+            val limit = if (premium) end else FreeTierLimits.MAX_HISTORY_PER_ITEM
+            repository.getLogsForTrackerLimited(trackerId, limit).map { History(it, premium) }
         }
+
+    private val itemWithCategory = repository.observeItem(trackerId).map { item ->
+        item to item?.categoryId?.let { repository.getCategoryById(it) }
     }
 
-    fun logNow() {
-        val id = _uiState.value.item?.id ?: return
-        viewModelScope.launch {
-            repository.logCompletion(id)
-        }
-    }
-
-    fun archiveItem() {
-        val item = _uiState.value.item ?: return
-        viewModelScope.launch {
-            repository.archiveItem(item.id)
-        }
-    }
-
-    private fun computeStats(logs: List<CompletionLog>, reminderIntervalDays: Int): DetailStats {
-        if (logs.isEmpty()) return DetailStats()
-
-        // Logs come in descending order (newest first).
-        val sorted = logs.sortedByDescending { it.completedAt }
-        val dayMs = 86_400_000L
-
-        // Average interval between consecutive logs (in days).
-        val avgIntervalDays: Int? = if (sorted.size >= 2) {
-            val gaps = sorted.zipWithNext { a, b -> (a.completedAt - b.completedAt).coerceAtLeast(0L) }
-            val avgMs = gaps.average()
-            (avgMs / dayMs).roundToInt().coerceAtLeast(1)
-        } else null
-
-        // Streak: count of most-recent consecutive logs where each gap to the previous
-        // is within 1.5x the reminder interval (or within avg interval if no reminder).
-        val tolerance: Long = when {
-            reminderIntervalDays > 0 -> (reminderIntervalDays * 1.5 * dayMs).toLong()
-            avgIntervalDays != null -> (avgIntervalDays * 1.5 * dayMs).toLong()
-            else -> Long.MAX_VALUE
-        }
-        var streak = 1
-        for (i in 0 until sorted.lastIndex) {
-            val gap = sorted[i].completedAt - sorted[i + 1].completedAt
-            if (gap <= tolerance) streak++ else break
-        }
-
-        return DetailStats(
-            streak = streak,
-            totalLogs = sorted.size,
-            avgIntervalDays = avgIntervalDays
+    val uiState: StateFlow<DetailUiState> = combine(
+        itemWithCategory, history, repository.observeStats(trackerId)
+    ) { (item, category), history, stats ->
+        DetailUiState(
+            isLoading = false,
+            item = item,
+            category = category,
+            logs = history.logs,
+            stats = stats,
+            isPremium = history.isPremium
         )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DetailUiState())
+
+    fun loadOlder() {
+        val state = uiState.value
+        if (state.hasOlder && state.logs.size >= pageEnd.value) pageEnd.value += PAGE_SIZE
+    }
+
+    fun log(completedAt: Long? = null, notes: String? = null) {
+        viewModelScope.launch {
+            recorder.log(trackerId, completedAt, notes)?.let { recorder.expireUndo(it.id) }
+        }
+    }
+
+    fun undo() {
+        viewModelScope.launch { recorder.undo() }
+    }
+
+    fun dismissError() = recorder.dismissError()
+
+    companion object {
+        const val PAGE_SIZE = 50
     }
 }

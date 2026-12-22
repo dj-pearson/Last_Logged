@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -34,6 +35,7 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.ui.MainActivity
 import com.pearsonmedia.lastlogged.util.DeepLinks
 import com.pearsonmedia.lastlogged.util.TimeFormatUtil
@@ -60,6 +62,7 @@ data class WidgetTrackerItem(
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface WidgetEntryPoint {
+    fun revenueCatService(): RevenueCatService
     fun trackerRepository(): TrackerRepository
 }
 
@@ -67,20 +70,29 @@ class LastLoggedWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Responsive(
         setOf(
-            DpSize(120.dp, 120.dp),  // Small
-            DpSize(250.dp, 120.dp),  // Medium
-            DpSize(250.dp, 250.dp)   // Large
+            WidgetLayout.SMALL.size,
+            WidgetLayout.MEDIUM.size,
+            WidgetLayout.LARGE.size
         )
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val items = loadTopOverdue(context)
+        val isPremium = isPremium(context)
 
         provideContent {
             GlanceTheme {
-                WidgetContent(context = context, items = items)
+                WidgetContent(context, WidgetLayout.of(LocalSize.current), isPremium, items)
             }
         }
+    }
+
+    private fun isPremium(context: Context): Boolean = try {
+        EntryPointAccessors
+            .fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
+            .revenueCatService().isPremium.value
+    } catch (e: Exception) {
+        false
     }
 
     /**
@@ -112,13 +124,36 @@ class LastLoggedWidget : GlanceAppWidget() {
     }
 
     companion object {
-        /** Fits the large widget; smaller sizes clip inside the LazyColumn. */
-        const val MAX_ITEMS = 5
+        val MAX_ITEMS = WidgetLayout.LARGE.trackers
+    }
+}
+
+/** The same sizes and counts as the iOS widget. */
+enum class WidgetLayout(val size: DpSize, val trackers: Int) {
+    SMALL(DpSize(120.dp, 120.dp), 1),
+    MEDIUM(DpSize(250.dp, 120.dp), 3),
+    LARGE(DpSize(250.dp, 250.dp), 5);
+
+    /** The free plan has the small widget only. */
+    fun isIncluded(isPremium: Boolean): Boolean = isPremium || this == SMALL
+
+    companion object {
+        fun of(size: DpSize): WidgetLayout =
+            entries.lastOrNull { size.width >= it.size.width && size.height >= it.size.height } ?: SMALL
     }
 }
 
 @Composable
-private fun WidgetContent(context: Context, items: List<WidgetTrackerItem>) {
+internal fun WidgetContent(
+    context: Context,
+    layout: WidgetLayout,
+    isPremium: Boolean,
+    items: List<WidgetTrackerItem>
+) {
+    if (!layout.isIncluded(isPremium)) {
+        UpgradePrompt(context)
+        return
+    }
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -147,11 +182,37 @@ private fun WidgetContent(context: Context, items: List<WidgetTrackerItem>) {
             )
         } else {
             LazyColumn {
-                items(items) { item ->
+                items(items.take(layout.trackers)) { item ->
                     WidgetRow(context = context, item = item)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UpgradePrompt(context: Context) {
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(GlanceTheme.colors.background)
+            .padding(12.dp)
+            .clickable(actionStartActivity(premiumIntent(context))),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = context.getString(R.string.widget_premium_title),
+            style = TextStyle(
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = GlanceTheme.colors.onBackground
+            )
+        )
+        Spacer(modifier = GlanceModifier.height(4.dp))
+        Text(
+            text = context.getString(R.string.widget_premium_body),
+            style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onBackground)
+        )
     }
 }
 
@@ -209,6 +270,11 @@ private fun WidgetRow(context: Context, item: WidgetTrackerItem) {
  */
 private fun trackerIntent(context: Context, trackerId: String): Intent =
     Intent(Intent.ACTION_VIEW, Uri.parse(DeepLinks.trackerUri(trackerId)))
+        .setClass(context, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+private fun premiumIntent(context: Context): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.parse(DeepLinks.PREMIUM_URI))
         .setClass(context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 

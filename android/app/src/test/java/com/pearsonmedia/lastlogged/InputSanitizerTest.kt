@@ -50,10 +50,10 @@ class InputSanitizerTest {
     }
 
     @Test
-    fun `sanitizeNotes enforces 500 char limit`() {
-        val longNotes = "a".repeat(600)
+    fun `sanitizeNotes enforces the 2000 char limit of the contract`() {
+        val longNotes = "a".repeat(2100)
         val result = InputSanitizer.sanitizeNotes(longNotes)
-        assertEquals(500, result.length)
+        assertEquals(2000, result.length)
     }
 
     @Test

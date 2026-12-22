@@ -36,6 +36,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.pearsonmedia.lastlogged.ui.components.CancellationDialog
+import com.pearsonmedia.lastlogged.ui.components.TimeDialog
+import com.pearsonmedia.lastlogged.ui.components.findActivity
+import com.pearsonmedia.lastlogged.ui.components.formatTime
+import com.pearsonmedia.lastlogged.ui.components.openNotificationSettings
+import java.time.LocalTime
 import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.util.UrlOpener
 
@@ -57,6 +69,13 @@ fun SettingsScreen(
 
     // Launch the share sheet once the export file is on disk. Done here rather
     // than in the ViewModel because starting an Activity needs a UI context.
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    val reminderTime = LocalTime.of(uiState.defaultReminderHour, uiState.defaultReminderMinute)
+    LifecycleResumeEffect(Unit) {
+        viewModel.onResume()
+        onPauseOrDispose { }
+    }
+
     val exportSubject = stringResource(R.string.export_subject)
     val exportShareTitle = stringResource(R.string.export_share_title)
     LaunchedEffect(uiState.exportedFileUri) {
@@ -145,6 +164,19 @@ fun SettingsScreen(
                 )
             }
 
+            // A lifetime purchase has nothing to manage or cancel.
+            if (uiState.subscriptionTier == SubscriptionTier.PREMIUM) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.manage_subscription)) },
+                    supportingContent = { Text(stringResource(R.string.manage_subscription_hint)) },
+                    modifier = Modifier.clickable { UrlOpener.openSubscriptions(context) }
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.cancellation_row)) },
+                    modifier = Modifier.clickable { viewModel.explainCancellation() }
+                )
+            }
+
             HorizontalDivider()
 
             // --- Security Section ---
@@ -152,14 +184,20 @@ fun SettingsScreen(
             ListItem(
                 headlineContent = { Text(stringResource(R.string.biometric_lock)) },
                 supportingContent = {
-                    if (!uiState.biometricAvailable) {
-                        Text(stringResource(R.string.biometric_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val problem = uiState.biometricError
+                    when {
+                        problem != null -> Text(problem, color = MaterialTheme.colorScheme.error)
+                        !uiState.biometricAvailable -> Text(stringResource(R.string.lock_needs_screen_lock))
+                        else -> Text(stringResource(R.string.biometric_lock_description))
                     }
                 },
                 trailingContent = {
                     Switch(
                         checked = uiState.biometricLockEnabled,
-                        onCheckedChange = { viewModel.toggleBiometricLock(it) },
+                        onCheckedChange = { enabled ->
+                            (context.findActivity() as? FragmentActivity)
+                                ?.let { viewModel.toggleBiometricLock(it, enabled) }
+                        },
                         enabled = uiState.biometricAvailable
                     )
                 }
@@ -169,6 +207,17 @@ fun SettingsScreen(
 
             // --- Notifications Section ---
             SectionHeader(stringResource(R.string.notifications_section))
+            if (uiState.notificationsBlocked) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.notifications_blocked_title)) },
+                    supportingContent = { Text(stringResource(R.string.notifications_blocked_body)) },
+                    trailingContent = {
+                        TextButton(onClick = { openNotificationSettings(context) }) {
+                            Text(stringResource(R.string.notifications_open_settings))
+                        }
+                    }
+                )
+            }
             ListItem(
                 headlineContent = { Text(stringResource(R.string.enable_notifications)) },
                 trailingContent = {
@@ -181,14 +230,9 @@ fun SettingsScreen(
             ListItem(
                 headlineContent = { Text(stringResource(R.string.reminder_time)) },
                 trailingContent = {
-                    Text(
-                        String.format(
-                            "%02d:%02d",
-                            uiState.defaultReminderHour,
-                            uiState.defaultReminderMinute
-                        )
-                    )
-                }
+                    Text(formatTime(reminderTime))
+                },
+                modifier = Modifier.clickable { showTimePicker = true }
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.success_sound)) },
@@ -269,6 +313,25 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(32.dp))
             }
+        }
+
+        if (showTimePicker) {
+            TimeDialog(
+                time = reminderTime,
+                onDismiss = { showTimePicker = false },
+                onConfirm = {
+                    viewModel.setDefaultReminderTime(it.hour, it.minute)
+                    showTimePicker = false
+                }
+            )
+        }
+
+        uiState.cancellation?.let { stats ->
+            CancellationDialog(
+                stats = stats,
+                onManageSubscription = { UrlOpener.openSubscriptions(context) },
+                onDismiss = viewModel::closeCancellation
+            )
         }
 
         // Delete Account Confirmation Dialog

@@ -18,6 +18,15 @@ interface TrackerItemDao {
     @Query("SELECT * FROM tracker_items WHERE id = :id AND deleted_at IS NULL")
     suspend fun getItemById(id: String): TrackerItem?
 
+    @Query("SELECT * FROM tracker_items WHERE id = :id AND deleted_at IS NULL")
+    fun observeItem(id: String): Flow<TrackerItem?>
+
+    @Query("SELECT * FROM tracker_items WHERE is_archived = 0 AND deleted_at IS NULL ORDER BY sort_order ASC")
+    suspend fun getActiveItemsOnce(): List<TrackerItem>
+
+    @Query("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM tracker_items WHERE deleted_at IS NULL")
+    suspend fun nextSortOrder(): Int
+
     @Query("SELECT COUNT(*) FROM tracker_items WHERE is_archived = 0 AND deleted_at IS NULL")
     suspend fun getActiveItemCount(): Int
 

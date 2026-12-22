@@ -2,16 +2,20 @@ package com.pearsonmedia.lastlogged.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.pearsonmedia.lastlogged.ui.auth.AuthScreen
+import com.pearsonmedia.lastlogged.ui.components.PaywallReason
 import com.pearsonmedia.lastlogged.ui.components.PaywallScreen
 import com.pearsonmedia.lastlogged.ui.detail.TrackerDetailScreen
 import com.pearsonmedia.lastlogged.ui.home.AddTrackerScreen
 import com.pearsonmedia.lastlogged.ui.home.HomeScreen
+import com.pearsonmedia.lastlogged.ui.templates.TemplatesScreen
 import com.pearsonmedia.lastlogged.ui.onboarding.OnboardingScreen
 import com.pearsonmedia.lastlogged.ui.settings.SettingsScreen
 import com.pearsonmedia.lastlogged.util.DeepLinks
@@ -24,24 +28,17 @@ fun AppNavHost(
     onDeepLinkHandled: () -> Unit = {}
 ) {
     // Routed here rather than through NavHost's own deepLinks so the target is
-    // validated by DeepLinks.parse first — an unrecognised or malformed link
+    // validated by DeepLinks.parse first: an unrecognised or malformed link
     // resolves to null upstream and simply leaves the user on the start
     // destination instead of navigating to a bogus route.
     LaunchedEffect(deepLink) {
-        when (deepLink) {
-            is DeepLinks.Target.TrackerDetail -> {
-                navController.navigate(NavRoutes.TrackerDetail.createRoute(deepLink.trackerId))
-                onDeepLinkHandled()
-            }
-            DeepLinks.Target.Home -> {
-                navController.navigate(NavRoutes.Home.route) {
-                    popUpTo(NavRoutes.Home.route) { inclusive = true }
-                }
-                onDeepLinkHandled()
-            }
-            null -> Unit
+        if (deepLink != null) {
+            navController.open(deepLink)
+            onDeepLinkHandled()
         }
     }
+
+    val showPlans = { from: String -> navController.navigate(NavRoutes.Paywall.createRoute(from)) }
 
     NavHost(
         navController = navController,
@@ -50,16 +47,30 @@ fun AppNavHost(
         composable(NavRoutes.Onboarding.route) {
             OnboardingScreen(
                 onComplete = {
-                    navController.navigate(NavRoutes.Paywall.route) {
+                    navController.navigate(NavRoutes.Paywall.createRoute(NavRoutes.Paywall.FROM_ONBOARDING)) {
                         popUpTo(NavRoutes.Onboarding.route) { inclusive = true }
                     }
                 }
             )
         }
 
-        composable(NavRoutes.Paywall.route) {
+        composable(
+            route = NavRoutes.Paywall.route,
+            arguments = listOf(
+                navArgument("from") {
+                    type = NavType.StringType
+                    defaultValue = NavRoutes.Paywall.FROM_SETTINGS
+                }
+            )
+        ) { entry ->
+            val from = entry.arguments?.getString("from")
             PaywallScreen(
-                isHardPaywall = false,
+                reason = if (from == NavRoutes.Paywall.FROM_LIMIT) {
+                    PaywallReason.TRACKER_LIMIT
+                } else {
+                    PaywallReason.BROWSING
+                },
+                offerFreePlan = from == NavRoutes.Paywall.FROM_ONBOARDING,
                 onDismiss = {
                     // Reachable from two places now: onboarding (nothing to pop —
                     // onboarding removes itself) and Settings (pop back to it).
@@ -72,17 +83,19 @@ fun AppNavHost(
             )
         }
 
-        composable(NavRoutes.Home.route) {
+        composable(NavRoutes.Home.route) { entry ->
+            val overdueOnly by entry.savedStateHandle.getStateFlow(OVERDUE_ONLY, false).collectAsState()
             HomeScreen(
                 onNavigateToSettings = { navController.navigate(NavRoutes.Settings.route) },
                 onNavigateToAddTracker = { navController.navigate(NavRoutes.AddTracker.route) },
                 onNavigateToDetail = { trackerId ->
                     navController.navigate(NavRoutes.TrackerDetail.createRoute(trackerId))
                 },
-                onNavigateToEditTracker = { trackerId ->
-                    navController.navigate(NavRoutes.EditTracker.createRoute(trackerId))
-                },
-                onNavigateToAuth = { navController.navigate(NavRoutes.Auth.route) }
+                onNavigateToTemplates = { navController.navigate(NavRoutes.Templates.route) },
+                onNavigateToPaywall = { showPlans(NavRoutes.Paywall.FROM_LIMIT) },
+                onNavigateToAuth = { navController.navigate(NavRoutes.Auth.route) },
+                overdueOnly = overdueOnly,
+                onShowAll = { entry.savedStateHandle[OVERDUE_ONLY] = false }
             )
         }
 
@@ -90,7 +103,7 @@ fun AppNavHost(
             SettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToAuth = { navController.navigate(NavRoutes.Auth.route) },
-                onNavigateToPaywall = { navController.navigate(NavRoutes.Paywall.route) },
+                onNavigateToPaywall = { showPlans(NavRoutes.Paywall.FROM_SETTINGS) },
                 onAccountDeleted = {
                     navController.navigate(NavRoutes.Onboarding.route) {
                         popUpTo(navController.graph.id) { inclusive = true }
@@ -105,9 +118,17 @@ fun AppNavHost(
             )
         }
 
+        composable(NavRoutes.Templates.route) {
+            TemplatesScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToPaywall = { showPlans(NavRoutes.Paywall.FROM_LIMIT) }
+            )
+        }
+
         composable(NavRoutes.AddTracker.route) {
             AddTrackerScreen(
                 onNavigateBack = { navController.popBackStack() },
+                onNavigateToPaywall = { showPlans(NavRoutes.Paywall.FROM_LIMIT) },
                 editingTrackerId = null
             )
         }
@@ -119,6 +140,7 @@ fun AppNavHost(
             val trackerId = backStackEntry.arguments?.getString("trackerId") ?: return@composable
             AddTrackerScreen(
                 onNavigateBack = { navController.popBackStack() },
+                onNavigateToPaywall = { showPlans(NavRoutes.Paywall.FROM_LIMIT) },
                 editingTrackerId = trackerId
             )
         }
@@ -128,13 +150,41 @@ fun AppNavHost(
             arguments = listOf(navArgument("trackerId") { type = NavType.StringType })
         ) { backStackEntry ->
             val trackerId = backStackEntry.arguments?.getString("trackerId") ?: return@composable
+            // The ViewModel reads the id from the same argument.
             TrackerDetailScreen(
-                trackerId = trackerId,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { if (!navController.popBackStack()) navController.goHome() },
+                onNavigateHome = { navController.goHome() },
+                onNavigateToPaywall = { showPlans(NavRoutes.Paywall.FROM_SETTINGS) },
                 onNavigateToEdit = {
                     navController.navigate(NavRoutes.EditTracker.createRoute(trackerId))
                 }
             )
+        }
+    }
+}
+
+private const val OVERDUE_ONLY = "overdue_only"
+
+private fun NavHostController.goHome() {
+    if (!popBackStack(NavRoutes.Home.route, inclusive = false)) {
+        navigate(NavRoutes.Home.route) { popUpTo(graph.id) { inclusive = true } }
+    }
+}
+
+/** Links wait their turn: until setup is finished there's nothing to open. */
+private fun NavHostController.open(target: DeepLinks.Target) {
+    if (currentDestination?.route == NavRoutes.Onboarding.route) return
+    when (target) {
+        DeepLinks.Target.Home -> goHome()
+        DeepLinks.Target.Overdue -> {
+            goHome()
+            getBackStackEntry(NavRoutes.Home.route).savedStateHandle[OVERDUE_ONLY] = true
+        }
+        DeepLinks.Target.Premium -> navigate(NavRoutes.Paywall.createRoute(NavRoutes.Paywall.FROM_SETTINGS))
+        is DeepLinks.Target.TrackerDetail -> {
+            val isOpen = currentDestination?.route == NavRoutes.TrackerDetail.route &&
+                currentBackStackEntry?.arguments?.getString("trackerId") == target.trackerId
+            if (!isOpen) navigate(NavRoutes.TrackerDetail.createRoute(target.trackerId))
         }
     }
 }

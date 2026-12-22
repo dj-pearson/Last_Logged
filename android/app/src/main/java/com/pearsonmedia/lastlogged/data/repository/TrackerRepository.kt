@@ -7,10 +7,17 @@ import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.service.WidgetUpdater
+import com.pearsonmedia.lastlogged.util.TemplateChoice
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 /**
  * The only place that writes user data outside of sync. Every write runs in a
@@ -21,6 +28,7 @@ import javax.inject.Singleton
 class TrackerRepository @Inject constructor(
     private val db: AppDatabase,
     private val widgetUpdater: WidgetUpdater,
+    private val quota: TrackerQuota,
     private val localChangeListener: LocalChangeListener
 ) {
     private val trackerItemDao = db.trackerItemDao()
@@ -51,6 +59,8 @@ class TrackerRepository @Inject constructor(
     fun getItemsByCategory(categoryId: String): Flow<List<TrackerItem>> =
         trackerItemDao.getItemsByCategory(categoryId)
 
+    fun observeItem(id: String): Flow<TrackerItem?> = trackerItemDao.observeItem(id)
+
     suspend fun getItemById(id: String): TrackerItem? = trackerItemDao.getItemById(id)
 
     suspend fun getActiveItemCount(): Int = trackerItemDao.getActiveItemCount()
@@ -60,7 +70,15 @@ class TrackerRepository @Inject constructor(
         categoryId: String?,
         reminderIntervalDays: Int?,
         iconName: String
-    ): TrackerItem = write {
+    ): TrackerItem = write { insertItem(name, categoryId, reminderIntervalDays, iconName) }
+
+    private suspend fun insertItem(
+        name: String,
+        categoryId: String?,
+        reminderIntervalDays: Int?,
+        iconName: String
+    ): TrackerItem {
+        requireRoomForOneMore()
         val now = clock()
         val item = TrackerItem(
             id = UUID.randomUUID().toString(),
@@ -68,14 +86,39 @@ class TrackerRepository @Inject constructor(
             categoryId = categoryId ?: DefaultCategories.generalCategoryId(db, now),
             reminderIntervalDays = reminderIntervalDays?.coerceIn(REMINDER_DAYS),
             iconName = iconName,
+            sortOrder = trackerItemDao.nextSortOrder(),
             createdAt = now,
             updatedAt = now
         )
         syncDao.upsertItems(listOf(item))
-        item
+        return item
     }
 
-    /** Applies the user-editable fields of [item] to the row as it is now. */
+    /** Inside the transaction, so two taps can't both see the last free place. */
+    private suspend fun requireRoomForOneMore() {
+        if (!quota.canCreateTracker(trackerItemDao.getActiveItemCount())) throw TrackerLimitException()
+    }
+
+    /**
+     * Adds the chosen templates and any starter category that's missing, all or
+     * nothing. A template that already has an active tracker is left out, so running
+     * this again after an interruption adds nothing twice. Returns how many were added.
+     */
+    suspend fun addTemplates(templates: Collection<TemplateChoice>): Int = write {
+        val categories = DefaultCategories.seed(db, clock())
+        val existing = trackerItemDao.getActiveItemsOnce()
+        val missing = templates.distinct().filter { choice -> existing.none { choice.matches(it.name) } }
+        missing.forEach { (category, template) ->
+            val categoryId = categories.entries.first { it.key.equals(category, ignoreCase = true) }.value
+            insertItem(template.name, categoryId, template.reminderIntervalDays, template.iconName)
+        }
+        missing.size
+    }
+
+    /**
+     * Applies the user-editable fields of [item] to the row as it is now. Archiving
+     * isn't one of them: see [archiveItem] and [unarchiveItem].
+     */
     suspend fun updateItem(item: TrackerItem) = write {
         val current = trackerItemDao.getItemById(item.id) ?: return@write
         syncDao.upsertItems(
@@ -86,7 +129,6 @@ class TrackerRepository @Inject constructor(
                     reminderIntervalDays = item.reminderIntervalDays?.coerceIn(REMINDER_DAYS),
                     sortOrder = item.sortOrder,
                     iconName = item.iconName,
-                    isArchived = item.isArchived,
                     syncStatus = SyncStatus.PENDING,
                     updatedAt = editTime(current.updatedAt)
                 )
@@ -107,6 +149,22 @@ class TrackerRepository @Inject constructor(
         )
     }
 
+    /** Counts against the free limit like a new tracker. */
+    suspend fun unarchiveItem(id: String) = write {
+        val current = trackerItemDao.getItemById(id) ?: return@write
+        if (!current.isArchived) return@write
+        requireRoomForOneMore()
+        syncDao.upsertItems(
+            listOf(
+                current.copy(
+                    isArchived = false,
+                    syncStatus = SyncStatus.PENDING,
+                    updatedAt = editTime(current.updatedAt)
+                )
+            )
+        )
+    }
+
     /** Deletes a tracker and its history. Tombstones stay until the server has them. */
     suspend fun deleteItem(id: String) = write {
         val current = trackerItemDao.getItemById(id) ?: return@write
@@ -117,12 +175,18 @@ class TrackerRepository @Inject constructor(
     suspend fun logCompletion(trackerItemId: String, notes: String? = null): CompletionLog =
         logCompletionAt(trackerItemId, clock(), notes)
 
+    /**
+     * @throws IllegalArgumentException if [completedAt] hasn't happened yet or the
+     * tracker has been deleted. Nothing is written.
+     */
     suspend fun logCompletionAt(
         trackerItemId: String,
         completedAt: Long,
         notes: String? = null
     ): CompletionLog = write {
         val now = clock()
+        require(completedAt <= now) { "A completion can't be in the future" }
+        requireNotNull(trackerItemDao.getItemById(trackerItemId)) { "No such tracker" }
         val log = CompletionLog(
             id = UUID.randomUUID().toString(),
             trackerItemId = trackerItemId,
@@ -167,8 +231,32 @@ class TrackerRepository @Inject constructor(
     fun getLogsForTrackerLimited(trackerItemId: String, limit: Int): Flow<List<CompletionLog>> =
         completionLogDao.getLogsForTrackerLimited(trackerItemId, limit)
 
+    /** Counted by the database over every log, however few of them are on screen. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeStats(trackerItemId: String): Flow<LogStats> = combine(
+        trackerItemDao.observeItem(trackerItemId).map { it?.reminderIntervalDays }.distinctUntilChanged(),
+        completionLogDao.observeTotals(trackerItemId).distinctUntilChanged(),
+        ::Pair
+    ).flatMapLatest { (reminderDays, totals) ->
+        val averageMs = if (totals.total >= 2 && totals.firstAt != null && totals.lastAt != null) {
+            (totals.lastAt - totals.firstAt).toDouble() / (totals.total - 1)
+        } else {
+            null
+        }
+        val averageDays = averageMs?.let { (it / DAY_MS).roundToInt().coerceAtLeast(1) }
+        // A log counts towards the streak when it came within one and a half times the
+        // reminder interval, or the usual interval for a tracker without a reminder.
+        val maxGap = (reminderDays ?: averageDays)?.let { (it * 1.5 * DAY_MS).toLong() } ?: Long.MAX_VALUE
+        completionLogDao.observeStreak(trackerItemId, maxGap).map { streak ->
+            val broken = totals.lastAt != null && clock() - totals.lastAt > maxGap
+            LogStats(totals.total, if (broken) 0 else streak, averageDays)
+        }
+    }
+
     suspend fun getLogCountForTracker(trackerItemId: String): Int =
         completionLogDao.getLogCountForTracker(trackerItemId)
+
+    suspend fun countLogsBeyond(limit: Int): Int = completionLogDao.countLogsBeyond(limit)
 
     // --- TrackerCategory ---
 
@@ -222,5 +310,6 @@ class TrackerRepository @Inject constructor(
     companion object {
         /** Bounds the server enforces on `reminder_interval_days`. */
         val REMINDER_DAYS = 1..3650
+        private const val DAY_MS = 86_400_000L
     }
 }

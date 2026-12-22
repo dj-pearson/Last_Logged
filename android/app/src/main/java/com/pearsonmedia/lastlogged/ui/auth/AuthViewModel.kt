@@ -5,11 +5,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.service.AccountService
+import com.pearsonmedia.lastlogged.service.GoogleSignInCancelledException
 import com.pearsonmedia.lastlogged.service.GoogleSignInException
+import com.pearsonmedia.lastlogged.service.NoGoogleAccountException
 import com.pearsonmedia.lastlogged.service.GoogleSignInService
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.jan.supabase.auth.exception.AuthErrorCode
+import io.github.jan.supabase.auth.exception.AuthRestException
+import io.github.jan.supabase.exceptions.HttpRequestException
+import io.github.jan.supabase.exceptions.RestException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +39,8 @@ data class AuthUiState(
     val hasAgreedToTerms: Boolean = false,
     val failedAttempts: Int = 0,
     val cooldownSeconds: Int = 0,
+    /** Until the confirmation email can be sent again. */
+    val resendSeconds: Int = 0,
     val isSignedIn: Boolean = false,
     val currentUserEmail: String? = null,
     val successMessage: String? = null,
@@ -55,6 +66,7 @@ class AuthViewModel @Inject constructor(
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private var cooldownJob: Job? = null
+    private var resendJob: Job? = null
 
     private val emailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
 
@@ -90,6 +102,7 @@ class AuthViewModel @Inject constructor(
                 && pw.any { it.isUpperCase() }
                 && pw.any { it.isLowerCase() }
                 && pw.any { it.isDigit() }
+                && pw.toByteArray().size <= MAX_PASSWORD_BYTES
         }
 
     val passwordValidationMessages: List<String>
@@ -101,6 +114,7 @@ class AuthViewModel @Inject constructor(
             if (!pw.any { it.isUpperCase() }) messages.add("One uppercase letter")
             if (!pw.any { it.isLowerCase() }) messages.add("One lowercase letter")
             if (!pw.any { it.isDigit() }) messages.add("One number")
+            if (pw.toByteArray().size > MAX_PASSWORD_BYTES) messages.add("No more than 72 characters")
             return messages
         }
 
@@ -120,7 +134,7 @@ class AuthViewModel @Inject constructor(
         }
 
     fun updateEmail(email: String) {
-        _uiState.value = _uiState.value.copy(email = email, error = null)
+        _uiState.value = _uiState.value.copy(email = email.trim(), error = null)
     }
 
     fun updatePassword(password: String) {
@@ -167,6 +181,7 @@ class AuthViewModel @Inject constructor(
                     mode = AuthMode.EMAIL_CONFIRMATION,
                     password = ""
                 )
+                startResendCooldown()
             } catch (e: Exception) {
                 handleAuthError(e)
             }
@@ -192,15 +207,16 @@ class AuthViewModel @Inject constructor(
 
     fun resendConfirmation() {
         val email = _uiState.value.email
-        if (email.isBlank()) return
+        if (email.isBlank() || _uiState.value.isLoading || _uiState.value.resendSeconds > 0) return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
             try {
                 supabaseService.resendConfirmation(email)
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     successMessage = context.getString(R.string.confirmation_email_sent)
                 )
+                startResendCooldown()
             } catch (e: Exception) {
                 handleAuthError(e)
             }
@@ -218,11 +234,12 @@ class AuthViewModel @Inject constructor(
                     isLoading = false,
                     failedAttempts = 0
                 )
+            } catch (e: GoogleSignInCancelledException) {
+                _uiState.value = _uiState.value.copy(isLoading = false)
             } catch (e: GoogleSignInException) {
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    error = context.getString(R.string.google_sign_in_failed)
-                )
+                val message = if (e is NoGoogleAccountException) R.string.google_no_account
+                else R.string.google_sign_in_failed
+                _uiState.value = _uiState.value.copy(isLoading = false, error = context.getString(message))
             } catch (e: Exception) {
                 handleAuthError(e)
             }
@@ -230,17 +247,29 @@ class AuthViewModel @Inject constructor(
     }
 
     private fun handleAuthError(error: Exception) {
-        val currentState = _uiState.value
-        val newAttempts = currentState.failedAttempts + 1
-
-        _uiState.value = currentState.copy(
+        if (error is CancellationException) throw error
+        val code = (error as? AuthRestException)?.errorCode
+        val state = _uiState.value
+        // Only a wrong password counts towards the pause. Being offline isn't guessing.
+        val attempts = state.failedAttempts + if (code == AuthErrorCode.InvalidCredentials) 1 else 0
+        _uiState.value = state.copy(
             isLoading = false,
-            error = sanitizeAuthError(error.message ?: "Unknown error"),
-            failedAttempts = newAttempts
+            error = context.getString(authErrorMessage(error)),
+            failedAttempts = attempts,
+            // The screen with the button that sends the email again.
+            mode = if (code == AuthErrorCode.EmailNotConfirmed) AuthMode.EMAIL_CONFIRMATION else state.mode
         )
+        if (attempts >= MAX_ATTEMPTS) startCooldown()
+    }
 
-        if (newAttempts >= 5) {
-            startCooldown()
+    private fun startResendCooldown() {
+        resendJob?.cancel()
+        resendJob = viewModelScope.launch {
+            for (seconds in RESEND_SECONDS downTo 1) {
+                _uiState.value = _uiState.value.copy(resendSeconds = seconds)
+                delay(1000)
+            }
+            _uiState.value = _uiState.value.copy(resendSeconds = 0)
         }
     }
 
@@ -258,21 +287,28 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    private fun sanitizeAuthError(rawError: String): String {
-        return when {
-            rawError.contains("invalid", ignoreCase = true) ||
-            rawError.contains("credentials", ignoreCase = true) ->
-                "Invalid email or password. Please try again."
-            rawError.contains("already", ignoreCase = true) ||
-            rawError.contains("registered", ignoreCase = true) ->
-                "This email is already registered. Try signing in instead."
-            rawError.contains("network", ignoreCase = true) ||
-            rawError.contains("connection", ignoreCase = true) ->
-                "Network error. Please check your connection and try again."
-            rawError.contains("rate", ignoreCase = true) ||
-            rawError.contains("limit", ignoreCase = true) ->
-                "Too many requests. Please wait and try again."
-            else -> "Something went wrong. Please try again."
-        }
+    companion object {
+        private const val MAX_ATTEMPTS = 5
+        /** The server refuses to send another email to the same address any sooner. */
+        const val RESEND_SECONDS = 60
+        /** bcrypt ignores everything after this, so the server doesn't accept more. */
+        const val MAX_PASSWORD_BYTES = 72
     }
+}
+
+internal fun authErrorMessage(error: Exception): Int = when (error) {
+    is AuthRestException -> when (error.errorCode) {
+        AuthErrorCode.InvalidCredentials -> R.string.auth_error_credentials
+        AuthErrorCode.EmailNotConfirmed -> R.string.auth_error_not_confirmed
+        AuthErrorCode.EmailExists, AuthErrorCode.UserAlreadyExists -> R.string.auth_error_exists
+        AuthErrorCode.WeakPassword -> R.string.auth_error_weak_password
+        AuthErrorCode.OverRequestRateLimit, AuthErrorCode.OverEmailSendRateLimit -> R.string.auth_error_rate_limit
+        AuthErrorCode.EmailAddressInvalid -> R.string.email_invalid
+        AuthErrorCode.SignupDisabled -> R.string.auth_error_signup_disabled
+        AuthErrorCode.UserBanned -> R.string.auth_error_banned
+        else -> R.string.error_generic
+    }
+    is HttpRequestException, is HttpRequestTimeoutException, is IOException -> R.string.auth_error_network
+    is RestException -> if (error.statusCode == 429) R.string.auth_error_rate_limit else R.string.error_generic
+    else -> R.string.error_generic
 }
