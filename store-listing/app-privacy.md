@@ -14,7 +14,7 @@ counsel read the policy and these answers before the first submission.
 | Account ID, or a random one without an account | Starting the app | RevenueCat |
 | Purchases | Buying or restoring | Apple or Google, RevenueCat, then only the plan name to our server |
 | IP address | Any request to our server, and sign-in attempts | Our server, for rate limits; see the policy for how long |
-| Which screens and actions were used | Using the app, unless turned off | TelemetryDeck, under a hashed ID |
+| Which screens and actions were used | Using the app | TelemetryDeck, under a hashed ID |
 | Crashes and timing, with device model and OS version | A crash, and a sample of sessions | Sentry |
 
 Without an account, trackers and notes stay on the phone. Tracker names, notes and email addresses never go to TelemetryDeck
@@ -57,7 +57,7 @@ the user is removed from every event before it's sent (`CrashReportingService`).
 | Email address | Yes | Optional | App functionality, account management |
 | User IDs | Yes | Required: RevenueCat gets a random ID even without an account | App functionality, analytics |
 | Purchase history | Yes | Optional | App functionality |
-| App interactions | Yes | Optional if Settings has the analytics switch, otherwise required | Analytics |
+| App interactions | Yes | Required: the app has no switch for it | Analytics |
 | Other user-generated content | Yes | Optional | App functionality |
 | Crash logs | Yes | Required | App functionality |
 | Diagnostics | Yes | Required | App functionality |
