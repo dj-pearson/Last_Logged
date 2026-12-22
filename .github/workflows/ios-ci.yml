@@ -26,6 +26,9 @@ on:
         description: "Run one test, e.g. LastLoggedTests/PaywallTests"
         default: ""
 
+permissions:
+  contents: read
+
 concurrency:
   group: ios-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -42,14 +45,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pinning an exact Xcode point release breaks whenever GitHub rotates the
       # image (that is why this job was red). Take the newest stable Xcode 26,
       # which is also the SDK App Store Connect requires.
       - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' | sort -V | tail -1)
           [ -n "$XCODE" ] || { echo "::error::No Xcode 26 on this runner"; ls /Applications; exit 1; }
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
@@ -71,7 +74,7 @@ jobs:
           echo "IPAD=platform=iOS Simulator,id=$PAD" >> "$GITHUB_ENV"
 
       - name: Cache SwiftPM
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Developer/Xcode/DerivedData/**/SourcePackages
@@ -255,7 +258,7 @@ jobs:
 
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshots
           path: ${{ runner.temp }}/screenshots
@@ -263,7 +266,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xcresult
           path: ${{ runner.temp }}/*.xcresult
