@@ -239,7 +239,7 @@ final class NotificationServiceTests: XCTestCase {
         await phone.signIn(account)
         await phone.service.sync()
         XCTAssertEqual(phone.gateway.reminderProfiles, [
-            ReminderProfile(isEnabled: true, hour: 7, timeZone: TimeZone.current.identifier),
+            ReminderProfile(isEnabled: true, hour: 7, timeZone: ReminderProfile.ianaName(.current)),
         ])
 
         phone.reminders.isEnabled = false
@@ -249,6 +249,40 @@ final class NotificationServiceTests: XCTestCase {
         phone.gateway.profileFailure = nil
         await phone.service.sync()
         XCTAssertEqual(phone.gateway.reminderProfiles.last?.isEnabled, false)
+        XCTAssertEqual(phone.gateway.reminderProfiles.count, 2)
+    }
+
+    func testOnlyIANATimeZonesAreSent() throws {
+        func sent(_ zone: TimeZone) throws -> [String: Any] {
+            let data = try JSONEncoder().encode(phone.reminders.profile(timeZone: zone))
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        }
+        phone.reminders.time = ReminderTime(hour: 0, minute: 15)
+        let named = try sent(try XCTUnwrap(TimeZone(identifier: "America/Chicago")))
+        XCTAssertEqual(named["timezone"] as? String, "America/Chicago")
+        XCTAssertEqual(named["reminder_hour"] as? Int, 0)
+        XCTAssertEqual(named["reminders_enabled"] as? Bool, true)
+
+        let offset = try sent(try XCTUnwrap(TimeZone(secondsFromGMT: -6 * 3600)))
+        XCTAssertEqual(Set(offset.keys), ["reminder_hour", "reminders_enabled"], "the column stays as it was")
+    }
+
+    /// A change made without a connection isn't lost: the next sync that works takes it along.
+    func testAChangeMadeOfflineIsSentLater() async throws {
+        await phone.signIn(Account())
+        phone.service.networkDidChange(isAvailable: false)
+        phone.reminders.time = ReminderTime(hour: 21, minute: 0)
+        await phone.service.sync()
+        XCTAssertEqual(phone.gateway.reminderProfiles.map(\.hour), [9])
+        phone.service.networkDidChange(isAvailable: true)
+        await phone.service.sync()
+        XCTAssertEqual(phone.gateway.reminderProfiles.map(\.hour), [9, 21])
+    }
+
+    func testAnotherAccountIsToldToo() async throws {
+        await phone.signIn(Account())
+        _ = await phone.service.signOut()
+        await phone.signIn(Account())
         XCTAssertEqual(phone.gateway.reminderProfiles.count, 2)
     }
 

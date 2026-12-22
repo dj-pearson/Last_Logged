@@ -96,7 +96,7 @@ struct ReminderPreferences {
 
     /// The part of the settings the server's daily summary needs.
     func profile(timeZone: TimeZone = .current) -> ReminderProfile {
-        ReminderProfile(isEnabled: isEnabled, hour: time.hour, timeZone: timeZone.identifier)
+        ReminderProfile(isEnabled: isEnabled, hour: time.hour, timeZone: ReminderProfile.ianaName(timeZone))
     }
 }
 
@@ -104,8 +104,15 @@ struct ReminderPreferences {
 struct ReminderProfile: Encodable, Equatable, Sendable {
     let isEnabled: Bool
     let hour: Int
-    /// IANA name.
-    let timeZone: String
+    /// IANA name. nil leaves the column as it is.
+    let timeZone: String?
+
+    /// A phone set to a bare offset calls its zone something like `GMT-0600`, which the
+    /// server can't use and which says nothing about daylight saving.
+    static func ianaName(_ timeZone: TimeZone) -> String? {
+        let name = timeZone.identifier
+        return name.hasPrefix("GMT") && name != "GMT" ? nil : name
+    }
 
     enum CodingKeys: String, CodingKey {
         case isEnabled = "reminders_enabled"
