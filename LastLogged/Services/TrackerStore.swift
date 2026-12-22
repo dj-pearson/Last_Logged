@@ -103,6 +103,22 @@ enum TrackerStore {
         item.markEdited(now: now)
     }
 
+    /// Puts a tracker back where it was a moment ago. It had its place then, so unlike
+    /// `restore` this doesn't ask the plan for one.
+    static func undoArchive(_ item: TrackerItem, now: Date = Date()) {
+        item.isArchived = false
+        item.markEdited(now: now)
+    }
+
+    /// Stores a new order for trackers of one category. Only the ones that moved count
+    /// as edited.
+    static func reorder(_ items: [TrackerItem], now: Date = Date()) {
+        for (order, item) in items.enumerated() where item.sortOrder != order {
+            item.sortOrder = order
+            item.markEdited(now: now)
+        }
+    }
+
     private static func checkRoom(for count: Int, isPremium: Bool, in context: ModelContext) throws {
         let active = try context.fetchCount(activeTrackers())
         guard FreeTierLimits.allows(adding: count, active: active, isPremium: isPremium) else {
@@ -135,7 +151,57 @@ enum TrackerStore {
         return log
     }
 
-    /// Also how Undo works.
+    /// A log's contents, kept while its deletion can still be undone. The model may be
+    /// gone from the store by then.
+    struct LogRecord: Equatable, Sendable {
+        let id: UUID
+        let trackerItemId: UUID
+        let completedAt: Date
+        let notes: String?
+
+        init(_ log: CompletionLog) {
+            id = log.id
+            trackerItemId = log.trackerItemId
+            completedAt = log.completedAt
+            notes = log.notes
+        }
+    }
+
+    static func editLog(
+        _ log: CompletionLog, completedAt: Date, notes: String?, in context: ModelContext, now: Date = Date()
+    ) throws {
+        let cleaned = notes.map(InputSanitizer.sanitizeNotes) ?? ""
+        log.completedAt = SyncDate.truncated(completedAt)
+        log.notes = cleaned.isEmpty ? nil : cleaned
+        log.markEdited(now: now)
+        try refreshLastCompleted(of: log.trackerItemId, in: context, now: now)
+    }
+
+    /// Undoes `deleteLog`. The id stays the same, so other devices get one log back and
+    /// not a second one.
+    static func restoreLog(_ record: LogRecord, in context: ModelContext, now: Date = Date()) throws {
+        if let log = try context.fetch(CompletionLog.withIds([record.id])).first {
+            log.deletedAt = nil
+            log.markEdited(now: now)
+        } else {
+            context.insert(CompletionLog(
+                id: record.id, trackerItemId: record.trackerItemId,
+                completedAt: record.completedAt, notes: record.notes, updatedAt: now
+            ))
+        }
+        try refreshLastCompleted(of: record.trackerItemId, in: context, now: now)
+    }
+
+    /// The newest remaining log decides, never the one that was just touched.
+    static func refreshLastCompleted(of trackerId: UUID, in context: ModelContext, now: Date = Date()) throws {
+        guard let item = try tracker(id: trackerId, in: context) else { return }
+        let newest = try context.fetch(liveLogs(for: trackerId)).map(\.completedAt).max()
+        guard newest != item.lastCompletedAt else { return }
+        item.lastCompletedAt = newest
+        item.markEdited(now: now)
+    }
+
+    /// Also how undoing a log works.
     static func deleteLog(_ log: CompletionLog, in context: ModelContext, now: Date = Date()) throws {
         let trackerId = log.trackerItemId
         let logId = log.id
@@ -144,6 +210,87 @@ enum TrackerStore {
         let newest = try context.fetch(liveLogs(for: trackerId)).first { $0.id != logId }
         item.lastCompletedAt = newest?.completedAt
         item.markEdited(now: now)
+    }
+
+    // MARK: - Categories
+
+    enum CategoryProblem: Error, Equatable, LocalizedError {
+        case emptyName
+        case nameTaken
+        /// Every tracker needs a category, so one always stays.
+        case lastOne
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyName: return String(localized: "Give the category a name.")
+            case .nameTaken: return String(localized: "You already have a category with this name.")
+            case .lastOne: return String(localized: "Trackers need a category, so the last one can't be deleted.")
+            }
+        }
+    }
+
+    @discardableResult
+    static func createCategory(
+        name: String, iconName: String, colorHex: String, in context: ModelContext, now: Date = Date()
+    ) throws -> TrackerCategory {
+        let existing = try context.fetch(liveCategories())
+        let category = TrackerCategory(
+            name: try availableName(name, among: existing),
+            iconName: iconName,
+            colorHex: colorHex,
+            sortOrder: (existing.map(\.sortOrder).max() ?? -1) + 1,
+            updatedAt: now
+        )
+        context.insert(category)
+        return category
+    }
+
+    static func updateCategory(
+        _ category: TrackerCategory, name: String, iconName: String, colorHex: String,
+        in context: ModelContext, now: Date = Date()
+    ) throws {
+        let others = try context.fetch(liveCategories()).filter { $0.id != category.id }
+        category.name = try availableName(name, among: others)
+        category.iconName = iconName
+        category.colorHex = colorHex
+        category.markEdited(now: now)
+    }
+
+    /// Two categories with one name would be folded together by the next first sync.
+    private static func availableName(_ name: String, among others: [TrackerCategory]) throws -> String {
+        let name = InputSanitizer.sanitizeCategoryName(name)
+        guard !name.isEmpty else { throw CategoryProblem.emptyName }
+        let key = CategoryMerge.key(for: name)
+        guard !others.contains(where: { CategoryMerge.key(for: $0.name) == key }) else {
+            throw CategoryProblem.nameTaken
+        }
+        return name
+    }
+
+    /// Trackers in it, archived ones included, move to `replacement` first.
+    static func deleteCategory(
+        _ category: TrackerCategory, movingTrackersTo replacement: TrackerCategory?,
+        in context: ModelContext, now: Date = Date()
+    ) throws {
+        let id = category.id
+        guard let replacement, replacement.id != id else { throw CategoryProblem.lastOne }
+        for item in try context.fetch(trackers(inCategory: id)) {
+            item.categoryId = replacement.id
+            item.markEdited(now: now)
+        }
+        try remove(category, in: context, now: now)
+    }
+
+    /// Archived ones too.
+    static func trackers(inCategory id: UUID) -> FetchDescriptor<TrackerItem> {
+        FetchDescriptor(predicate: #Predicate { $0.categoryId == id && $0.deletedAt == nil })
+    }
+
+    static func reorderCategories(_ categories: [TrackerCategory], now: Date = Date()) {
+        for (order, category) in categories.enumerated() where category.sortOrder != order {
+            category.sortOrder = order
+            category.markEdited(now: now)
+        }
     }
 
     // MARK: - Deleting
