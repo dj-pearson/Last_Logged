@@ -1,6 +1,7 @@
 package com.pearsonmedia.lastlogged.service
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pearsonmedia.lastlogged.sync.MigrationColumns
 import com.pearsonmedia.lastlogged.sync.text
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.MemoryCodeVerifierCache
@@ -159,6 +160,38 @@ class SupabaseServiceTest {
         assertEquals("eq.aaaa-1", request.url.parameters["auth_id"])
         assertEquals("is.null", request.url.parameters["agreed_to_terms_at"])
         assertEquals("2026-02-03T04:05:06Z", request.json().text("agreed_to_terms_at"))
+    }
+
+    @Test
+    fun `reminder settings are written to the account's own profile`() = runBlocking {
+        signIn()
+        requests.clear()
+        status = HttpStatusCode.NoContent
+        body = ""
+        service.updateReminderProfile("aaaa-1", ReminderProfile("America/Chicago", 18, true))
+        service.updateReminderProfile("aaaa-1", ReminderProfile(null, 9, false))
+        val (full, withoutZone) = requests
+        assertEquals(HttpMethod.Patch, full.method)
+        assertTrue(full.url.encodedPath.endsWith("/users"))
+        assertEquals("eq.aaaa-1", full.url.parameters["auth_id"])
+        assertEquals(
+            Json.parseToJsonElement("""{"timezone":"America/Chicago","reminder_hour":18,"reminders_enabled":true}"""),
+            full.json()
+        )
+        assertEquals(setOf("reminder_hour", "reminders_enabled"), withoutZone.json().keys)
+        assertTrue(MigrationColumns.of("users").keys.containsAll(full.json().keys))
+
+        // The server doesn't know the zone: the other settings still get there.
+        requests.clear()
+        status = HttpStatusCode.BadRequest
+        body = """{"code":"22023","message":"time zone not recognized","details":null,"hint":null}"""
+        assertTrue(runCatching { service.updateReminderProfile("aaaa-1", ReminderProfile("New/Zone", 18, true)) }.isFailure)
+        assertEquals(2, requests.size)
+        assertEquals(setOf("reminder_hour", "reminders_enabled"), requests.last().json().keys)
+        requests.clear()
+        body = """{"code":"42501","message":"x","details":null,"hint":null}"""
+        assertTrue(runCatching { service.updateReminderProfile("aaaa-1", ReminderProfile("UTC", 18, true)) }.isFailure)
+        assertEquals("other refusals aren't about the zone", 1, requests.size)
     }
 
     @Test

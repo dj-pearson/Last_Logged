@@ -11,6 +11,7 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.exceptions.RestException
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,9 @@ class SupabaseService @Inject constructor(
 ) : AuthGateway {
 
     companion object {
+        /** Postgres: invalid_parameter_value. */
+        private const val UNKNOWN_TIME_ZONE = "22023"
+
         private const val TAG = "SupabaseService"
         private const val KEY_PENDING_TERMS = "pending_terms_agreed_at"
 
@@ -148,6 +152,26 @@ class SupabaseService @Inject constructor(
         } catch (e: Exception) {
             AppLog.w(TAG, "Terms agreement not recorded yet, will try again", e)
         }
+    }
+
+    override suspend fun updateReminderProfile(authId: String, profile: ReminderProfile) {
+        try {
+            patchProfile(authId, profile)
+        } catch (e: PostgrestRestException) {
+            // A phone can know a time zone the server's list doesn't have yet.
+            if (e.code != UNKNOWN_TIME_ZONE || profile.timeZone == null) throw e
+            patchProfile(authId, profile.copy(timeZone = null))
+        }
+    }
+
+    private suspend fun patchProfile(authId: String, profile: ReminderProfile) {
+        client.postgrest.from("users").update(
+            buildJsonObject {
+                profile.timeZone?.let { put("timezone", it) }
+                put("reminder_hour", profile.hour)
+                put("reminders_enabled", profile.isEnabled)
+            }
+        ) { filter { eq("auth_id", authId) } }
     }
 
     override suspend fun accessToken(): String? = client.auth.currentAccessTokenOrNull()

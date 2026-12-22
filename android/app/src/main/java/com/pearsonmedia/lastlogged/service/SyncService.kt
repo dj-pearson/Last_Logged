@@ -68,7 +68,8 @@ class SyncService @Inject constructor(
     private val workScheduler: SyncWorkScheduler,
     private val widgetUpdater: WidgetUpdater,
     @ApplicationScope private val scope: CoroutineScope,
-    private val errors: ErrorReporter = ErrorReporter.None
+    private val errors: ErrorReporter = ErrorReporter.None,
+    private val profile: ProfileSender = ProfileSender.None
 ) : LocalChangeListener {
 
     companion object {
@@ -107,7 +108,7 @@ class SyncService @Inject constructor(
         }
     }
 
-    /** Called after every repository write. */
+    /** Called after every repository write, and when a setting the server needs changes. */
     override fun onLocalChange() {
         scope.launch {
             // Anonymous data has nowhere to go. The owner is checked rather than the
@@ -168,6 +169,7 @@ class SyncService @Inject constructor(
             val report = syncRefreshingOnce(session.authId)
             problem.value = null
             if (report.pulled > 0) widgetUpdater.refresh()
+            profile.send(session.authId)
             SyncOutcome.Success
         } catch (e: SyncException) {
             fail(e)

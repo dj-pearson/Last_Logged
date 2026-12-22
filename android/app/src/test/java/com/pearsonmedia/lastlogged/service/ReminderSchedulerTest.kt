@@ -150,9 +150,12 @@ class ReminderSchedulerTest {
         assertEquals(setOf(item.id), shown())
     }
 
+    private val sync = io.mockk.mockk<SyncService>(relaxed = true)
+
     private fun boot(action: String) {
         val receiver = BootCompletedReceiver()
         receiver.reminderScheduler = scheduler
+        receiver.syncService = sync
         receiver.scope = scope
         // Hilt's generated superclass injects in onReceive, which needs the real application.
         receiver.handle(Intent(action))
@@ -164,7 +167,10 @@ class ReminderSchedulerTest {
         boot("com.example.OTHER")
         delay(100)
         assertNull(nextAlarm())
+        boot(Intent.ACTION_BOOT_COMPLETED)
+        io.mockk.verify(exactly = 0) { sync.onLocalChange() }
         boot(Intent.ACTION_TIMEZONE_CHANGED)
+        io.mockk.verify(exactly = 1) { sync.onLocalChange() }
         waitForAlarm("2026-05-11T09:00")
     }
 

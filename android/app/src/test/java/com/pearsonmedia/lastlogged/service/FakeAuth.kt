@@ -22,6 +22,14 @@ class FakeAuth(initial: AuthState = AuthState.SignedOut) : AuthGateway {
         authState.value = AuthState.SignedOut
     }
 
+    val profiles = mutableListOf<ReminderProfile>()
+    var profileFailure: Exception? = null
+
+    override suspend fun updateReminderProfile(authId: String, profile: ReminderProfile) {
+        profileFailure?.let { throw it }
+        profiles += profile
+    }
+
     override suspend fun submitPendingTermsAgreement(authId: String) {
         termsSubmittedFor += authId
     }

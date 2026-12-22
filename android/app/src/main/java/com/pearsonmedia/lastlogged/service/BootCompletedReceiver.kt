@@ -19,12 +19,15 @@ import javax.inject.Inject
 class BootCompletedReceiver : BroadcastReceiver() {
 
     @Inject lateinit var reminderScheduler: ReminderScheduler
+    @Inject lateinit var syncService: SyncService
     @Inject @ApplicationScope lateinit var scope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) = handle(intent)
 
     internal fun handle(intent: Intent) {
         if (intent.action !in ACTIONS) return
+        // The server sends its daily summary by the account's time zone.
+        if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) syncService.onLocalChange()
         runAsync(scope, "BootCompletedReceiver") { reminderScheduler.reschedule() }
     }
 

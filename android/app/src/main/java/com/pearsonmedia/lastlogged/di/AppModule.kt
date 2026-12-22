@@ -19,6 +19,8 @@ import com.pearsonmedia.lastlogged.service.CrashReportingService
 import com.pearsonmedia.lastlogged.service.ErrorReporter
 import com.pearsonmedia.lastlogged.service.AuthGateway
 import com.pearsonmedia.lastlogged.service.EdgeFunctionsClient
+import com.pearsonmedia.lastlogged.service.ProfileSender
+import com.pearsonmedia.lastlogged.service.ReminderProfileService
 import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.service.SecureSessionManager
 import com.pearsonmedia.lastlogged.service.SupabaseService
@@ -107,7 +109,7 @@ object AppModule {
         db: AppDatabase,
         remote: SyncRemote,
         analyticsService: AnalyticsService
-    ): SyncEngine = SyncEngine(db, remote, onConflict = { analyticsService.trackSyncConflict(it) })
+    ): SyncEngine = SyncEngine(db, remote, onConflict = { analyticsService.trackSyncConflict() })
 
     @Provides
     @Singleton
@@ -130,6 +132,9 @@ interface AppBindings {
 
     @Binds
     fun bindLocalChangeListener(impl: SyncService): LocalChangeListener
+
+    @Binds
+    fun bindProfileSender(impl: ReminderProfileService): ProfileSender
 
     @Binds
     fun bindErrorReporter(impl: CrashReportingService): ErrorReporter

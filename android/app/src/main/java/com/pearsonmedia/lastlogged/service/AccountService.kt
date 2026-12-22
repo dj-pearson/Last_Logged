@@ -137,6 +137,7 @@ class AccountService @Inject constructor(
 
     private suspend fun removeLocalAccount() {
         engine.wipe()
+        secureStorageService.remove(ReminderProfileService.KEY_SENT)
         DefaultCategories.seed(db)
         withContext(Dispatchers.IO) { DataExporter.directory(context).deleteRecursively() }
         notificationService.cancelAllNotifications()

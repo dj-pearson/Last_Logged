@@ -45,11 +45,12 @@ class SyncServiceTest {
         coEvery { sync(any()) } returns SyncReport(pulled = 0, pushed = 0, rejected = 0)
     }
 
+    private val profilesSentFor = mutableListOf<String>()
     private val captured = mutableListOf<Pair<String, Throwable>>()
 
     private fun TestScope.service() = SyncService(
         engine, dao, auth, mockk { every { isConnected } returns online }, work, widget, backgroundScope,
-        ErrorReporter { e, where -> captured += where to e }
+        ErrorReporter { e, where -> captured += where to e }, { profilesSentFor += it }
     ).also { runCurrent() }
 
     private fun passes(n: Int) = coVerify(exactly = n) { engine.sync("alice") }
@@ -66,6 +67,16 @@ class SyncServiceTest {
         advanceTimeBy(1_001)
         passes(1)
         verify(exactly = 5) { work.scheduleFlush() }
+    }
+
+    @Test
+    fun `reminder settings go with every pass that works`() = runTest {
+        val service = service()
+        service.syncNow()
+        assertEquals(listOf("alice"), profilesSentFor)
+        coEvery { engine.sync(any()) } throws SyncException(503, null, "")
+        service.syncNow()
+        assertEquals("not when the server is unreachable", 1, profilesSentFor.size)
     }
 
     @Test

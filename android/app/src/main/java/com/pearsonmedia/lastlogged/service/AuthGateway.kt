@@ -30,4 +30,7 @@ interface AuthGateway {
 
     /** Sends the terms agreement given before a Google sign-in, if it's still waiting. */
     suspend fun submitPendingTermsAgreement(authId: String)
+
+    /** Writes the reminder settings to the account's own profile row, or throws. */
+    suspend fun updateReminderProfile(authId: String, profile: ReminderProfile)
 }

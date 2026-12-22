@@ -98,6 +98,7 @@ class AccountServiceTest {
         assertNull(db.syncDao().getState())
         assertEquals(6, repository.getCategoryCount())
         assertFalse("the exported copy goes too", export.exists())
+        verify { storage.remove(ReminderProfileService.KEY_SENT) }
         verify { revenueCat.onSignOut() }
         verify { notifications.cancelAllNotifications() }
         assertEquals(AuthState.SignedOut, auth.authState.value)

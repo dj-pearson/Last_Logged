@@ -44,6 +44,7 @@ class SettingsViewModelTest {
     private val repository = mockk<TrackerRepository>(relaxed = true)
     private val tier = MutableStateFlow(SubscriptionTier.FREE)
     private val sync = MutableStateFlow(SyncUiState())
+    private val syncService = mockk<SyncService>(relaxed = true) { every { uiState } returns sync }
     private val account = mockk<AccountService>()
     private val scheduler = mockk<com.pearsonmedia.lastlogged.service.ReminderScheduler>(relaxed = true)
     private val context = mockk<Context>(relaxed = true) {
@@ -69,7 +70,7 @@ class SettingsViewModelTest {
                 every { currentUserEmail } returns MutableStateFlow("a@example.com")
             },
             accountService = account,
-            syncService = mockk<SyncService>(relaxed = true) { every { uiState } returns sync },
+            syncService = syncService,
             revenueCatService = mockk<RevenueCatService> { every { tier } returns this@SettingsViewModelTest.tier },
             secureStorageService = storage,
             biometricService = mockk(relaxed = true) {
@@ -103,6 +104,7 @@ class SettingsViewModelTest {
         assertFalse(state.notificationsBlocked)
         viewModel.setDefaultReminderTime(18, 30)
         verify(exactly = 3) { scheduler.requestReschedule() }
+        verify(exactly = 3) { syncService.onLocalChange() }
         assertEquals(18 to 30, state.defaultReminderHour to state.defaultReminderMinute)
     }
 
