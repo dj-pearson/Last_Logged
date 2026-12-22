@@ -117,8 +117,8 @@ jobs:
 
       # build-for-testing compiles both the app and LastLoggedTests, so a
       # separate build step would just duplicate the work.
-      # Signed to run locally: without a signature the simulator drops the entitlements
-      # (so no app group) and StoreKit doesn't know which app is asking.
+      # Signed to run locally: without a signature the simulator drops the entitlements,
+      # and with them the app group the app and widget share.
       - name: Build & Run Tests
         env:
           # xcodebuild hands this to the tests as SCREENSHOT_DIR.
@@ -144,15 +144,6 @@ jobs:
         run: |
           FOUND=$(grep -E "^$GITHUB_WORKSPACE/LastLogged(Widget)?/.*: warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u || true)
           [ -z "$FOUND" ] || { echo "$FOUND"; echo "::error::The app or widget has compiler warnings"; exit 1; }
-
-      - name: Keep the simulator's StoreKit log
-        if: failure()
-        run: |
-          xcrun simctl boot "${DESTINATION##*id=}" 2>/dev/null || true
-          xcrun simctl spawn "${DESTINATION##*id=}" log show --last 8m --style compact --info --debug \
-            --predicate 'subsystem == "com.apple.storekit" OR subsystem == "com.apple.storekittest"' \
-            > "$RUNNER_TEMP/screenshots/storekit.log" || true
-          grep -E " E  | F  |[Pp]roduct" "$RUNNER_TEMP/screenshots/storekit.log" | cut -c1-500 | head -60 || true
 
       # xcbeautify drops these, and a crashed test otherwise just goes missing.
       - name: Show crashes
