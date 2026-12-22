@@ -24,9 +24,11 @@ struct QuickLogSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name)
                                 .font(.headline)
-                            Text("Every \(item.reminderIntervalDays) days")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            if let days = item.reminderIntervalDays {
+                                Text("Every \(days) days")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -90,8 +92,8 @@ struct QuickLogSheet: View {
         for: TrackerItem.self, CompletionLog.self, TrackerCategory.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true)
     )
-    let item = TrackerItem(name: "Change HVAC filter", reminderIntervalDays: 90)
+    let item = TrackerItem(name: "Change HVAC filter", categoryId: UUID(), reminderIntervalDays: 90)
     container.mainContext.insert(item)
-    QuickLogSheet(item: item) { _, _ in }
+    return QuickLogSheet(item: item) { _, _ in }
         .modelContainer(container)
 }

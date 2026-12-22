@@ -176,14 +176,14 @@ struct AuthView: View {
     private func emailFormView(viewModel: AuthViewModel) -> some View {
         VStack(spacing: 16) {
             // Sign up / Sign in toggle
-            Picker("Mode", selection: $viewModel.isSignUp) {
+            Picker("Mode", selection: Bindable(viewModel).isSignUp) {
                 Text("Sign In").tag(false)
                 Text("Sign Up").tag(true)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal)
 
-            TextField("Email", text: $viewModel.email)
+            TextField("Email", text: Bindable(viewModel).email)
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .autocapitalization(.none)
@@ -203,7 +203,7 @@ struct AuthView: View {
                 .padding(.horizontal)
             }
 
-            SecureField("Password", text: $viewModel.password)
+            SecureField("Password", text: Bindable(viewModel).password)
                 .textContentType(viewModel.isSignUp ? .newPassword : .password)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal)
@@ -424,7 +424,7 @@ struct AuthView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
 
-                TextField("Email", text: $viewModel.email)
+                TextField("Email", text: Bindable(viewModel).email)
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
                     .autocapitalization(.none)
