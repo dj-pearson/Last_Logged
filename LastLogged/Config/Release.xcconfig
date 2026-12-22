@@ -3,5 +3,7 @@
 // Must have a real Secrets.xcconfig. AppSecrets.validate() fatalErrors in
 // release if values still start with 'YOUR_', which blocks accidental
 // ship of placeholder credentials.
+// Order matters: a later definition replaces an earlier one, so the real values
+// have to come after the placeholders.
+#include "Secrets.example.xcconfig"
 #include? "Secrets.xcconfig"
-#include? "Secrets.example.xcconfig"

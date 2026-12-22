@@ -164,6 +164,7 @@
 		A20000000000000000000031 /* Secrets.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.example.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000032 /* QuickLogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogSheet.swift; sourceTree = "<group>"; };
 		B9397EA2A6229472CC421683 /* SharedStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStoreTests.swift; sourceTree = "<group>"; };
+		B20000000000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -388,6 +389,7 @@
 		A30000000000000000000010 /* LastLoggedWidget */ = {
 			isa = PBXGroup;
 			children = (
+				B20000000000000000000001 /* Info.plist */,
 				A20000000000000000000014 /* LastLoggedWidgetBundle.swift */,
 				A20000000000000000000015 /* LastLoggedWidget.swift */,
 				A20000000000000000000018 /* LogCompletionIntent.swift */,
@@ -859,6 +861,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LastLoggedWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Last Logged Widget";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -884,6 +887,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LastLoggedWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Last Logged Widget";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (

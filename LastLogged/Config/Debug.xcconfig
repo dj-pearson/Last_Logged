@@ -3,5 +3,7 @@
 // Includes Secrets.xcconfig if present. If Secrets.xcconfig is missing
 // (first clone), fall back to the example so builds succeed — AppSecrets.validate()
 // will still print a warning in DEBUG.
+// Order matters: a later definition replaces an earlier one, so the real values
+// have to come after the placeholders.
+#include "Secrets.example.xcconfig"
 #include? "Secrets.xcconfig"
-#include? "Secrets.example.xcconfig"
