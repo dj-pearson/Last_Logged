@@ -144,7 +144,8 @@ In Coolify: Dockerfile build pack, base directory `/edge-functions`, branch `mai
 and **Auto Deploy off**. With it on, Coolify ships a commit before its tests finish.
 
 A push to `main` that touches `edge-functions/` runs the checks, triggers Coolify, then polls `/health` for up to 15 minutes.
-It fails unless the service reports the new commit. To run it by hand: `gh workflow run deploy-edge-functions.yml --ref main`.
+It fails unless the service reports the new commit. Coolify always builds the newest commit on `main`, so a run also fails when another
+commit landed in between. Start a new run then, since re-running the old one waits for the old commit. To run it by hand: `gh workflow run deploy-edge-functions.yml --ref main`.
 
 ### Scheduled jobs
 
@@ -305,7 +306,9 @@ mapping are attached to each run; Play gets the mapping too.
 
 **iOS.** The tag archives and uploads to TestFlight. Submit for review in App Store Connect, with phased release on.
 
-**First release only.** Google wants the first AAB uploaded by hand in Play Console before its API accepts any. The answers for
+**First release only.** Google wants the first AAB uploaded by hand in Play Console before its API accepts any, and while the app is
+still a *draft app* there, the API refuses finished releases ("Only releases with status draft may be created on draft app"). Take the
+signed AAB from a `-f dry_run=true` run and upload it by hand until the first release has been published. The answers for
 both stores are in [store-listing/](store-listing/).
 
 ### Smoke test on real devices
