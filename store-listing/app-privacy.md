@@ -64,7 +64,7 @@ the user is removed from every event before it's sent (`CrashReportingService`).
 | Email address | Yes | Optional | App functionality, account management |
 | User IDs | Yes | Required: RevenueCat gets a random ID even without an account | App functionality, analytics |
 | Purchase history | Yes | Optional | App functionality |
-| App interactions | Yes | Required: the Android app has no switch for it, unlike iOS. Change this to Optional when it gets one | Analytics |
+| App interactions | Yes | Optional: *Share usage statistics* in Settings turns it off | Analytics |
 | Other user-generated content | Yes | Optional | App functionality |
 | Crash logs | Yes | Required | App functionality |
 | Diagnostics | Yes | Required | App functionality |

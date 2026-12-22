@@ -120,7 +120,7 @@ export const PRICES = { monthly: 3.99, annual: 24.99, lifetime: 59.99 } as const
 
 export const usd = (amount: number) => `$${amount.toFixed(2)}`;
 export const annualPerMonth = usd(PRICES.annual / 12);
-export const annualSaving = `${Math.round((1 - PRICES.annual / (PRICES.monthly * 12)) * 100)}%`;
+export const annualSaving = `${Math.floor((1 - PRICES.annual / (PRICES.monthly * 12)) * 100)}%`;
 
 export const planRows: Array<{ feature: string; free: string; premium: string }> = [
   { feature: 'Active trackers', free: String(FREE_TRACKERS), premium: 'Unlimited' },
