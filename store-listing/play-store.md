@@ -16,6 +16,7 @@ Limits are checked by `scripts/check-store-listing.py`. Every claim in the descr
 | Contact email | support@lastlogged.com |
 | Website | https://lastlogged.com |
 | Privacy policy | https://lastlogged.com/privacy |
+| Support page | https://lastlogged.com/support |
 | Account deletion URL | https://lastlogged.com/delete-account |
 | App icon | [graphics/play-icon-512.png](graphics/play-icon-512.png) |
 | Feature graphic | [graphics/play-feature-graphic.png](graphics/play-feature-graphic.png) |
@@ -44,26 +45,28 @@ Start from a list of templates or type your own.
 
 HOW IT WORKS
 • One tap logs it. Add a note or pick an earlier date if you need to
-• Colors show what's on track, due soon and overdue
+• An icon and a few words say what's on track, due soon or overdue
 • Reminders at any interval from one day up
 • Widgets on your home screen show what's overdue
-• The history of each tracker, with your usual gap between logs
+• The history of each tracker, with your notes and the usual gap between logs
 
 YOURS TO KEEP
 • Works without a connection and without an account
 • Sign in, and your trackers sync between Android, iPhone and iPad
-• Export everything to a file whenever you like
+• Export everything to a file, and import it again on any phone
 • Lock the app with your fingerprint, face or screen lock
 • No ads
 
 FREE
-Five active trackers, the last ten entries for each, reminders, the small widget, sync and export.
+Five active trackers, the last ten entries for each, reminders, the small widget, sync, export and import.
 
 PREMIUM
 Unlimited trackers, the full history of each one, and every widget size. If you go back to the free plan nothing is deleted: older entries are hidden, and you keep every tracker you have.
 
 Premium is a subscription, monthly ($3.99) or yearly ($24.99), or a single payment of $59.99 for good. These are US prices; the app shows yours before you buy. A subscription renews automatically until you cancel it in Google Play.
 
+Help: https://lastlogged.com/support
+Delete your account: https://lastlogged.com/delete-account
 Terms: https://lastlogged.com/terms
 Privacy: https://lastlogged.com/privacy
 ```

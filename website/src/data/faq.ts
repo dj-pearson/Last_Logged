@@ -46,6 +46,6 @@ export const faq: Array<{ question: string; answer: string }> = [
   {
     question: 'Can I get my data out?',
     answer:
-      'Yes, on either plan. Export Data in Settings gives you a JSON file with your categories, trackers and full log, including entries the free plan hides.',
+      'Yes, on either plan. Export Data in Settings gives you a file with your categories, trackers and full log, including entries the free plan hides. Either app can import it again, and the iPhone app can also save your history as a spreadsheet.',
   },
 ];

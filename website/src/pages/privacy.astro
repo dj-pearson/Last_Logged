@@ -14,7 +14,7 @@ const providers = [
   {
     name: 'Apple',
     policy: 'https://www.apple.com/legal/privacy/',
-    gets: 'what you do in the App Store; that you signed in, if you use Sign in with Apple; and for server reminders on iPhone, your push token and the message text',
+    gets: 'what you do in the App Store; that you signed in, and that you deleted your account, if you use Sign in with Apple; and for server reminders on iPhone, your push token and the message text',
     why: 'Payments, sign-in and delivering notifications',
   },
   {
@@ -72,7 +72,7 @@ const providers = [
       <h2>What stays on your phone</h2>
       <p>
         Your categories, trackers, log and notes are stored in the app&rsquo;s own database on the phone
-        (SwiftData on iPhone and iPad, Room on Android). Settings and sign-in tokens are kept in the iOS
+        (SwiftData on iPhone and iPad, Room on Android). Sign-in tokens are kept in the iOS
         Keychain or in Android&rsquo;s encrypted storage. Reminders are scheduled by the phone itself. Face,
         fingerprint and passcode checks are done by the phone, and we never see them.
       </p>
@@ -110,8 +110,12 @@ const providers = [
         installation. It can&rsquo;t be turned back into your name or email address.
       </p>
       <p>
+        On iPhone and iPad you can turn this off: open Settings in the app and switch off <strong>Share Usage Statistics</strong>.
+        Nothing is counted from then on. The Android app doesn&rsquo;t have that switch yet.
+      </p>
+      <p>
         If the app crashes, and for a sample of sessions, we get technical details about what went wrong
-        and how fast it ran. Neither kind contains tracker names, notes or email addresses.
+        and how fast it ran. This doesn&rsquo;t depend on the switch above. Neither kind contains tracker names, notes or email addresses.
       </p>
       <h3>When you visit this website</h3>
       <p>
@@ -164,9 +168,9 @@ const providers = [
       <h2>How long we keep it</h2>
       <ul>
         <li><strong>Account, trackers and log:</strong> until you delete them. Archived trackers are kept until you do.</li>
-        <li><strong>Things you delete in the app:</strong> marked as deleted for {TOMBSTONE_DAYS} days so your other devices can remove them too, then erased by a weekly job.</li>
+        <li><strong>Things you delete in the app:</strong> marked as deleted for {TOMBSTONE_DAYS} days so your other devices can remove them too, then erased by a job that runs every day.</li>
         <li><strong>Push tokens:</strong> until you sign out, delete the account, or Apple or Google says the token is dead. One that hasn&rsquo;t been used for 180 days is removed too.</li>
-        <li><strong>IP addresses in our rate-limit counters:</strong> cleared by a weekly job once they&rsquo;ve run out, which takes a day at most.</li>
+        <li><strong>IP addresses in our rate-limit counters:</strong> cleared by the same daily job once they&rsquo;ve run out, which takes a day at most.</li>
         <li><strong>Server logs:</strong> {owner.serverLogRetention ? <>{owner.serverLogRetention}.</> : <>only as long as we need them to find faults and stop abuse.</>}</li>
         <li><strong>Purchases:</strong> what you own, as long as the account exists. The store messages behind it, 400 days.</li>
         <li><strong>A note that a server reminder went out:</strong> 30 days.</li>
@@ -177,7 +181,12 @@ const providers = [
       <h2 id="deletion">Deleting your data</h2>
       <p>
         Signed in: <strong>Settings, then Delete Account</strong>. It removes your account and everything in it from
-        our server at once. No account: <strong>Clear All Data</strong> in Settings, or remove the app.
+        our server at once. If you signed up with Apple, the app also asks Apple to end that sign-in. If Apple can&rsquo;t be
+        reached, the account is still deleted, and you can remove Last Logged under Sign in with Apple in your Apple Account.
+      </p>
+      <p>
+        To start over without deleting the account, use <strong>Clear All Data</strong> in Settings. Signed in, that clears your
+        account and your other devices too. No account: <strong>Clear All Data</strong> in Settings, or remove the app.
       </p>
       <p>
         No longer have the app? <a href="/delete-account/">Ask us by email</a>. That page also lists what is
@@ -189,7 +198,7 @@ const providers = [
         You can ask us for a copy of your data, to correct it, to delete it, to limit how we use it, or to
         send it to you in a form another service can read. You can also object to uses based on our
         legitimate interests. The app covers the common ones: edit anything, use <strong>Export Data</strong> for a
-        JSON copy, or delete the account. For the rest, <a href={mail}>email us</a>. We answer within a month and
+        copy that either app can import, or delete the account. For the rest, <a href={mail}>email us</a>. We answer within a month and
         don&rsquo;t charge. We may ask you to write from your account&rsquo;s address so we know it&rsquo;s you.
       </p>
       <p>

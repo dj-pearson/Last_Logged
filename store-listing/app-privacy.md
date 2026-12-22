@@ -14,7 +14,8 @@ counsel read the policy and these answers before the first submission.
 | Account ID, or a random one without an account | Starting the app | RevenueCat |
 | Purchases | Buying or restoring | Apple or Google, RevenueCat, then only the plan name to our server |
 | IP address | Any request to our server, and sign-in attempts | Our server, for rate limits; see the policy for how long |
-| Which screens and actions were used | Using the app | TelemetryDeck, under a hashed ID |
+| Which screens and actions were used | Using the app. On iOS, only while Share Usage Statistics is on | TelemetryDeck, under a hashed ID |
+| A one-time code from Apple | Deleting an account made with Sign in with Apple | Our server, which passes it to Apple to end the sign-in and keeps nothing |
 | Crashes and timing, with device model and OS version | A crash, and a sample of sessions | Sentry |
 
 Without an account, trackers and notes stay on the phone. Tracker names, notes and email addresses never go to TelemetryDeck
@@ -35,6 +36,9 @@ or Sentry. Nothing is sold or used for ads, and nothing is combined with other c
 | Crash data | `CrashData` | No | App Functionality |
 | Performance data | `PerformanceData` | No | App Functionality |
 <!-- /apple -->
+
+Product interaction can be turned off: Settings, Privacy, *Share Usage Statistics*. It's on at first, so it still has to be declared.
+Crash reports don't depend on that switch.
 
 Used for tracking: **no** for every row. Tracking domains: none.
 
@@ -57,7 +61,7 @@ the user is removed from every event before it's sent (`CrashReportingService`).
 | Email address | Yes | Optional | App functionality, account management |
 | User IDs | Yes | Required: RevenueCat gets a random ID even without an account | App functionality, analytics |
 | Purchase history | Yes | Optional | App functionality |
-| App interactions | Yes | Required: the app has no switch for it | Analytics |
+| App interactions | Yes | Required: the Android app has no switch for it, unlike iOS. Change this to Optional when it gets one | Analytics |
 | Other user-generated content | Yes | Optional | App functionality |
 | Crash logs | Yes | Required | App functionality |
 | Diagnostics | Yes | Required | App functionality |

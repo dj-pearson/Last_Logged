@@ -1,6 +1,7 @@
 # Screenshots
 
-None exist yet. They have to come from a real build on each platform, because both stores require screenshots that show the app
+None exist in store sizes yet. CI's UI tests save pictures of the iOS app at 1206 x 2622, which the 6.9 inch slot doesn't accept; the
+website uses some of them. Store shots have to come from a real build on each platform, because both stores require screenshots that show the app
 as it is. Sizes were checked against Apple's and Google's own pages in December 2026.
 
 ## Shots, in this order

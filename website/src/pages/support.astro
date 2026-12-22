@@ -13,7 +13,7 @@ const topics = [
   { id: 'widget', label: 'Add the widget' },
   { id: 'sync', label: 'Trackers aren\u2019t syncing' },
   { id: 'password', label: 'Reset your password' },
-  { id: 'export', label: 'Export your data' },
+  { id: 'export', label: 'Export or import your data' },
   { id: 'delete', label: 'Delete your account' },
   { id: 'security', label: 'Report a security problem' },
 ];
@@ -67,8 +67,8 @@ const mail = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Help with La
         <section id="restore">
           <h2>Get Premium back on a new phone</h2>
           <p>
-            In the app, open Settings, tap <strong>Upgrade to Premium</strong>, then
-            <strong>Restore Purchases</strong>. Nothing is charged. Use the same Apple Account or Google
+            In the app, open Settings. On iPhone, tap <strong>Restore Purchases</strong>. On Android, tap
+            <strong>See Premium plans</strong>, then <strong>Restore purchases</strong>. Nothing is charged. Use the same Apple Account or Google
             account that made the purchase.
           </p>
           <p>
@@ -114,7 +114,7 @@ const mail = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Help with La
               Logged and drag it out.
             </li>
           </ul>
-          <p>The small size is free. Larger ones come with Premium.</p>
+          <p>The small size is free. Larger ones, and Lock Screen widgets on iPhone, come with Premium.</p>
         </section>
 
         <section id="sync">
@@ -137,11 +137,14 @@ const mail = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Help with La
         </section>
 
         <section id="export">
-          <h2>Export your data</h2>
+          <h2>Export or import your data</h2>
           <p>
             Settings, then <strong>Export Data</strong>. You get a JSON file with your categories, trackers and
-            every entry in the log, on either plan. It opens in any text editor, and most spreadsheet and
-            database tools can import it.
+            every entry in the log, on either plan. On iPhone you can also save the history as a CSV file for a spreadsheet.
+          </p>
+          <p>
+            <strong>Import Data</strong>, in the same place, reads the JSON file back in, on an iPhone or an Android phone. It adds
+            what&rsquo;s missing and never deletes anything.
           </p>
         </section>
 
