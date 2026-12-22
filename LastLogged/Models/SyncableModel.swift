@@ -106,6 +106,11 @@ extension CompletionLog: SyncableModel {
         )
     }
 
+    /// Deleted ones too.
+    static func all(for trackerId: UUID) -> FetchDescriptor<CompletionLog> {
+        FetchDescriptor(predicate: #Predicate { $0.trackerItemId == trackerId })
+    }
+
     static func withIds(_ ids: [UUID]) -> FetchDescriptor<CompletionLog> {
         FetchDescriptor(predicate: #Predicate { ids.contains($0.id) })
     }

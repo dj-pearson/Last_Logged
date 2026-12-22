@@ -242,7 +242,9 @@ final class SyncEngine {
     }
 
     /// Two devices can each log the same tracker, and only one tracker row wins.
-    /// The logs all survive, so the date is worked out from them.
+    /// The logs all survive, so the date is worked out from them. The server does the
+    /// same, so there is nothing to send. A tracker with no log rows at all keeps the
+    /// server's date: early Android versions sent it without the logs behind it.
     private func refreshLastCompleted(trackerIds: Set<UUID>) throws {
         guard !trackerIds.isEmpty else { return }
         for tracker in try context.fetch(TrackerItem.withIds(Array(trackerIds))) where tracker.deletedAt == nil {
@@ -250,10 +252,8 @@ final class SyncEngine {
             newestLog.fetchLimit = 1
             let newest = try context.fetch(newestLog).first?.completedAt
             guard !SyncPolicy.isSameMoment(newest, tracker.lastCompletedAt) else { continue }
+            if newest == nil, try context.fetchCount(CompletionLog.all(for: tracker.id)) == 0 { continue }
             tracker.lastCompletedAt = newest
-            // One step past the current edit: enough to be accepted, not enough to
-            // beat a real edit made on another device since.
-            tracker.markEdited(now: tracker.updatedAt)
         }
     }
 

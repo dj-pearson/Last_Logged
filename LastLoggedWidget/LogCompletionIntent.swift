@@ -32,8 +32,7 @@ struct LogCompletionIntent: AppIntent {
         let context = ModelContext(container)
         // Deleted since the widget was drawn: the reload below removes the row.
         if let item = try TrackerStore.tracker(id: trackerItemId, in: context) {
-            // Leaves the tracker and the log pending. The app sends them when it
-            // next becomes active.
+            // Leaves the log pending. The app sends it when it next becomes active.
             TrackerStore.logCompletion(for: item, in: context)
             try context.save()
 

@@ -7,7 +7,7 @@ let instantRetry = RetryPolicy(sleep: { _ in })
 
 /// Stands in for Postgres behind PostgREST, following docs/platform-contract.md:
 /// it stamps `updated_at` with its own clock, drops upserts that are older than
-/// what it has, and leaves omitted columns alone. Rows are kept as JSON, so what
+/// what it has, works `last_completed_at` out from the logs and leaves omitted columns alone. Rows are kept as JSON, so what
 /// the app encodes is what the tests see.
 @MainActor
 final class FakeDatabase {
@@ -60,11 +60,33 @@ final class FakeDatabase {
                 guard row.clientUpdatedAt >= edit else { continue }
                 json = existing.merging(json) { _, new in new }
             }
-            clock.addTimeInterval(0.01)
-            // Microseconds and a numeric offset, as Postgres prints them.
-            json["updated_at"] = SyncDate.string(from: clock).replacingOccurrences(of: "Z", with: "123+00:00")
+            json["updated_at"] = tick()
             tables[R.table, default: [:]][row.id] = json
+            if R.table == .trackers { deriveLastCompleted(row.id) }
         }
+        for trackerId in Set(incoming.compactMap { ($0 as? LogRow)?.trackerItemId }) {
+            if deriveLastCompleted(trackerId) { tables[.trackers]?[trackerId]?["updated_at"] = tick() }
+        }
+    }
+
+    private func tick() -> String {
+        clock.addTimeInterval(0.01)
+        // Microseconds and a numeric offset, as Postgres prints them.
+        return SyncDate.string(from: clock).replacingOccurrences(of: "Z", with: "123+00:00")
+    }
+
+    /// Whatever the client sent, as the triggers in the sync migration do. True if it changed.
+    @discardableResult
+    private func deriveLastCompleted(_ trackerId: UUID) -> Bool {
+        guard let tracker = tables[.trackers]?[trackerId] else { return false }
+        let id = trackerId.uuidString.lowercased()
+        // Every time is written the same way, so they sort as text.
+        let newest = liveRows(.logs)
+            .filter { ($0["tracker_item_id"] as? String)?.lowercased() == id }
+            .compactMap { $0["completed_at"] as? String }.max()
+        guard newest != tracker["last_completed_at"] as? String else { return false }
+        tables[.trackers]?[trackerId]?["last_completed_at"] = newest ?? NSNull()
+        return true
     }
 
     /// The weekly job that forgets rows deleted more than 90 days ago.

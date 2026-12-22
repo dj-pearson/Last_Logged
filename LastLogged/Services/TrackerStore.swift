@@ -127,6 +127,10 @@ enum TrackerStore {
     }
 
     // MARK: - Logging
+    //
+    // None of these count as an edit of the tracker. `lastCompletedAt` is worked out from
+    // the logs, here and on the server. Sending the whole tracker along with a new date
+    // would undo a rename, an archiving or a deletion made on another phone.
 
     @discardableResult
     static func logCompletion(
@@ -147,7 +151,6 @@ enum TrackerStore {
         if item.lastCompletedAt.map({ log.completedAt > $0 }) ?? true {
             item.lastCompletedAt = log.completedAt
         }
-        item.markEdited(now: now)
         return log
     }
 
@@ -174,7 +177,7 @@ enum TrackerStore {
         log.completedAt = SyncDate.truncated(completedAt)
         log.notes = cleaned.isEmpty ? nil : cleaned
         log.markEdited(now: now)
-        try refreshLastCompleted(of: log.trackerItemId, in: context, now: now)
+        try refreshLastCompleted(of: log.trackerItemId, in: context)
     }
 
     /// Undoes `deleteLog`. The id stays the same, so other devices get one log back and
@@ -189,16 +192,15 @@ enum TrackerStore {
                 completedAt: record.completedAt, notes: record.notes, updatedAt: now
             ))
         }
-        try refreshLastCompleted(of: record.trackerItemId, in: context, now: now)
+        try refreshLastCompleted(of: record.trackerItemId, in: context)
     }
 
     /// The newest remaining log decides, never the one that was just touched.
-    static func refreshLastCompleted(of trackerId: UUID, in context: ModelContext, now: Date = Date()) throws {
+    static func refreshLastCompleted(of trackerId: UUID, in context: ModelContext) throws {
         guard let item = try tracker(id: trackerId, in: context) else { return }
         let newest = try context.fetch(liveLogs(for: trackerId)).map(\.completedAt).max()
         guard newest != item.lastCompletedAt else { return }
         item.lastCompletedAt = newest
-        item.markEdited(now: now)
     }
 
     /// Also how undoing a log works.
@@ -209,7 +211,6 @@ enum TrackerStore {
         guard let item = try tracker(id: trackerId, in: context) else { return }
         let newest = try context.fetch(liveLogs(for: trackerId)).first { $0.id != logId }
         item.lastCompletedAt = newest?.completedAt
-        item.markEdited(now: now)
     }
 
     // MARK: - Categories

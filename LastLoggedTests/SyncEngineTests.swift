@@ -220,6 +220,45 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(copy.lastCompletedAt, SyncDate.truncated(late))
     }
 
+    /// Logging changes nothing about the tracker itself, so it can't take back what
+    /// another phone did to it earlier.
+    func testALogDoesNotUndoARenameArchivingOrDeletionElsewhere() async throws {
+        let first = try await signedInPhone()
+        for name in ["Renamed", "Archived", "Deleted"] { _ = try first.addTracker(name) }
+        await first.service.sync()
+        let second = try await signedInPhone()
+        func tracker(_ name: String, on phone: Phone) throws -> TrackerItem {
+            try XCTUnwrap(phone.trackers().first { $0.name == name })
+        }
+
+        // Both offline. The logs come later than the edits.
+        let edit = Date(timeIntervalSinceNow: 10), log = Date(timeIntervalSinceNow: 20)
+        let renamed = try tracker("Renamed", on: first)
+        renamed.name = "New name"
+        renamed.markEdited(now: edit)
+        TrackerStore.archive(try tracker("Archived", on: first), now: edit)
+        try TrackerStore.deleteTracker(try tracker("Deleted", on: first), in: first.context, now: edit)
+        for item in try second.trackers() {
+            TrackerStore.logCompletion(for: item, in: second.context, now: log)
+        }
+        let undone = TrackerStore.logCompletion(for: try tracker("Renamed", on: second), in: second.context, now: log)
+        try TrackerStore.deleteLog(undone, in: second.context, now: log)
+        await first.service.sync()
+        database.resetCounters()
+        await second.service.sync()
+        XCTAssertFalse(database.pushes.contains { $0.table == .trackers })
+        await first.service.sync()
+
+        for phone in [first, second] {
+            XCTAssertEqual(Set(try phone.trackers().map(\.name)), ["New name", "Archived"])
+            XCTAssertTrue(try tracker("Archived", on: phone).isArchived)
+            for item in try phone.trackers() { XCTAssertNotNil(item.lastCompletedAt, item.name) }
+            let export = try Backup.document(in: phone.context)
+            XCTAssertEqual(export.completionLogs.count, 2, "none for the deleted tracker")
+        }
+        XCTAssertEqual(database.liveRows(.trackers).count, 2)
+    }
+
     // MARK: - Deletions
 
     func testUndoReachesTheOtherPhone() async throws {
