@@ -251,7 +251,7 @@ final class SupabaseService {
     // MARK: - Resend Confirmation Email
 
     func resendConfirmation(email: String) async throws {
-        try await client.auth.resend(.signup, email: email)
+        try await client.auth.resend(email: email, type: .signup)
     }
 
     // MARK: - Account Deletion
@@ -466,7 +466,7 @@ final class SupabaseService {
                 isDefault: category.isDefault
             )
             do {
-                try await withRetry(context: "push_category") {
+                _ = try await withRetry(context: "push_category") {
                     try await client.from("tracker_categories")
                         .upsert(row, onConflict: "id")
                         .execute()
@@ -480,10 +480,8 @@ final class SupabaseService {
     // MARK: - Push Tracker Items
 
     private func pushTrackerItems(modelContext: ModelContext, userId: UUID) async {
-        let descriptor = FetchDescriptor<TrackerItem>(
-            predicate: #Predicate { $0.syncStatus != .synced }
-        )
-        guard let items = try? modelContext.fetch(descriptor) else { return }
+        guard let items = try? modelContext.fetch(FetchDescriptor<TrackerItem>())
+            .filter({ $0.syncStatus != .synced }) else { return }
 
         for item in items {
             let row = TrackerItemRow(
@@ -501,7 +499,7 @@ final class SupabaseService {
                 updatedAt: item.updatedAt
             )
             do {
-                try await withRetry(context: "push_item") {
+                _ = try await withRetry(context: "push_item") {
                     try await client.from("tracker_items")
                         .upsert(row, onConflict: "id")
                         .execute()
@@ -530,7 +528,7 @@ final class SupabaseService {
                 notes: log.notes
             )
             do {
-                try await withRetry(context: "push_log") {
+                _ = try await withRetry(context: "push_log") {
                     try await client.from("completion_logs")
                         .upsert(row, onConflict: "id")
                         .execute()
