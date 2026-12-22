@@ -2,10 +2,11 @@ import XCTest
 
 /// One pass through the app the way a new user takes it, against the debug build's
 /// demo mode: an empty database in memory, no network and no store.
+@MainActor
 final class SmokeTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
     }
@@ -33,7 +34,6 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(result, .completed, "value is \(String(describing: element.value))", file: file, line: line)
     }
 
-    @MainActor
     func testFromOnboardingToExport() {
         launch("-demo", "empty")
 
@@ -83,7 +83,6 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(shared.waitForExistence(timeout: 20), "the share sheet doesn't show the file")
     }
 
-    @MainActor
     func testHistoryCanBeCorrected() {
         launch("-demo", "trackers")
         tap(row("Haircut"))
@@ -107,7 +106,6 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(edited.waitForExistence(timeout: 10))
     }
 
-    @MainActor
     func testTheFreePlanLeadsToThePaywall() {
         launch("-demo", "trackers")
         tap(app.buttons["Add Tracker"])
@@ -116,7 +114,6 @@ final class SmokeTests: XCTestCase {
             || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$24.99'")).firstMatch.exists)
     }
 
-    @MainActor
     func testADatabaseThatWontOpenStillShowsAWayOut() {
         launch("-demo", "broken")
         XCTAssertTrue(app.staticTexts["Your trackers can't be opened"].waitForExistence(timeout: 15))

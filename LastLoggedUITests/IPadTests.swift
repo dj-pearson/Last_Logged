@@ -1,8 +1,8 @@
 import XCTest
 
 /// The two-column layout. Skipped on an iPhone, which doesn't have it.
+@MainActor
 final class IPadTests: XCTestCase {
-    @MainActor
     func testListAndTrackerAreSideBySide() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         continueAfterFailure = false
@@ -30,7 +30,6 @@ final class IPadTests: XCTestCase {
         XCUIDevice.shared.appearance = .light
     }
 
-    @MainActor
     private func save(_ name: String) throws {
         Thread.sleep(forTimeInterval: 1.2)
         guard let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }

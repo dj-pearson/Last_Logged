@@ -2,22 +2,21 @@ import XCTest
 
 /// Photographs the running app with realistic data, in both appearances. CI keeps the
 /// pictures; on an iPad simulator they show the two-column layout.
+@MainActor
 final class ScreenshotTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
     }
 
-    @MainActor
     private func launch(_ arguments: [String]) {
         app.terminate()
         app.launchArguments = arguments
         app.launch()
     }
 
-    @MainActor
     private func save(_ name: String) throws {
         // Let sheets and pushes settle.
         Thread.sleep(forTimeInterval: 1.2)
@@ -32,19 +31,16 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    @MainActor
     private func tap(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) isn't there")
         element.tap()
     }
 
-    @MainActor
     private func row(_ name: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "tracker-row")
             .matching(NSPredicate(format: "label == %@", name)).firstMatch
     }
 
-    @MainActor
     private func tour(_ suffix: String) throws {
         launch(["-demo", "trackers", "-demo-premium"])
         XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 20))
@@ -84,13 +80,11 @@ final class ScreenshotTests: XCTestCase {
         try save("onboarding-2\(suffix)")
     }
 
-    @MainActor
     func testLight() throws {
         XCUIDevice.shared.appearance = .light
         try tour("")
     }
 
-    @MainActor
     func testDark() throws {
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }
@@ -98,7 +92,6 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// The largest size there is.
-    @MainActor
     func testLargestText() throws {
         launch([
             "-demo", "trackers", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",

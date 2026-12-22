@@ -223,7 +223,9 @@ final class DisplayLogicTests: XCTestCase {
             XCTAssertEqual(stats.averageDays, example.average, example.name)
         }
 
-        let logs = (0..<150).map { Double(1000 - 2 * $0) } + (0..<10).map { Double(600 - 2 * $0) }
+        let recent: [Double] = (0..<150).map { 1000 - 2 * Double($0) }
+        let older: [Double] = (0..<10).map { 600 - 2 * Double($0) }
+        let logs = recent + older
         let generated = vectors.generated
         let current = stats(logs, every: generated.interval, now: 1000)
         XCTAssertEqual(current.total, generated.total)
@@ -240,12 +242,19 @@ final class DisplayLogicTests: XCTestCase {
         XCTAssertEqual((1...120).filter { Milestone.reached(by: $0) != nil }, [3, 7, 14, 30, 100])
     }
 
+    @MainActor
+    func testTheChartShowsTheLastTwelve() {
+        let gaps = stats((0..<40).map { Double($0) }, every: 1, now: 40).gaps
+        let chart = IntervalChart(gaps: gaps, targetDays: 1)
+        XCTAssertEqual(chart.gaps.map(\.endedAt), gaps.suffix(12).map(\.endedAt))
+    }
+
     func testTheChartDescribesItself() {
         let gaps = stats([30, 20, 5], every: 12, now: 31).gaps
         let chart = IntervalChartDescriptor(gaps: gaps, targetDays: 12).makeChartDescriptor()
         XCTAssertEqual(chart.summary, "From 10 to 15 days between logs. Your reminder is set to 12 days.")
         XCTAssertEqual(chart.series.first?.dataPoints.count, 2)
-        XCTAssertEqual(IntervalChart(gaps: stats((0..<40).map(Double.init), every: 1, now: 40).gaps, targetDays: 1).gaps.count, 12)
+        XCTAssertEqual(chart.series.first?.dataPoints.last?.yValue?.number, 10)
     }
 
     // MARK: - Error reports

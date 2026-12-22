@@ -122,6 +122,7 @@ jobs:
       # Signed to run locally: without a signature the simulator drops the entitlements,
       # and with them the app group the app and widget share.
       - name: Build
+        id: build
         run: |
           set -o pipefail
           xcodebuild build-for-testing \
@@ -200,7 +201,7 @@ jobs:
             2>&1 | tee -a "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions || exit $?
 
       - name: UI tests and screenshots on iPhone
-        if: ${{ !cancelled() && !inputs.only_testing }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.only_testing }}
         env:
           # xcodebuild hands this to the tests as SCREENSHOT_DIR.
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
@@ -217,7 +218,7 @@ jobs:
             2>&1 | tee -a "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions || exit $?
 
       - name: UI tests and screenshots on iPad
-        if: ${{ !cancelled() && !inputs.only_testing }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.only_testing }}
         env:
           # xcodebuild hands this to the tests as SCREENSHOT_DIR.
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots

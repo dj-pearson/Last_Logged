@@ -3,8 +3,14 @@ import SwiftData
 import WidgetKit
 
 struct LogCompletionIntent: AppIntent {
+    struct Unavailable: Error, CustomLocalizedStringResourceConvertible {
+        var localizedStringResource: LocalizedStringResource { "Open Last Logged once, then try again." }
+    }
+
     static let title: LocalizedStringResource = "Log Completion"
     static let description = IntentDescription("Log a completion for a tracked item")
+    /// Only the widget's button needs it. Shortcuts has "Log a Tracker", which asks by name.
+    static let isDiscoverable = false
 
     @Parameter(title: "Tracker Item ID")
     var trackerItemIdString: String
@@ -20,7 +26,7 @@ struct LogCompletionIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         guard let trackerItemId = UUID(uuidString: trackerItemIdString),
               let container = WidgetDataProvider.shared.makeSharedModelContainer() else {
-            return .result()
+            throw Unavailable()
         }
 
         let context = ModelContext(container)
