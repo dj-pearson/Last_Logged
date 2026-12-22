@@ -139,6 +139,18 @@ jobs:
           FOUND=$(grep -E "^$GITHUB_WORKSPACE/LastLogged(Widget)?/.*: warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u || true)
           [ -z "$FOUND" ] || { echo "$FOUND"; echo "::error::The app or widget has compiler warnings"; exit 1; }
 
+      - name: Show the simulator's StoreKit log
+        if: failure()
+        run: |
+          UDID=${DESTINATION##*id=}
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -destination "$DESTINATION" \
+            -enableThreadSanitizer YES -only-testing:LastLoggedTests/PaywallTests/testOffersFromStoreKitProducts \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" 2>&1 | tail -30 || true
+          xcrun simctl spawn "$UDID" log show --last 2m --style compact --info --debug \
+            --predicate 'process == "storekitd" OR subsystem CONTAINS[c] "storekit" OR senderImagePath CONTAINS "StoreKit"' \
+            | cut -c1-400 | tail -250 || true
+
       # xcbeautify drops these, and a crashed test otherwise just goes missing.
       - name: Show crashes
         if: failure()
