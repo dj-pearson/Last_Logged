@@ -20,6 +20,11 @@ SELECT tests.eq(tests.rows($$UPDATE public.tracker_categories SET color_hex = '#
 SELECT tests.fails($$UPDATE public.tracker_categories SET icon_name = ''$$, '23514', 'empty icon name refused');
 SELECT tests.fails(format('UPDATE public.completion_logs SET notes = %L', repeat('n', 2001)), '23514', 'note of 2001 refused');
 SELECT tests.eq(tests.rows(format('UPDATE public.completion_logs SET notes = %L', repeat('n', 2000))), 1::BIGINT, 'note of 2000 accepted');
+SELECT tests.fails(format('UPDATE public.completion_logs SET completed_at = %L', v), '23514', 'completion date ' || v || ' refused')
+FROM unnest(ARRAY['infinity', '-infinity', '10000-01-01', '0001-01-01 BC']) v;
+SELECT tests.fails($$INSERT INTO public.completion_logs (user_id, tracker_item_id, client_updated_at)
+    VALUES (current_setting('tests.user')::UUID, tests.uid('tracker', 1), '-infinity')$$, '23514', 'infinite edit time refused');
+SELECT tests.fails($$UPDATE public.tracker_items SET created_at = 'infinity'$$, '23514', 'infinite creation date refused');
 SELECT tests.fails(format('UPDATE public.users SET display_name = %L', repeat('d', 101)), '23514', 'display name of 101 refused');
 SELECT tests.fails($$INSERT INTO public.tracker_items (user_id, name, category_id)
     VALUES (current_setting('tests.user')::UUID, 'x', NULL)$$, '23502', 'a tracker needs a category');

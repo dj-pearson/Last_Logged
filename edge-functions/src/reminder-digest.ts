@@ -3,6 +3,7 @@ import { supabase } from "./supabase.js";
 import { cronAuth } from "./middleware.js";
 import { log, logError } from "./logger.js";
 import { captureError } from "./crash-reporting.js";
+import { stopping } from "./lifecycle.js";
 import { ApnsEnvironment, apnsEnvironment, buildDigestNotification, sendApnsNotification } from "./apns.js";
 import { buildDigestPayload, isFcmConfigured, PushResult, sendFcmNotification } from "./fcm.js";
 import type { OverdueItem } from "./digest-message.js";
@@ -114,7 +115,7 @@ async function pruneDevice(deviceId: string): Promise<boolean> {
 
 reminderDigest.post("/send-reminder-digest", cronAuth(), async (c) => {
   try {
-    const stats = await sendReminderDigests();
+    const stats = await sendReminderDigests(stopping.signal);
     log("digest_complete", stats, c);
     return c.json({ success: true, stats });
   } catch (err) {

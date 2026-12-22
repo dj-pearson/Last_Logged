@@ -30,8 +30,11 @@ SET search_path = ''
 AS $$
 BEGIN
     -- Consent is a legal record: once given it can be renewed, not erased.
-    IF OLD.agreed_to_terms_at IS NOT NULL AND NEW.agreed_to_terms_at IS NULL THEN
+    -- 'infinity' is not a date, so writing it would erase the record too.
+    IF NEW.agreed_to_terms_at IS NULL OR NOT pg_catalog.isfinite(NEW.agreed_to_terms_at) THEN
         NEW.agreed_to_terms_at := OLD.agreed_to_terms_at;
+    ELSE
+        NEW.agreed_to_terms_at := LEAST(NEW.agreed_to_terms_at, pg_catalog.now());
     END IF;
 
     -- An unusable timezone would break the digest for this user later, far from

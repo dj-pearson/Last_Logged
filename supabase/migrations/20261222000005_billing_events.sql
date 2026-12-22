@@ -53,8 +53,20 @@ GRANT ALL ON public.billing_events, public.billing_purchases TO service_role;
 -- =============================================================================
 -- HELPERS (internal)
 -- =============================================================================
--- First id in the list that is one of our auth users. Anonymous RevenueCat ids
--- never match, and are not cast to uuid.
+-- The ids that can be one of our auth users. Anonymous RevenueCat ids are left
+-- out before the cast, and comparing uuids lets the lookups use the index.
+CREATE OR REPLACE FUNCTION public.billing_auth_ids(p_app_user_ids TEXT[])
+RETURNS UUID[]
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT COALESCE(pg_catalog.array_agg(a.app_user_id::UUID ORDER BY a.position), '{}')
+    FROM pg_catalog.unnest(p_app_user_ids) WITH ORDINALITY AS a(app_user_id, position)
+    WHERE a.app_user_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
+$$;
+
+-- First id in the list that is one of our auth users.
 CREATE OR REPLACE FUNCTION public.billing_find_user(p_app_user_ids TEXT[])
 RETURNS UUID
 LANGUAGE sql
@@ -62,8 +74,8 @@ STABLE
 SET search_path = ''
 AS $$
     SELECT u.id
-    FROM pg_catalog.unnest(p_app_user_ids) WITH ORDINALITY AS a(app_user_id, position)
-    JOIN public.users u ON u.auth_id::TEXT = pg_catalog.lower(a.app_user_id)
+    FROM pg_catalog.unnest(public.billing_auth_ids(p_app_user_ids)) WITH ORDINALITY AS a(auth_id, position)
+    JOIN public.users u ON u.auth_id = a.auth_id
     ORDER BY a.position
     LIMIT 1;
 $$;
@@ -205,7 +217,7 @@ BEGIN
     v_user := public.billing_find_user(v_ids);
     v_losing := ARRAY(
         SELECT u.id FROM public.users u
-        WHERE u.auth_id::TEXT = ANY (v_from) AND u.id IS DISTINCT FROM v_user);
+        WHERE u.auth_id = ANY (public.billing_auth_ids(v_from)) AND u.id IS DISTINCT FROM v_user);
 
     IF v_user IS NULL AND pg_catalog.cardinality(v_losing) = 0 THEN
         RETURN pg_catalog.jsonb_build_object('outcome', 'unknown_user');
@@ -302,6 +314,7 @@ $$;
 -- event. They were written by the apps, not by RevenueCat (every webhook was
 -- rejected), so they are not turned into purchase records here.
 
+REVOKE ALL ON FUNCTION public.billing_auth_ids(TEXT[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.billing_find_user(TEXT[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.billing_refresh_tier(UUID, TEXT, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.billing_apply_purchase(UUID, JSONB, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;

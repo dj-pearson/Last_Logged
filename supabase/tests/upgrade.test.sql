@@ -28,3 +28,5 @@ SELECT tests.ok(NOT EXISTS (SELECT 1 FROM public.completion_logs WHERE id = 'eee
     'log on another user''s tracker removed');
 SELECT tests.eq((SELECT array_agg(platform || ':' || device_token) FROM public.user_devices),
     ARRAY['ios:legacy-ios'], 'platform normalized, unusable device removed');
+SELECT tests.eq((SELECT last_completed_at FROM public.tracker_items WHERE id = 'dddddddd-0000-4000-8000-000000000004'),
+    '2026-01-04T00:00:00Z'::TIMESTAMPTZ, 'an infinite completion date falls back to when the entry was made');

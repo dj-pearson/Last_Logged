@@ -55,6 +55,11 @@ SELECT tests.fails($$DELETE FROM public.users$$, '42501', 'deleting the profile 
 UPDATE public.users SET agreed_to_terms_at = NULL;
 SELECT tests.eq((SELECT agreed_to_terms_at FROM public.users), '2026-05-06T07:08:09Z'::TIMESTAMPTZ,
     'accepted terms cannot be cleared');
+UPDATE public.users SET agreed_to_terms_at = '-infinity';
+SELECT tests.eq((SELECT agreed_to_terms_at FROM public.users), '2026-05-06T07:08:09Z'::TIMESTAMPTZ,
+    'or replaced by something that is not a date');
+UPDATE public.users SET agreed_to_terms_at = '2999-01-01';
+SELECT tests.ok((SELECT agreed_to_terms_at <= now() FROM public.users), 'or dated in the future');
 UPDATE public.users SET agreed_to_terms_at = '2026-07-01T00:00:00Z';
 SELECT tests.eq((SELECT agreed_to_terms_at FROM public.users), '2026-07-01T00:00:00Z'::TIMESTAMPTZ,
     'terms can be accepted again');

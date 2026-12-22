@@ -27,6 +27,19 @@ WHERE reminder_interval_days NOT BETWEEN 1 AND 3650;
 
 UPDATE public.completion_logs SET notes = left(notes, 2000) WHERE char_length(notes) > 2000;
 
+-- Dates no calendar or app can show ('infinity', or years outside 1 to 9999).
+UPDATE public.completion_logs SET created_at = now()
+WHERE NOT (created_at >= '0001-01-01 00:00+00' AND created_at < '10000-01-01 00:00+00');
+UPDATE public.completion_logs SET completed_at = created_at
+WHERE NOT (completed_at >= '0001-01-01 00:00+00' AND completed_at < '10000-01-01 00:00+00');
+UPDATE public.tracker_items SET created_at = now()
+WHERE NOT (created_at >= '0001-01-01 00:00+00' AND created_at < '10000-01-01 00:00+00');
+-- Derived again from the logs by the trigger on this table.
+UPDATE public.tracker_items SET last_completed_at = NULL
+WHERE NOT (last_completed_at >= '0001-01-01 00:00+00' AND last_completed_at < '10000-01-01 00:00+00');
+UPDATE public.tracker_categories SET created_at = now()
+WHERE NOT (created_at >= '0001-01-01 00:00+00' AND created_at < '10000-01-01 00:00+00');
+
 UPDATE public.user_devices SET platform = lower(btrim(platform))
 WHERE platform <> lower(btrim(platform));
 UPDATE public.user_devices SET device_name = left(device_name, 200) WHERE char_length(device_name) > 200;
@@ -40,6 +53,11 @@ WHERE platform NOT IN ('ios', 'android') OR char_length(device_token) NOT BETWEE
 DO $$
 DECLARE
     v_check RECORD;
+    v_sane TEXT := '%1$s >= ''0001-01-01 00:00+00'' AND %1$s < ''10000-01-01 00:00+00''';
+    v_sane_created TEXT := format(v_sane, 'created_at');
+    v_sane_edited TEXT := format(v_sane, 'client_updated_at');
+    v_sane_completed TEXT := format(v_sane, 'completed_at');
+    v_sane_last TEXT := format(v_sane, 'last_completed_at');
 BEGIN
     FOR v_check IN
         SELECT * FROM (VALUES
@@ -54,6 +72,13 @@ BEGIN
             ('tracker_items', 'tracker_items_icon_length', 'char_length(icon_name) BETWEEN 1 AND 100'),
             ('tracker_items', 'tracker_items_interval_range', 'reminder_interval_days BETWEEN 1 AND 3650'),
             ('completion_logs', 'completion_logs_notes_length', 'char_length(notes) <= 2000'),
+            -- Not cosmetic: interval arithmetic on 'infinity' raises an error, so
+            -- one such row would stop the reminder digest for every user.
+            ('tracker_categories', 'tracker_categories_dates_sane', v_sane_created || ' AND ' || v_sane_edited),
+            ('tracker_items', 'tracker_items_dates_sane',
+                v_sane_created || ' AND ' || v_sane_edited || ' AND ' || v_sane_last),
+            ('completion_logs', 'completion_logs_dates_sane',
+                v_sane_created || ' AND ' || v_sane_edited || ' AND ' || v_sane_completed),
             ('user_devices', 'user_devices_platform_known', 'platform IN (''ios'', ''android'')'),
             ('user_devices', 'user_devices_token_length', 'char_length(device_token) BETWEEN 1 AND 4096'),
             ('user_devices', 'user_devices_name_length', 'char_length(device_name) <= 200')

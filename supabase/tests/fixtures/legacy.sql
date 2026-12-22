@@ -21,11 +21,15 @@ INSERT INTO public.tracker_items (id, user_id, name, category_id, reminder_inter
         'cccccccc-0000-4000-8000-000000000001', 99999, '2020-01-01', '2026-01-05T00:00:00Z'),
     -- Another user's tracker filed under the first user's category.
     ('dddddddd-0000-4000-8000-000000000003', 'bbbbbbbb-0000-4000-8000-000000000003', 'Stray',
-        'cccccccc-0000-4000-8000-000000000001', 30, '2026-01-04', '2026-01-05T00:00:00Z');
+        'cccccccc-0000-4000-8000-000000000001', 30, '2026-01-04', '2026-01-05T00:00:00Z'),
+    ('dddddddd-0000-4000-8000-000000000004', 'bbbbbbbb-0000-4000-8000-000000000001', 'Endless',
+        'cccccccc-0000-4000-8000-000000000001', 30, 'infinity', '2026-01-05T00:00:00Z');
 
 INSERT INTO public.completion_logs (id, user_id, tracker_item_id, completed_at, notes, created_at) VALUES
     ('eeeeeeee-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000001',
         'dddddddd-0000-4000-8000-000000000001', '2026-01-02T00:00:00Z', repeat('y', 5000), '2026-01-03T00:00:00Z'),
+    ('eeeeeeee-0000-4000-8000-000000000003', 'bbbbbbbb-0000-4000-8000-000000000001',
+        'dddddddd-0000-4000-8000-000000000004', 'infinity', NULL, '2026-01-04T00:00:00Z'),
     -- A log on a tracker its owner cannot see.
     ('eeeeeeee-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003',
         'dddddddd-0000-4000-8000-000000000001', '2026-01-02T00:00:00Z', NULL, '2026-01-03T00:00:00Z');
