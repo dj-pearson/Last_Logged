@@ -83,6 +83,13 @@ final class InputSanitizerTests: XCTestCase {
         XCTAssertEqual(InputSanitizer.sanitize("1\u{200D}2", maxLength: 10), "12")
     }
 
+    func testLimitCountsCodePointsLikeTheServerWithoutSplittingEmoji() {
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        let result = InputSanitizer.sanitizeTrackerName(String(repeating: family, count: 40))
+        XCTAssertEqual(result, String(repeating: family, count: 20))
+        XCTAssertLessThanOrEqual(result.unicodeScalars.count, InputSanitizer.maxTrackerNameLength)
+    }
+
     // MARK: - Remaining characters
 
     func testRemainingCharacters() {

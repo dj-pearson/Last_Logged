@@ -23,6 +23,11 @@ enum InputSanitizer {
         if result.count > maxLength {
             result = String(result.prefix(maxLength))
         }
+        // The server counts code points, and one emoji can be several. Going over
+        // would get the whole row refused.
+        while result.unicodeScalars.count > maxLength {
+            result.removeLast()
+        }
 
         return result
     }
