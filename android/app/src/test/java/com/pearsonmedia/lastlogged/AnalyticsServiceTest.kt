@@ -3,6 +3,7 @@ package com.pearsonmedia.lastlogged
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.service.AnalyticsService
+import com.pearsonmedia.lastlogged.service.CrashReportingService
 import com.pearsonmedia.lastlogged.service.PurchaseOutcome
 import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.ui.components.PaywallViewModel
@@ -103,7 +104,7 @@ class AnalyticsServiceTest {
         val svc = service()
 
         svc.trackEvent("item_logged")
-        svc.trackError("sync_failed", "boom")
+        svc.trackError("sync", IllegalStateException("boom"))
         svc.trackItemCreated()
 
         // No anonymous id is minted and nothing is persisted.
@@ -139,6 +140,24 @@ class AnalyticsServiceTest {
     }
 
     @Test
+    fun `an error sends its type and where, never its message`() {
+        val service = spyk(service())
+        val sent = CopyOnWriteArrayList<Pair<String, Map<String, String>>>()
+        every { service.trackEvent(any(), any()) } answers { sent += firstArg<String>() to secondArg() }
+        CrashReportingService(mockk(), service).capture(
+            java.io.IOException("/data/user/0/HVAC Filter.json of sam@example.com"), "database"
+        )
+        service.trackSyncConflict()
+        assertEquals(
+            listOf(
+                "app_error" to mapOf("context" to "database", "error" to "IOException"),
+                "sync_conflict" to emptyMap()
+            ),
+            sent
+        )
+    }
+
+    @Test
     fun `each action sends the event iOS sends for it, once`() {
         val service = spyk(service())
         val sent = CopyOnWriteArrayList<String>()
@@ -159,7 +178,7 @@ class AnalyticsServiceTest {
 
             val outcome = MutableStateFlow<PurchaseOutcome?>(null)
             val billing = mockk<RevenueCatService>(relaxed = true) {
-                every { plans } returns MutableStateFlow(AppFixture.examplePlans)
+                every { plans } returns MutableStateFlow(AppFixture.trialPlans)
                 every { this@mockk.outcome } returns outcome
             }
             lateinit var paywall: PaywallViewModel

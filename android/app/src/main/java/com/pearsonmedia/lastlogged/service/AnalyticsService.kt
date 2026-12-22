@@ -98,14 +98,12 @@ class AnalyticsService @Inject constructor(
         scope.launch { send(name, properties) }
     }
 
-    fun trackError(name: String, error: String, context: Map<String, String> = emptyMap()) {
-        AppLog.w(TAG, "Error event: $name")
-        if (!isEnabled) return
-        // Mirrors the iOS "app_error" signal shape.
-        scope.launch {
-            send("app_error", context + mapOf("context" to name, "error" to error))
-        }
-    }
+    /**
+     * The kind of error only. A message can hold a file path, an email address or a tracker's
+     * name. [context] is a fixed label.
+     */
+    fun trackError(context: String, error: Throwable) =
+        trackEvent("app_error", mapOf("context" to context, "error" to error.javaClass.simpleName))
 
     /** Visible for testing: the exact JSON body posted for a signal. */
     internal fun buildPayload(
@@ -162,6 +160,5 @@ class AnalyticsService @Inject constructor(
     fun trackCategorySelected() = trackEvent("category_selected")
     fun trackAccountDeleted() = trackEvent("account_deleted")
     fun trackWidgetTapped() = trackEvent("widget_tapped")
-    fun trackSyncConflict(itemId: String? = null) =
-        trackEvent("sync_conflict", itemId?.let { mapOf("itemId" to it) } ?: emptyMap())
+    fun trackSyncConflict() = trackEvent("sync_conflict")
 }

@@ -23,7 +23,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class CrashReportingService @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val analytics: AnalyticsService
 ) : ErrorReporter {
     companion object {
         private const val TAG = "CrashReporting"
@@ -76,10 +77,12 @@ class CrashReportingService @Inject constructor(
     }
 
     /**
-     * Reports a handled error with a stable, developer-authored context label.
+     * Reports a handled error with a stable, developer-authored context label, and counts it
+     * in analytics as iOS does.
      */
     override fun capture(throwable: Throwable, context: String) {
         AppLog.e(TAG, "Captured error in $context", throwable)
+        analytics.trackError(context, throwable)
         if (!isConfigured) return
 
         Sentry.withScope { scope ->
