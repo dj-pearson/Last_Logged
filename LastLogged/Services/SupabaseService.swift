@@ -17,7 +17,8 @@ final class SupabaseService {
         ),
         edge: .configured(),
         purchases: .shared,
-        device: SystemDeviceTraces()
+        device: SystemDeviceTraces(),
+        reminders: .shared
     )
 
     /// Someone signed in while this device still held another account's unsent
@@ -53,6 +54,7 @@ final class SupabaseService {
     @ObservationIgnored private let edge: EdgeFunctions
     @ObservationIgnored private let purchases: RevenueCatService
     @ObservationIgnored private let device: any DeviceTraces
+    @ObservationIgnored private let reminders: ReminderPreferences
     @ObservationIgnored private let retry: RetryPolicy
 
     @ObservationIgnored private var container: ModelContainer?
@@ -70,12 +72,14 @@ final class SupabaseService {
         edge: EdgeFunctions,
         purchases: RevenueCatService,
         device: any DeviceTraces,
+        reminders: ReminderPreferences,
         retry: RetryPolicy = RetryPolicy()
     ) {
         self.gateway = gateway
         self.edge = edge
         self.purchases = purchases
         self.device = device
+        self.reminders = reminders
         self.retry = retry
     }
 
@@ -296,6 +300,7 @@ final class SupabaseService {
         lastFailure = nil
         unsentCount = 0
         device.clear()
+        reminders.forgetTrackers()
         announceChange()
     }
 
@@ -317,10 +322,16 @@ final class SupabaseService {
 
     // MARK: - Sync
 
-    /// Call after a local write. Waits a moment so a burst of edits goes together.
-    func scheduleSync() {
+    /// Call after every local write. Screens, reminders and widgets update at once;
+    /// the server hears about it shortly.
+    func localDataChanged() {
         refreshCounts()
-        device.reloadWidgets()
+        announceChange()
+        scheduleSync()
+    }
+
+    /// Waits a moment so a burst of edits goes together.
+    func scheduleSync() {
         guard isSignedIn else { return }
         debounceTask?.cancel()
         debounceTask = Task { [weak self] in
@@ -372,6 +383,7 @@ final class SupabaseService {
             }
             lastFailure = nil
             lastSyncedAt = try SyncState.existing(in: context)?.lastSyncedAt
+            await sendReminderProfile(for: user)
             for reason in report.rejections {
                 AnalyticsService.shared.trackError("sync_row_rejected", error: SyncFailure.rowRejected(reason))
             }
@@ -386,6 +398,20 @@ final class SupabaseService {
         }
         refreshCounts()
         announceChange()
+    }
+
+    /// The server's daily summary needs the user's time zone, hour and on/off switch.
+    /// Goes with a sync, so a change made offline is sent later like everything else.
+    private func sendReminderProfile(for user: AuthUser) async {
+        let profile = reminders.profile()
+        let mark = "\(user.id.uuidString) \(profile)"
+        guard reminders.sentProfile != mark else { return }
+        do {
+            try await gateway.updateReminderProfile(profile, for: user.id)
+            reminders.sentProfile = mark
+        } catch {
+            AnalyticsService.shared.trackError("reminder_profile", error: error)
+        }
     }
 
     private func attemptPass(for user: AuthUser, in context: ModelContext) async throws -> SyncEngine.Report {

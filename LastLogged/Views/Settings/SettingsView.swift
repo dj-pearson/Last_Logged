@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import SwiftData
 import UIKit
@@ -5,7 +6,12 @@ import UIKit
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var viewModel: SettingsViewModel?
+    @State private var isManagingSubscription = false
+    @State private var reminders = NotificationService.shared
+    @State private var analytics = AnalyticsService.shared
+    @State private var lock = BiometricService.shared
 
     var body: some View {
         NavigationStack {
@@ -41,17 +47,7 @@ struct SettingsView: View {
         )) {
             PaywallView()
         }
-        .sheet(isPresented: Binding(
-            get: { viewModel?.showingCancellation ?? false },
-            set: { viewModel?.showingCancellation = $0 }
-        )) {
-            CancellationView {
-                // User confirmed cancellation — open Apple subscription management
-                if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
-                    UIApplication.shared.open(url)
-                }
-            }
-        }
+        .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
         .alert("Delete Account", isPresented: Binding(
             get: { viewModel?.showDeleteAccountConfirmation ?? false },
             set: { viewModel?.showDeleteAccountConfirmation = $0 }
@@ -123,9 +119,11 @@ struct SettingsView: View {
             }
 
             accountSection(viewModel: viewModel)
-            securitySection()
-            notificationsSection(viewModel: viewModel)
+            subscriptionSection(viewModel: viewModel)
+            remindersSection
+            lockSection
             dataSection(viewModel: viewModel)
+            privacySection
             aboutSection(viewModel: viewModel)
         }
     }
@@ -157,27 +155,6 @@ struct SettingsView: View {
                 }
 
                 syncStatusRow(viewModel: viewModel)
-
-                HStack {
-                    Text("Subscription")
-                    Spacer()
-                    Text(viewModel.subscriptionTierLabel)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !viewModel.isPremium {
-                    Button {
-                        viewModel.showingPaywall = true
-                    } label: {
-                        Label("Upgrade to Premium", systemImage: "star.fill")
-                    }
-                } else {
-                    Button {
-                        viewModel.showingCancellation = true
-                    } label: {
-                        Label("Manage Subscription", systemImage: "creditcard")
-                    }
-                }
 
                 Button(role: .destructive) {
                     viewModel.signOut()
@@ -213,21 +190,6 @@ struct SettingsView: View {
                         systemImage: "person.crop.circle"
                     )
                 }
-
-                HStack {
-                    Text("Subscription")
-                    Spacer()
-                    Text(viewModel.subscriptionTierLabel)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !viewModel.isPremium {
-                    Button {
-                        viewModel.showingPaywall = true
-                    } label: {
-                        Label("Upgrade to Premium", systemImage: "star.fill")
-                    }
-                }
             }
         }
     }
@@ -246,82 +208,129 @@ struct SettingsView: View {
         .font(.subheadline)
     }
 
-    // MARK: - Security Section
+    // MARK: - Subscription Section
 
-    @State private var biometricService = BiometricService.shared
+    /// Outside the account section: Premium can be bought without an account.
+    private func subscriptionSection(viewModel: SettingsViewModel) -> some View {
+        Section {
+            LabeledContent("Plan", value: viewModel.subscriptionTierLabel)
 
-    private func securitySection() -> some View {
-        Section("Security") {
-            if biometricService.availableBiometricType != .none {
-                Toggle(
-                    "Require \(biometricService.biometricName)",
-                    isOn: Binding(
-                        get: { biometricService.isEnabled },
-                        set: { _ in
-                            Task {
-                                _ = await biometricService.toggleEnabled()
-                            }
-                        }
-                    )
-                )
-                .accessibilityLabel("Require \(biometricService.biometricName) to unlock")
-                .accessibilityHint("When enabled, the app requires authentication to open")
-            } else {
+            switch RevenueCatService.shared.subscriptionTier {
+            case .free:
+                Button("See Premium") { viewModel.showingPaywall = true }
+            case .premium:
+                Button("Manage Subscription") { isManagingSubscription = true }
+            case .lifetime:
+                // Paid once. There is nothing to manage or cancel.
+                EmptyView()
+            }
+
+            Button {
+                viewModel.restorePurchases()
+            } label: {
                 HStack {
-                    Image(systemName: "lock.slash")
-                        .foregroundStyle(.secondary)
-                    Text("Biometric authentication not available on this device")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    Text("Restore Purchases")
+                    if viewModel.isRestoringPurchases {
+                        Spacer()
+                        ProgressView()
+                    }
                 }
+            }
+            .disabled(viewModel.isRestoringPurchases)
+        } header: {
+            Text("Subscription")
+        } footer: {
+            if RevenueCatService.shared.subscriptionTier == .premium {
+                Text("If you subscribed on Android, manage it in Google Play.")
             }
         }
     }
 
-    // MARK: - Notifications Section
+    // MARK: - Reminders Section
 
-    private func notificationsSection(viewModel: SettingsViewModel) -> some View {
-        Section("Notifications") {
-            Toggle("Reminders", isOn: Binding(
-                get: { viewModel.remindersEnabled },
-                set: { viewModel.remindersEnabled = $0 }
-            ))
+    private var remindersSection: some View {
+        Section {
+            Toggle("Reminders", isOn: $reminders.isEnabled)
 
-            if viewModel.remindersEnabled {
-                DatePicker(
-                    "Default Reminder Time",
-                    selection: Binding(
-                        get: { viewModel.defaultReminderTime },
-                        set: { newValue in
-                            viewModel.defaultReminderTime = newValue
-                            // Reschedule notifications with the new preferred time
-                            Task { @MainActor in
-                                await NotificationService.shared.rescheduleAllNotifications(modelContext: modelContext)
-                            }
-                        }
-                    ),
-                    displayedComponents: .hourAndMinute
-                )
+            if reminders.isEnabled {
+                DatePicker("Reminder Time", selection: reminderTime, displayedComponents: .hourAndMinute)
 
-                if NotificationService.shared.skippedItemCount > 0 {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(NotificationService.shared.skippedItemCount) tracker\(NotificationService.shared.skippedItemCount == 1 ? "" : "s") without reminders")
-                                .font(.subheadline)
-                                .foregroundStyle(.orange)
-                            if !viewModel.isPremium {
-                                Text("Upgrade to Premium for unlimited server-side reminders")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                switch reminders.access {
+                case .denied:
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Notifications are blocked", systemImage: "bell.slash")
+                        Text("Reminders can't reach you until you allow notifications in the Settings app.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(NotificationService.shared.skippedItemCount) trackers without reminders due to iOS notification limit")
+                    .accessibilityElement(children: .combine)
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                    }
+                case .notAsked:
+                    Button("Allow Notifications") { Task { await reminders.requestAccess() } }
+                case .allowed, .unknown:
+                    if reminders.waitingCount > 0 {
+                        Text("iOS holds \(ReminderPlan.systemLimit) reminders at a time. Trackers still waiting for a place: \(reminders.waitingCount). They're the ones due last.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+        } header: {
+            Text("Reminders")
+        } footer: {
+            if reminders.isEnabled {
+                Text("You'll hear about a tracker on the day it's due, daily for a week after that, then weekly until you log it. Turn off a single tracker on its own page.")
+            }
+        }
+    }
+
+    private var reminderTime: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(
+                    bySettingHour: reminders.time.hour, minute: reminders.time.minute, second: 0, of: Date()
+                ) ?? Date()
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                reminders.time = ReminderTime(hour: parts.hour ?? 9, minute: parts.minute ?? 0)
+            }
+        )
+    }
+
+    // MARK: - Lock Section
+
+    private var lockSection: some View {
+        Section {
+            if lock.method == .none, !lock.isEnabled {
+                Text("This device has no passcode, so the app can't be locked. Set one in the Settings app first.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Toggle("Require \(lock.method.name)", isOn: Binding(
+                    get: { lock.isEnabled },
+                    set: { isEnabled in Task { await lock.setEnabled(isEnabled) } }
+                ))
+            }
+        } header: {
+            Text("App Lock")
+        } footer: {
+            if lock.isEnabled {
+                Text("Last Logged locks when you leave it, and hides its contents in the app switcher.")
+            }
+        }
+    }
+
+    // MARK: - Privacy Section
+
+    private var privacySection: some View {
+        Section {
+            Toggle("Share Usage Statistics", isOn: $analytics.isEnabled)
+        } header: {
+            Text("Privacy")
+        } footer: {
+            Text("Anonymous counts of things like how often a log is made. They never include your trackers, notes or email address.")
         }
     }
 
@@ -379,15 +388,15 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Link(destination: URL(string: "https://lastlogged.com/privacy")!) {
+            Link(destination: AppLinks.privacy) {
                 Label("Privacy Policy", systemImage: "hand.raised")
             }
 
-            Link(destination: URL(string: "https://lastlogged.com/terms")!) {
+            Link(destination: AppLinks.terms) {
                 Label("Terms of Service", systemImage: "doc.text")
             }
 
-            Link(destination: URL(string: "mailto:support@lastlogged.com")!) {
+            Link(destination: AppLinks.support) {
                 Label("Contact Support", systemImage: "envelope")
             }
         }

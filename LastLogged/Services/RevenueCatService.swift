@@ -11,8 +11,14 @@ enum SubscriptionTier: String, Sendable {
 
 // MARK: - The SDK, behind a protocol
 
-/// What the app uses from RevenueCat. Every call reports the resulting tier, so
-/// callers never see SDK types except the packages a paywall lists.
+enum PurchaseOutcome: Equatable, Sendable {
+    case purchased(SubscriptionTier)
+    case cancelled
+    /// Waiting for a parent or a bank. The tier arrives through `tierUpdates`.
+    case pending
+}
+
+/// What the app uses from RevenueCat, without its types.
 protocol PurchasesClient: Sendable {
     /// Tier changes the SDK reports on its own: a renewal, an expiry, a purchase
     /// approved by a parent.
@@ -25,9 +31,8 @@ protocol PurchasesClient: Sendable {
     func logIn(_ appUserId: String) async throws -> SubscriptionTier
     func logOut() async throws -> SubscriptionTier
     func restore() async throws -> SubscriptionTier
-    /// nil when the user cancelled.
-    func purchase(_ package: Package) async throws -> SubscriptionTier?
-    func packages() async throws -> [Package]
+    func offers() async throws -> [PlanOffer]
+    func purchase(_ plan: Plan) async throws -> PurchaseOutcome
 }
 
 /// Remembers the last known tier so a paying user isn't shown a paywall while the
@@ -60,13 +65,9 @@ struct EntitlementCache: Sendable {
 final class RevenueCatService {
     static let shared = RevenueCatService(client: RevenueCatClient(), cache: .device)
 
-    nonisolated static let premiumMonthlyId = "premium_monthly"
-    nonisolated static let premiumAnnualId = "premium_annual"
-    nonisolated static let lifetimeId = "lifetime"
     nonisolated static let entitlementId = "premium"
 
     private(set) var subscriptionTier: SubscriptionTier
-    private(set) var availablePackages: [Package] = []
 
     var isPremium: Bool { subscriptionTier != .free }
 
@@ -86,10 +87,7 @@ final class RevenueCatService {
         updates = Task { [weak self] in
             for await tier in stream { self?.set(tier) }
         }
-        Task {
-            await refreshSubscriptionStatus()
-            await loadOfferings()
-        }
+        Task { await refreshSubscriptionStatus() }
     }
 
     // MARK: - Identity
@@ -117,10 +115,16 @@ final class RevenueCatService {
 
     // MARK: - Purchases
 
-    func purchase(_ package: Package) async throws -> Bool {
-        guard let tier = try await client.purchase(package) else { return false }
-        set(tier)
-        return true
+    /// In the order the paywall lists them.
+    func offers() async throws -> [PlanOffer] {
+        let offers = try await client.offers()
+        return Plan.allCases.compactMap { plan in offers.first { $0.plan == plan } }
+    }
+
+    func purchase(_ plan: Plan) async throws -> PurchaseOutcome {
+        let outcome = try await client.purchase(plan)
+        if case .purchased(let tier) = outcome { set(tier) }
+        return outcome
     }
 
     func restorePurchases() async throws {
@@ -130,10 +134,6 @@ final class RevenueCatService {
     func refreshSubscriptionStatus() async {
         // On failure the cached tier stands.
         if let tier = try? await client.currentTier() { set(tier) }
-    }
-
-    func loadOfferings() async {
-        if let packages = try? await client.packages() { availablePackages = packages }
     }
 
     private func set(_ tier: SubscriptionTier) {
@@ -189,12 +189,33 @@ final class RevenueCatClient: NSObject, PurchasesClient, PurchasesDelegate {
         Self.tier(from: try await Purchases.shared.restorePurchases())
     }
 
-    func purchase(_ package: Package) async throws -> SubscriptionTier? {
-        let result = try await Purchases.shared.purchase(package: package)
-        return result.userCancelled ? nil : Self.tier(from: result.customerInfo)
+    func offers() async throws -> [PlanOffer] {
+        let products = try await packages().map(\.storeProduct)
+        // Unknown counts as not eligible: better to say nothing about a trial than to
+        // promise one the App Store then doesn't give.
+        let eligibility = await Purchases.shared.checkTrialOrIntroDiscountEligibility(
+            productIdentifiers: products.map(\.productIdentifier)
+        )
+        return products.compactMap {
+            PlanOffer(product: $0, isEligibleForIntro: eligibility[$0.productIdentifier]?.status == .eligible)
+        }
     }
 
-    func packages() async throws -> [Package] {
+    func purchase(_ plan: Plan) async throws -> PurchaseOutcome {
+        guard let package = try await packages().first(where: {
+            $0.storeProduct.productIdentifier == plan.productId
+        }) else { throw PurchaseFailure.unavailable }
+        do {
+            let result = try await Purchases.shared.purchase(package: package)
+            return result.userCancelled ? .cancelled : .purchased(Self.tier(from: result.customerInfo))
+        } catch ErrorCode.paymentPendingError {
+            return .pending
+        } catch ErrorCode.purchaseCancelledError {
+            return .cancelled
+        }
+    }
+
+    private func packages() async throws -> [Package] {
         try await Purchases.shared.offerings().current?.availablePackages ?? []
     }
 
@@ -206,6 +227,6 @@ final class RevenueCatClient: NSObject, PurchasesClient, PurchasesDelegate {
         guard let entitlement = info.entitlements[RevenueCatService.entitlementId], entitlement.isActive else {
             return .free
         }
-        return entitlement.productIdentifier == RevenueCatService.lifetimeId ? .lifetime : .premium
+        return entitlement.productIdentifier == Plan.lifetime.productId ? .lifetime : .premium
     }
 }

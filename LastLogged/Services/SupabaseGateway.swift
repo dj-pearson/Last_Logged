@@ -112,6 +112,15 @@ final class SupabaseGateway: AccountGateway {
         return profile.id
     }
 
+    func updateReminderProfile(_ profile: ReminderProfile, for authId: UUID) async throws {
+        try await mapped {
+            _ = try await client.from("users")
+                .update(profile, returning: .minimal)
+                .eq("auth_id", value: authId.uuidString.lowercased())
+                .execute()
+        }
+    }
+
     func registerDevice(token: String, name: String) async throws {
         try await mapped {
             _ = try await client.rpc(

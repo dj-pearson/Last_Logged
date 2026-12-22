@@ -12,8 +12,14 @@ final class HomeViewModel {
     var lastError: String?
     @ObservationIgnored private var changes: AnyCancellable?
 
-    init(modelContext: ModelContext) {
+    @ObservationIgnored private let isPremium: () -> Bool
+
+    init(
+        modelContext: ModelContext,
+        isPremium: @escaping () -> Bool = { RevenueCatService.shared.isPremium }
+    ) {
         self.modelContext = modelContext
+        self.isPremium = isPremium
         reload()
         // Delivered synchronously, so a wiped store is reread before SwiftUI can
         // draw a row whose model is gone.
@@ -29,9 +35,10 @@ final class HomeViewModel {
 
     // MARK: - Free Tier
 
-    var canCreateTracker: Bool {
-        RevenueCatService.shared.isPremium || trackerItems.count < FreeTierLimits.maxTrackers
-    }
+    /// How many more trackers the plan allows, or nil for no limit.
+    var room: Int? { FreeTierLimits.room(active: trackerItems.count, isPremium: isPremium()) }
+
+    var canCreateTracker: Bool { room != 0 }
 
     // MARK: - Fetch
 
@@ -55,13 +62,7 @@ final class HomeViewModel {
 
     // MARK: - Grouped Items
 
-    var itemsByCategory: [(category: TrackerCategory, items: [TrackerItem])] {
-        categories.compactMap { category in
-            let items = trackerItems.filter { $0.categoryId == category.id }
-            guard !items.isEmpty else { return nil }
-            return (category: category, items: items)
-        }
-    }
+    var groups: [TrackerGroup] { TrackerGroup.groups(of: trackerItems, in: categories) }
 
     // MARK: - Sorted by Most Overdue
 
@@ -87,41 +88,56 @@ final class HomeViewModel {
 
     // MARK: - Create
 
+    enum CreateResult: Equatable {
+        case created
+        /// Nothing was added. Show the paywall.
+        case limitReached
+        /// Nothing was added, and `lastError` says so.
+        case failed
+    }
+
     func createItem(
         name: String,
         categoryId: UUID,
         reminderIntervalDays: Int?,
         iconName: String
-    ) {
-        let maxSortOrder = trackerItems
-            .filter { $0.categoryId == categoryId }
-            .map(\.sortOrder)
-            .max() ?? -1
+    ) -> CreateResult {
+        create([TrackerStore.NewTracker(
+            name: name, categoryId: categoryId, reminderIntervalDays: reminderIntervalDays, iconName: iconName
+        )])
+    }
 
-        let item = TrackerItem(
-            name: name,
-            categoryId: categoryId,
-            reminderIntervalDays: reminderIntervalDays,
-            sortOrder: maxSortOrder + 1,
-            iconName: iconName
-        )
-        modelContext.insert(item)
+    func create(_ new: [TrackerStore.NewTracker]) -> CreateResult {
+        do {
+            try TrackerStore.createTrackers(new, isPremium: isPremium(), in: modelContext)
+        } catch is TrackerLimitReached {
+            return .limitReached
+        } catch {
+            lastError = String(localized: "error.saveFailed")
+            AnalyticsService.shared.trackError("create_tracker", error: error)
+            return .failed
+        }
+        guard save() else { return .failed }
+        for _ in new { AnalyticsService.shared.trackItemCreated() }
+        return .created
+    }
+
+    /// A new tracker needs a category, and all of them can be deleted on another
+    /// device.
+    func restoreDefaultCategories() {
+        do {
+            try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: modelContext)
+        } catch {
+            AnalyticsService.shared.trackError("restore_categories", error: error)
+        }
         save()
-        fetchItems()
-        scheduleNotifications()
-        triggerSync()
-        AnalyticsService.shared.trackItemCreated()
     }
 
     // MARK: - Archive
 
     func archiveItem(_ item: TrackerItem) {
-        item.isArchived = true
-        item.markEdited()
+        TrackerStore.archive(item)
         save()
-        fetchItems()
-        scheduleNotifications()
-        triggerSync()
     }
 
     // MARK: - Log Completion
@@ -135,9 +151,6 @@ final class HomeViewModel {
     func logCompletion(for item: TrackerItem, completedAt: Date = Date(), notes: String? = nil) -> LogUndoInfo {
         let log = TrackerStore.logCompletion(for: item, at: completedAt, notes: notes, in: modelContext)
         save()
-        fetchItems()
-        scheduleNotifications()
-        triggerSync()
         AnalyticsService.shared.trackItemLogged()
         return LogUndoInfo(completionLog: log, item: item)
     }
@@ -151,9 +164,6 @@ final class HomeViewModel {
             AnalyticsService.shared.trackError("undo_log", error: error)
         }
         save()
-        fetchItems()
-        scheduleNotifications()
-        triggerSync()
     }
 
     // MARK: - Update Item
@@ -167,13 +177,10 @@ final class HomeViewModel {
     ) {
         item.name = name
         item.categoryId = categoryId
-        item.reminderIntervalDays = reminderIntervalDays
+        item.reminderIntervalDays = SyncPolicy.validInterval(reminderIntervalDays)
         item.iconName = iconName
         item.markEdited()
         save()
-        fetchItems()
-        scheduleNotifications()
-        triggerSync()
     }
 
     // MARK: - Update Sort Order
@@ -182,34 +189,26 @@ final class HomeViewModel {
         item.sortOrder = newOrder
         item.markEdited()
         save()
-        fetchItems()
-        triggerSync()
-    }
-
-    // MARK: - Notifications
-
-    private func scheduleNotifications() {
-        let context = modelContext
-        Task {
-            await NotificationService.shared.rescheduleAllNotifications(modelContext: context)
-        }
-    }
-
-    // MARK: - Sync
-
-    private func triggerSync() {
-        SupabaseService.shared.scheduleSync()
     }
 
     // MARK: - Persistence
 
-    private func save() {
+    /// Every write ends here. The announcement brings the change back to this and
+    /// every other screen through `localDataDidChange`.
+    @discardableResult
+    private func save() -> Bool {
         do {
             try modelContext.save()
             lastError = nil
         } catch {
+            // Otherwise the screen would keep showing something that isn't stored.
+            modelContext.rollback()
+            reload()
             lastError = String(localized: "error.saveFailed")
             AnalyticsService.shared.trackError("save_failed", error: error)
+            return false
         }
+        SupabaseService.shared.localDataChanged()
+        return true
     }
 }

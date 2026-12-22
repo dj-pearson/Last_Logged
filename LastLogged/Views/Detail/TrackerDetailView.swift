@@ -4,6 +4,8 @@ import SwiftData
 struct TrackerDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: TrackerDetailViewModel?
+    @Environment(\.dismiss) private var dismiss
+    @State private var reminders = NotificationService.shared
     @State private var editingItem: TrackerItem?
     @State private var showingPaywall = false
 
@@ -22,6 +24,15 @@ struct TrackerDetailView: View {
     }()
 
     var body: some View {
+        if viewModel?.isGone == true {
+            // Deleted on another device, or signed out. Its fields can't be read.
+            Color.clear.onAppear { dismiss() }
+        } else {
+            details
+        }
+    }
+
+    private var details: some View {
         List {
             headerSection
             historySection
@@ -43,14 +54,10 @@ struct TrackerDetailView: View {
         .onAppear {
             if viewModel == nil {
                 viewModel = TrackerDetailViewModel(modelContext: modelContext, item: item)
-            } else {
-                viewModel?.fetchCompletionLogs()
             }
         }
         .sheet(item: $editingItem) { _ in
-            EditTrackerSheet(item: item, modelContext: modelContext) {
-                viewModel?.fetchCompletionLogs()
-            }
+            EditTrackerSheet(item: item, modelContext: modelContext)
         }
         .sheet(isPresented: $showingPaywall) {
             PaywallView()
@@ -86,6 +93,11 @@ struct TrackerDetailView: View {
                     Text(intervalText(days: interval))
                         .foregroundStyle(.secondary)
                 }
+
+                Toggle("Remind Me on This Phone", isOn: Binding(
+                    get: { !reminders.mutedIds.contains(item.id) },
+                    set: { reminders.setMuted(!$0, trackerId: item.id) }
+                ))
             }
 
             LabeledContent("Last Completed") {
@@ -101,7 +113,7 @@ struct TrackerDetailView: View {
         Section {
             if let viewModel {
                 if viewModel.isLoadingLogs {
-                    ProgressView("Loading history…")
+                    ProgressView("Loading history")
                 } else if viewModel.completionLogs.isEmpty {
                     ContentUnavailableView {
                         Label("No History", systemImage: "clock")
@@ -127,7 +139,7 @@ struct TrackerDetailView: View {
                         .accessibilityLabel("Completed \(Self.dateFormatter.string(from: log.completedAt)), \(Self.relativeFormatter.localizedString(for: log.completedAt, relativeTo: Date()))")
                     }
 
-                    if !RevenueCatService.shared.isPremium && viewModel.totalLogCount > FreeTierLimits.maxHistoryPerItem {
+                    if viewModel.hiddenLogCount > 0 {
                         Button {
                             showingPaywall = true
                         } label: {
@@ -138,7 +150,7 @@ struct TrackerDetailView: View {
                                     Text("See full history")
                                         .font(.subheadline)
                                         .fontWeight(.medium)
-                                    Text("\(viewModel.totalLogCount - FreeTierLimits.maxHistoryPerItem) more entries \u{2022} Upgrade to Premium")
+                                    Text("\(viewModel.hiddenLogCount) older entries are kept for you. Premium shows them.")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -148,7 +160,7 @@ struct TrackerDetailView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .accessibilityLabel("See full history, \(viewModel.totalLogCount - FreeTierLimits.maxHistoryPerItem) more entries")
+                        .accessibilityLabel("See full history, \(viewModel.hiddenLogCount) older entries")
                         .accessibilityHint("Upgrade to Premium to view all completion history")
                     }
                 }
@@ -205,7 +217,6 @@ struct TrackerDetailView: View {
 private struct EditTrackerSheet: View {
     let item: TrackerItem
     let modelContext: ModelContext
-    let onDismiss: () -> Void
 
     @State private var viewModel: HomeViewModel?
 
@@ -221,9 +232,6 @@ private struct EditTrackerSheet: View {
             if viewModel == nil {
                 viewModel = HomeViewModel(modelContext: modelContext)
             }
-        }
-        .onDisappear {
-            onDismiss()
         }
     }
 }

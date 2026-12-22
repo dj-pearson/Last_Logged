@@ -159,4 +159,70 @@ final class AuthViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.cooldownSecondsRemaining, 0)
         XCTAssertFalse(viewModel.isLockedOut)
     }
+
+    // MARK: - Apple's name
+
+    func testAnEmptyAppleNameIsNoName() {
+        XCTAssertNil(AuthViewModel.displayName(from: nil))
+        XCTAssertNil(AuthViewModel.displayName(from: PersonNameComponents()))
+        var name = PersonNameComponents()
+        name.givenName = "Ada"
+        name.familyName = "Lovelace"
+        XCTAssertEqual(AuthViewModel.displayName(from: name), "Ada Lovelace")
+    }
+
+    // MARK: - Email links
+
+    private struct ServerError: LocalizedError {
+        let errorDescription: String?
+    }
+
+    private func wait(until isDone: @MainActor () -> Bool) async {
+        for _ in 0..<400 where !isDone() { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(isDone())
+    }
+
+    func testSigningInBeforeConfirmingOffersANewLink() async throws {
+        let phone = try Phone(FakeDatabase())
+        let viewModel = AuthViewModel(account: phone.service)
+        phone.gateway.signInFailure = ServerError(errorDescription: "Email not confirmed")
+        viewModel.email = "user@example.com"
+        viewModel.password = "Passw0rdd"
+        viewModel.submitEmailForm()
+        await wait { !viewModel.isLoading }
+        XCTAssertTrue(viewModel.showingEmailConfirmation)
+        XCTAssertFalse(viewModel.confirmationWasSent)
+        XCTAssertNil(viewModel.errorMessage)
+
+        viewModel.resendConfirmationEmail()
+        await wait { !viewModel.isLoading }
+        XCTAssertTrue(phone.gateway.calls.contains("resend user@example.com"))
+        XCTAssertTrue(viewModel.confirmationWasSent)
+        XCTAssertGreaterThan(viewModel.resendCooldownSeconds, 0)
+
+        viewModel.dismissEmailConfirmation()
+        XCTAssertEqual(viewModel.email, "user@example.com")
+        XCTAssertFalse(viewModel.isSignUp)
+    }
+
+    func testAPasswordResetCanBeSentAgainAfterAWait() async throws {
+        let phone = try Phone(FakeDatabase())
+        let viewModel = AuthViewModel(account: phone.service)
+        viewModel.email = " user@example.com "
+        phone.gateway.emailFailure = ServerError(errorDescription: "nope")
+        viewModel.resetPassword()
+        await wait { !viewModel.isLoading }
+        XCTAssertFalse(viewModel.resetPasswordSent)
+        XCTAssertNotNil(viewModel.errorMessage)
+
+        phone.gateway.emailFailure = nil
+        viewModel.resetPassword()
+        await wait { !viewModel.isLoading }
+        XCTAssertTrue(viewModel.resetPasswordSent)
+        XCTAssertNil(viewModel.errorMessage)
+
+        viewModel.resetPassword()
+        XCTAssertFalse(viewModel.isLoading)
+        XCTAssertEqual(phone.gateway.calls.filter { $0.hasPrefix("reset") }, ["reset user@example.com"])
+    }
 }

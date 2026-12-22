@@ -6,6 +6,12 @@
 	     Required for registerForRemoteNotifications() to return a token. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Needs the Sign in with Apple capability on the App ID and a profile made
+	     after it was turned on. See store-listing/app-store.md. -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<!-- Only the apex domain serves /.well-known/apple-app-site-association

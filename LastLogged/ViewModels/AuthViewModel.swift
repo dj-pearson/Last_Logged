@@ -44,11 +44,11 @@ final class AuthViewModel {
     // MARK: - Computed
 
     var isSignedIn: Bool {
-        SupabaseService.shared.isSignedIn
+        account.isSignedIn
     }
 
     var userEmail: String? {
-        SupabaseService.shared.currentUserEmail
+        account.currentUserEmail
     }
 
     var isEmailValid: Bool {
@@ -87,7 +87,11 @@ final class AuthViewModel {
 
     // MARK: - Initialization
 
-    init() {}
+    private let account: SupabaseService
+
+    init(account: SupabaseService = .shared) {
+        self.account = account
+    }
 
     // MARK: - Apple Sign In
 
@@ -111,13 +115,11 @@ final class AuthViewModel {
 
             isLoading = true
             errorMessage = nil
-            let fullName = appleIDCredential.fullName.map {
-                PersonNameComponentsFormatter.localizedString(from: $0, style: .default)
-            }
+            let fullName = Self.displayName(from: appleIDCredential.fullName)
 
             Task {
                 do {
-                    try await SupabaseService.shared.signInWithApple(
+                    try await account.signInWithApple(
                         idToken: idToken, nonce: nonce, fullName: fullName
                     )
                 } catch {
@@ -129,9 +131,19 @@ final class AuthViewModel {
         case .failure(let error):
             // ASAuthorizationError.canceled means user dismissed — not an error
             if (error as? ASAuthorizationError)?.code != .canceled {
-                errorMessage = error.localizedDescription
+                errorMessage = String(localized: "Sign in with Apple didn't finish. Please try again, or use your email address.")
+                AnalyticsService.shared.trackError("apple_sign_in", error: error)
             }
         }
+    }
+
+    /// Apple gives the name only the first time someone signs in, and leaves it empty
+    /// if they chose not to share it.
+    static func displayName(from name: PersonNameComponents?) -> String? {
+        guard let name else { return nil }
+        let text = PersonNameComponentsFormatter.localizedString(from: name, style: .default)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     // MARK: - Email/Password
@@ -150,7 +162,7 @@ final class AuthViewModel {
 
         Task {
             // Server-side rate limit check
-            let serverAllowed = await SupabaseService.shared.checkAuthRateLimit()
+            let serverAllowed = await account.checkAuthRateLimit()
             guard serverAllowed else {
                 errorMessage = String(localized: "auth.error.tooManyAttemptsGeneric")
                 isLoading = false
@@ -159,20 +171,17 @@ final class AuthViewModel {
 
             do {
                 if isSignUp {
-                    try await SupabaseService.shared.signUpEmail(
+                    try await account.signUpEmail(
                         email: trimmedEmail, password: password, agreedToTerms: hasAgreedToTerms
                     )
                     // If not auto-signed in, show email confirmation screen
-                    if !SupabaseService.shared.isSignedIn {
-                        signUpEmail_ = trimmedEmail
-                        showingEmailConfirmation = true
-                        startResendCooldown()
-                        password = ""
+                    if !account.isSignedIn {
+                        showConfirmation(for: trimmedEmail, justSent: true)
                         isLoading = false
                         return
                     }
                 } else {
-                    try await SupabaseService.shared.signInEmail(
+                    try await account.signInEmail(
                         email: trimmedEmail, password: password
                     )
                 }
@@ -182,6 +191,9 @@ final class AuthViewModel {
                 cooldownTimer?.cancel()
                 email = ""
                 password = ""
+            } catch where Self.isUnconfirmed(error) {
+                // The password was right. What's missing is the email link.
+                showConfirmation(for: trimmedEmail, justSent: false)
             } catch {
                 failedAttemptCount += 1
                 if failedAttemptCount >= Self.maxFailedAttempts {
@@ -199,6 +211,21 @@ final class AuthViewModel {
 
     // MARK: - Email Confirmation
 
+    private(set) var confirmationWasSent = false
+
+    private func showConfirmation(for email: String, justSent: Bool) {
+        signUpEmail_ = email
+        confirmationWasSent = justSent
+        showingEmailConfirmation = true
+        errorMessage = nil
+        password = ""
+        if justSent { startResendCooldown() }
+    }
+
+    static func isUnconfirmed(_ error: any Error) -> Bool {
+        error.localizedDescription.lowercased().contains("email not confirmed")
+    }
+
     func resendConfirmationEmail() {
         guard resendCooldownSeconds <= 0 else { return }
         isLoading = true
@@ -206,7 +233,8 @@ final class AuthViewModel {
 
         Task {
             do {
-                try await SupabaseService.shared.resendConfirmation(email: signUpEmail_)
+                try await account.resendConfirmation(email: signUpEmail_)
+                confirmationWasSent = true
                 startResendCooldown()
             } catch {
                 errorMessage = String(localized: "auth.error.resendFailed")
@@ -226,8 +254,12 @@ final class AuthViewModel {
         }
     }
 
+    /// Back to the form, ready for the password.
     func dismissEmailConfirmation() {
         showingEmailConfirmation = false
+        email = signUpEmail_
+        isSignUp = false
+        errorMessage = nil
         signUpEmail_ = ""
         resendCooldownTimer?.cancel()
         resendCooldownSeconds = 0
@@ -237,10 +269,11 @@ final class AuthViewModel {
 
     func resetPassword() {
         let trimmedEmail = email.trimmingCharacters(in: .whitespaces)
-        guard !trimmedEmail.isEmpty else {
+        guard isEmailValid else {
             errorMessage = String(localized: "auth.error.emailRequired")
             return
         }
+        guard resendCooldownSeconds <= 0 else { return }
         guard !isLockedOut else {
             errorMessage = String(localized: "auth.error.cooldownShort \(cooldownSecondsRemaining)")
             return
@@ -251,8 +284,9 @@ final class AuthViewModel {
 
         Task {
             do {
-                try await SupabaseService.shared.resetPassword(email: trimmedEmail)
+                try await account.resetPassword(email: trimmedEmail)
                 resetPasswordSent = true
+                startResendCooldown()
             } catch {
                 failedAttemptCount += 1
                 if failedAttemptCount >= Self.maxFailedAttempts {
@@ -264,6 +298,12 @@ final class AuthViewModel {
             }
             isLoading = false
         }
+    }
+
+    func dismissPasswordReset() {
+        showingForgotPassword = false
+        resetPasswordSent = false
+        errorMessage = nil
     }
 
     // MARK: - Cooldown

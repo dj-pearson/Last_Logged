@@ -1,97 +1,102 @@
 import Foundation
 import SwiftData
-import SwiftUI
 
 @MainActor
 @Observable
 final class OnboardingViewModel {
-    private var modelContext: ModelContext
+    struct StarterGroup: Identifiable {
+        let category: TrackerCategory
+        let starters: [TemplateItem]
+        var id: UUID { category.id }
+    }
 
-    var currentPage: Int = 0
-    var selectedCategoryIds: Set<UUID> = []
+    var currentPage = 0
+    private(set) var groups: [StarterGroup] = []
+    private(set) var selectedIds: Set<UUID> = []
 
-    @ObservationIgnored
-    @AppStorage("onboardingCompleted") var onboardingCompleted = false
+    @ObservationIgnored private let modelContext: ModelContext
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let isPremium: () -> Bool
 
-    var categories: [TrackerCategory] = []
-
-    init(modelContext: ModelContext) {
+    init(
+        modelContext: ModelContext,
+        defaults: UserDefaults = .standard,
+        isPremium: @escaping () -> Bool = { RevenueCatService.shared.isPremium }
+    ) {
         self.modelContext = modelContext
-        fetchCategories()
-        // Pre-select all categories by default
-        selectedCategoryIds = Set(categories.map(\.id))
+        self.defaults = defaults
+        self.isPremium = isPremium
+        loadStarters()
     }
 
-    // MARK: - Fetch
-
-    func fetchCategories() {
+    private func loadStarters() {
         do {
-            categories = try modelContext.fetch(TrackerStore.liveCategories())
+            // Normally done at launch. Repeated here because without categories this
+            // screen would be empty.
+            try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: modelContext)
+            groups = try modelContext.fetch(TrackerStore.liveCategories()).compactMap { category in
+                let starters = CategoryTemplates.templates(for: category.name)
+                return starters.isEmpty ? nil : StarterGroup(category: category, starters: starters)
+            }
         } catch {
-            categories = []
+            AnalyticsService.shared.trackError("onboarding_load", error: error)
         }
     }
 
-    // MARK: - Category Selection
+    // MARK: - Picking starters
 
-    func toggleCategory(_ category: TrackerCategory) {
-        if selectedCategoryIds.contains(category.id) {
-            selectedCategoryIds.remove(category.id)
-        } else {
-            selectedCategoryIds.insert(category.id)
-            AnalyticsService.shared.trackCategorySelected()
+    /// How many can be picked, or nil for no limit.
+    var limit: Int? { FreeTierLimits.room(active: 0, isPremium: isPremium()) }
+
+    func isSelected(_ starter: TemplateItem) -> Bool { selectedIds.contains(starter.id) }
+
+    func canToggle(_ starter: TemplateItem) -> Bool {
+        isSelected(starter) || limit.map { selectedIds.count < $0 } ?? true
+    }
+
+    func toggle(_ starter: TemplateItem) {
+        guard canToggle(starter) else { return }
+        if selectedIds.remove(starter.id) == nil {
+            selectedIds.insert(starter.id)
+            AnalyticsService.shared.trackStarterPicked()
         }
     }
 
-    func isCategorySelected(_ category: TrackerCategory) -> Bool {
-        selectedCategoryIds.contains(category.id)
-    }
+    // MARK: - Finishing
 
-    // MARK: - Existing Account
-
-    /// The account brings its own trackers, so no starter items are created.
+    /// The account brings its own trackers, so no starters are created.
     func continueWithExistingAccount() {
         guard SupabaseService.shared.isSignedIn else { return }
-        onboardingCompleted = true
-        AnalyticsService.shared.trackOnboardingCompleted()
+        finish()
     }
 
-    // MARK: - Complete Onboarding
-
     func completeOnboarding() {
-        // Create template tracker items for each selected category
-        let selectedCategories = categories.filter { selectedCategoryIds.contains($0.id) }
-
-        for category in selectedCategories {
-            let templates = CategoryTemplates.templates(for: category.name)
-            for (index, template) in templates.enumerated() {
-                let item = TrackerItem(
-                    name: template.name,
-                    categoryId: category.id,
-                    reminderIntervalDays: template.reminderIntervalDays,
-                    sortOrder: index,
-                    iconName: template.iconName
+        let new = groups.flatMap { group in
+            group.starters.filter(isSelected).map { starter in
+                TrackerStore.NewTracker(
+                    name: starter.name,
+                    categoryId: group.category.id,
+                    reminderIntervalDays: starter.reminderIntervalDays,
+                    iconName: starter.iconName
                 )
-                modelContext.insert(item)
             }
         }
-
         do {
+            try TrackerStore.createTrackers(new, isPremium: isPremium(), in: modelContext)
             try modelContext.save()
         } catch {
+            // They can still be added from Home, which is better than being stuck here.
+            modelContext.rollback()
             AnalyticsService.shared.trackError("onboarding_save", error: error)
         }
+        SupabaseService.shared.localDataChanged()
+        // The last page explained the widget. Home needn't do it again.
+        defaults.set(true, forKey: "widgetPromptDismissed")
+        finish()
+    }
 
-        // Schedule notifications for the newly created items
-        let context = modelContext
-        Task {
-            await NotificationService.shared.rescheduleAllNotifications(modelContext: context)
-        }
-
-        // Trigger sync
-        SupabaseService.shared.scheduleSync()
-
-        onboardingCompleted = true
+    private func finish() {
+        defaults.set(true, forKey: "onboardingCompleted")
         AnalyticsService.shared.trackOnboardingCompleted()
     }
 }

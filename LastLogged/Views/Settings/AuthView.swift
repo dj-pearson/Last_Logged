@@ -4,6 +4,9 @@ import AuthenticationServices
 
 struct AuthView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    /// Follows the text size, within the range Apple allows for its button.
+    @ScaledMetric(relativeTo: .body) private var buttonHeight = 50.0
     @State private var viewModel: AuthViewModel?
     @State private var account = SupabaseService.shared
     @State private var isResolvingConflict = false
@@ -133,9 +136,11 @@ struct AuthView: View {
                 } onCompletion: { result in
                     viewModel.handleAppleSignInCompletion(result)
                 }
-                .signInWithAppleButtonStyle(.black)
-                .frame(height: 50)
-                .cornerRadius(10)
+                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                // The style is read once, when the button is made.
+                .id(colorScheme)
+                .frame(height: min(max(buttonHeight, 44), 64))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal)
                 .accessibilityLabel("Sign in with Apple")
                 .accessibilityHint("Use your Apple ID to sign in")
@@ -315,6 +320,7 @@ struct AuthView: View {
                 Button {
                     withAnimation {
                         viewModel.showingForgotPassword = true
+                        viewModel.errorMessage = nil
                     }
                 } label: {
                     Text("Forgot Password?")
@@ -340,7 +346,9 @@ struct AuthView: View {
             Text("Confirm Your Email")
                 .font(.title2.bold())
 
-            Text("We've sent a confirmation link to:")
+            Text(viewModel.confirmationWasSent
+                ? "We've sent a confirmation link to:"
+                : "This address hasn't been confirmed yet:")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -348,7 +356,7 @@ struct AuthView: View {
                 .font(.subheadline.bold())
                 .foregroundStyle(.primary)
 
-            Text("Check your inbox and tap the link to activate your account. Then come back here to sign in.")
+            Text("Open the link in that email, then come back here and sign in. If it has expired or was already used, send a new one.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -411,17 +419,14 @@ struct AuthView: View {
                 Text("Check Your Email")
                     .font(.title2.bold())
 
-                Text("We've sent a password reset link to your email address. Follow the link to reset your password.")
+                Text("If \(viewModel.email.trimmingCharacters(in: .whitespaces)) has an account, a password reset link is on its way. It opens a page where you choose a new one. Then come back here and sign in. If the link has expired, send another.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
 
                 Button {
-                    withAnimation {
-                        viewModel.showingForgotPassword = false
-                        viewModel.resetPasswordSent = false
-                    }
+                    withAnimation { viewModel.dismissPasswordReset() }
                 } label: {
                     Text("Back to Sign In")
                         .frame(maxWidth: .infinity)
@@ -429,6 +434,20 @@ struct AuthView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .padding(.horizontal)
+
+                Button {
+                    viewModel.resetPassword()
+                } label: {
+                    if viewModel.resendCooldownSeconds > 0 {
+                        Text("Send again in \(viewModel.resendCooldownSeconds)s")
+                    } else {
+                        Text("Send Another Link")
+                    }
+                }
+                .frame(minHeight: 44)
+                .disabled(viewModel.resendCooldownSeconds > 0 || viewModel.isLoading)
+
+                resetStatus(viewModel: viewModel)
             } else {
                 // Input state
                 Image(systemName: "lock.rotation")
@@ -470,25 +489,33 @@ struct AuthView: View {
                         .frame(height: 50)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(viewModel.email.trimmingCharacters(in: .whitespaces).isEmpty || viewModel.isLoading || viewModel.isLockedOut)
+                .disabled(!viewModel.isEmailValid || viewModel.isLoading || viewModel.isLockedOut)
                 .padding(.horizontal)
                 .accessibilityLabel("Send reset link")
                 .accessibilityHint("Send a password reset email")
 
-                Button {
-                    withAnimation {
-                        viewModel.showingForgotPassword = false
-                    }
-                } label: {
-                    Text("Back to Sign In")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.accentColor)
+                Button("Back to Sign In") {
+                    withAnimation { viewModel.dismissPasswordReset() }
                 }
+                .font(.subheadline)
+                .frame(minHeight: 44)
 
-                if viewModel.isLoading {
-                    ProgressView()
-                }
+                resetStatus(viewModel: viewModel)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func resetStatus(viewModel: AuthViewModel) -> some View {
+        if let error = viewModel.errorMessage {
+            Text(error)
+                .font(.subheadline)
+                .foregroundStyle(.red)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+        }
+        if viewModel.isLoading {
+            ProgressView()
         }
     }
 }

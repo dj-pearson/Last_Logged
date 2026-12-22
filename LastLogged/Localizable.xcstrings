@@ -25,6 +25,98 @@
         }
       }
     },
+    "%lld older entries are kept for you. Premium shows them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld older entry is kept for you. Premium shows it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld older entries are kept for you. Premium shows them."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Last logged %lld days ago.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Last logged %lld day ago."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Last logged %lld days ago."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "See full history, %lld older entries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "See full history, %lld older entry"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "See full history, %lld older entries"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The free plan holds %lld active trackers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The free plan holds %lld active tracker."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The free plan holds %lld active trackers."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "This device has %lld unsynced changes from the account that was signed in before. Nothing has been mixed together or uploaded.": {
       "extractionState": "manual",
       "localizations": {
@@ -131,7 +223,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to get Apple ID credentials."
+            "value": "Apple didn't send what we need to sign you in. Please try again."
           }
         }
       }
@@ -241,7 +333,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Please enter your email address."
+            "value": "Enter a valid email address first."
           }
         }
       }
@@ -341,28 +433,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your change couldn't be saved. Please try again."
-          }
-        }
-      }
-    },
-    "paywall.error.noSubscription": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No active subscription found."
-          }
-        }
-      }
-    },
-    "paywall.error.productUnavailable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Product not available. Please try again later."
           }
         }
       }

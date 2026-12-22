@@ -13,6 +13,7 @@ struct AddTrackerView: View {
     @State private var reminderUnit: ReminderUnit
     @State private var selectedIcon: String
     @State private var showingIconPicker = false
+    @State private var showingPaywall = false
 
     enum ReminderUnit: String, CaseIterable {
         case days = "Days"
@@ -80,13 +81,22 @@ struct AddTrackerView: View {
                 }
 
                 Section("Category") {
-                    Picker("Category", selection: $selectedCategoryId) {
-                        ForEach(viewModel.categories, id: \.id) { category in
-                            Label(category.name, systemImage: category.iconName)
-                                .tag(Optional(category.id))
+                    if viewModel.categories.isEmpty {
+                        Text("Every tracker needs a category, and you don't have any.")
+                            .foregroundStyle(.secondary)
+                        Button("Bring Back the Standard Categories") {
+                            viewModel.restoreDefaultCategories()
+                            selectAvailableCategory()
                         }
+                    } else {
+                        Picker("Category", selection: $selectedCategoryId) {
+                            ForEach(viewModel.categories, id: \.id) { category in
+                                Label(category.name, systemImage: category.iconName)
+                                    .tag(Optional(category.id))
+                            }
+                        }
+                        .pickerStyle(.menu)
                     }
-                    .pickerStyle(.menu)
                 }
 
                 Section("Reminder") {
@@ -102,6 +112,11 @@ struct AddTrackerView: View {
                                 }
                             }
                             .pickerStyle(.segmented)
+                        }
+                        if !isIntervalValid {
+                            Text("Choose something between 1 day and 10 years.")
+                                .font(.caption)
+                                .foregroundStyle(.red)
                         }
                     }
                 }
@@ -134,13 +149,14 @@ struct AddTrackerView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveTracker() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(!canSave)
                 }
             }
             .onAppear {
-                if selectedCategoryId == nil {
-                    selectedCategoryId = viewModel.categories.first?.id
-                }
+                selectAvailableCategory()
+            }
+            .sheet(isPresented: $showingPaywall) {
+                PaywallView()
             }
             .sheet(isPresented: $showingIconPicker) {
                 SFSymbolPickerView(selectedIcon: $selectedIcon)
@@ -148,9 +164,27 @@ struct AddTrackerView: View {
         }
     }
 
+    private var isIntervalValid: Bool {
+        // Compared before multiplying, which could overflow on a long paste.
+        (1...3650).contains(reminderValue) && reminderUnit.toDays(reminderValue) <= 3650
+    }
+
+    private var canSave: Bool {
+        !InputSanitizer.sanitizeTrackerName(name).isEmpty
+            && selectedCategoryId != nil
+            && (!hasReminder || isIntervalValid)
+    }
+
+    /// The tracker's category may have been deleted on another device.
+    private func selectAvailableCategory() {
+        if !viewModel.categories.contains(where: { $0.id == selectedCategoryId }) {
+            selectedCategoryId = viewModel.categories.first?.id
+        }
+    }
+
     private func saveTracker() {
         let trimmedName = InputSanitizer.sanitizeTrackerName(name)
-        guard !trimmedName.isEmpty, let categoryId = selectedCategoryId else { return }
+        guard canSave, let categoryId = selectedCategoryId else { return }
         let intervalDays = hasReminder ? reminderUnit.toDays(reminderValue) : nil
         if let editingItem {
             viewModel.updateItem(
@@ -161,12 +195,17 @@ struct AddTrackerView: View {
                 iconName: selectedIcon
             )
         } else {
-            viewModel.createItem(
+            let result = viewModel.createItem(
                 name: trimmedName,
                 categoryId: categoryId,
                 reminderIntervalDays: intervalDays,
                 iconName: selectedIcon
             )
+            if result == .limitReached {
+                // Keep what was typed. It can be saved once there is room.
+                showingPaywall = true
+                return
+            }
         }
         dismiss()
     }

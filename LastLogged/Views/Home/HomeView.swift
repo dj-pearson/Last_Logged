@@ -5,19 +5,13 @@ import UIKit
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: HomeViewModel?
-    @State private var showingAddTracker = false
-    @State private var showingTemplatePicker = false
-    @State private var showingPaywall = false
-    @State private var editingItem: TrackerItem?
+    @State private var sheet: HomeSheet?
+    @State private var reminders = NotificationService.shared
     @State private var itemToArchive: TrackerItem?
     @State private var showArchiveConfirmation = false
     @State private var toastInfo: HomeViewModel.LogUndoInfo?
     @State private var toastDismissTask: Task<Void, Never>?
-    @State private var showingSettings = false
-    @State private var showingAuth = false
     @State private var account = SupabaseService.shared
-    @State private var showingWidgetPrompt = false
-    @State private var quickLogItem: TrackerItem?
     @State private var deepLinkedItem: TrackerItem?
     @State private var deepLinkRouter = DeepLinkRouter.shared
     @AppStorage("widgetPromptDismissed") private var widgetPromptDismissed = false
@@ -40,7 +34,7 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
-                        showingSettings = true
+                        sheet = .settings
                     } label: {
                         Image(systemName: "gearshape")
                     }
@@ -50,20 +44,12 @@ struct HomeView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button {
-                            if viewModel?.canCreateTracker == true {
-                                showingAddTracker = true
-                            } else {
-                                showingPaywall = true
-                            }
+                            sheet = viewModel?.canCreateTracker == true ? .newTracker : .paywall
                         } label: {
                             Label("New Tracker", systemImage: "plus")
                         }
                         Button {
-                            if viewModel?.canCreateTracker == true {
-                                showingTemplatePicker = true
-                            } else {
-                                showingPaywall = true
-                            }
+                            sheet = viewModel?.canCreateTracker == true ? .templates : .paywall
                         } label: {
                             Label("Add from Templates", systemImage: "list.bullet.rectangle")
                         }
@@ -89,53 +75,14 @@ struct HomeView: View {
         .onChange(of: deepLinkRouter.pendingTarget) { _, _ in
             resolvePendingDeepLink()
         }
-        .sheet(isPresented: $showingAddTracker) {
-            if let viewModel {
-                AddTrackerView(viewModel: viewModel)
-            }
+        .sheet(item: $sheet) { sheet in
+            if let viewModel { content(of: sheet, viewModel: viewModel) }
         }
-        .sheet(item: $editingItem) { item in
-            if let viewModel {
-                AddTrackerView(viewModel: viewModel, editingItem: item)
-            }
+        .onChange(of: sheet) { old, new in
+            // Adding a tracker is what makes reminders and the widget worth offering.
+            if new == nil, old == .newTracker || old == .templates { offerSomething() }
         }
-        .sheet(isPresented: $showingTemplatePicker) {
-            if let viewModel {
-                TemplatePickerView(viewModel: viewModel)
-            }
-        }
-        .sheet(isPresented: $showingPaywall) {
-            PaywallView()
-        }
-        .sheet(isPresented: $showingSettings) {
-            SettingsView()
-        }
-        .sheet(isPresented: $showingAuth) {
-            AuthView()
-        }
-        .sheet(isPresented: $showingWidgetPrompt) {
-            WidgetPromptView()
-        }
-        .sheet(item: $quickLogItem) { item in
-            if let viewModel {
-                QuickLogSheet(item: item) { completedAt, notes in
-                    let info = viewModel.logCompletion(
-                        for: item,
-                        completedAt: completedAt,
-                        notes: notes
-                    )
-                    showToast(info: info)
-                    if #available(iOS 16.1, *) {
-                        LiveActivityManager.startLogActivity(
-                            trackerName: item.name,
-                            iconName: item.iconName
-                        )
-                    }
-                }
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
+        .onChange(of: reminders.shouldOffer, initial: true) { offerSomething() }
         .confirmationDialog("Archive Tracker?", isPresented: $showArchiveConfirmation, presenting: itemToArchive) { item in
             Button("Archive", role: .destructive) {
                 viewModel?.archiveItem(item)
@@ -153,13 +100,52 @@ struct HomeView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: toastInfo != nil)
-        .onChange(of: viewModel?.trackerItems.count) { oldCount, newCount in
-            if let newCount, newCount >= 3, !widgetPromptDismissed {
-                // Small delay so the add-tracker sheet dismisses first
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(0.5))
-                    showingWidgetPrompt = true
-                }
+    }
+
+    // MARK: - Sheets
+
+    /// One sheet at a time: two modifiers asking at once means one is dropped.
+    private enum HomeSheet: Identifiable, Hashable {
+        case newTracker, templates, paywall, settings, account, widgetPrompt, reminderOffer
+        case edit(TrackerItem)
+        case quickLog(TrackerItem)
+
+        var id: Self { self }
+    }
+
+    @ViewBuilder
+    private func content(of sheet: HomeSheet, viewModel: HomeViewModel) -> some View {
+        switch sheet {
+        case .newTracker: AddTrackerView(viewModel: viewModel)
+        case .edit(let item): AddTrackerView(viewModel: viewModel, editingItem: item)
+        case .templates: TemplatePickerView(viewModel: viewModel)
+        case .paywall: PaywallView()
+        case .settings: SettingsView()
+        case .account: AuthView()
+        case .widgetPrompt: WidgetPromptView()
+        case .reminderOffer: ReminderOfferView()
+        case .quickLog(let item):
+            QuickLogSheet(item: item) { completedAt, notes in
+                showToast(info: viewModel.logCompletion(for: item, completedAt: completedAt, notes: notes))
+                LiveActivityManager.startLogActivity(trackerName: item.name, iconName: item.iconName)
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    /// Each offer is made once, and never two in a row.
+    private func offerSomething() {
+        Task { @MainActor in
+            // Another sheet may still be on its way out.
+            try? await Task.sleep(for: .seconds(0.6))
+            guard sheet == nil, let viewModel else { return }
+            if reminders.shouldOffer {
+                reminders.markOffered()
+                sheet = .reminderOffer
+            } else if viewModel.trackerItems.count >= 3, !widgetPromptDismissed {
+                widgetPromptDismissed = true
+                sheet = .widgetPrompt
             }
         }
     }
@@ -191,7 +177,7 @@ struct HomeView: View {
 
             VStack(spacing: 10) {
                 Button {
-                    showingAddTracker = true
+                    sheet = .newTracker
                 } label: {
                     Label("Add Your First Tracker", systemImage: "plus.circle.fill")
                         .font(.headline)
@@ -203,7 +189,7 @@ struct HomeView: View {
                 .accessibilityHint("Create a custom tracker")
 
                 Button {
-                    showingTemplatePicker = true
+                    sheet = .templates
                 } label: {
                     Label("Browse Templates", systemImage: "list.bullet.rectangle")
                         .frame(maxWidth: .infinity)
@@ -239,7 +225,7 @@ struct HomeView: View {
 
     private func trackerListView(viewModel: HomeViewModel) -> some View {
         List {
-            ForEach(viewModel.itemsByCategory, id: \.category.id) { group in
+            ForEach(viewModel.groups) { group in
                 Section {
                     ForEach(group.items, id: \.id) { item in
                         NavigationLink {
@@ -253,7 +239,7 @@ struct HomeView: View {
                             LongPressGesture(minimumDuration: 0.4)
                                 .onEnded { _ in
                                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                    quickLogItem = item
+                                    sheet = .quickLog(item)
                                 }
                         )
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -266,7 +252,7 @@ struct HomeView: View {
                         }
                         .contextMenu {
                             Button {
-                                editingItem = item
+                                sheet = .edit(item)
                             } label: {
                                 Label("Edit", systemImage: "pencil")
                             }
@@ -279,9 +265,14 @@ struct HomeView: View {
                         }
                     }
                 } header: {
-                    Label(group.category.name, systemImage: group.category.iconName)
-                        .font(.headline)
-                        .foregroundStyle(Color(hex: group.category.colorHex) ?? .primary)
+                    if let category = group.category {
+                        Label(category.name, systemImage: category.iconName)
+                            .font(.headline)
+                            .foregroundStyle(Color(hex: category.colorHex) ?? .primary)
+                    } else {
+                        Label("Uncategorized", systemImage: "tray")
+                            .font(.headline)
+                    }
                 }
             }
         }
@@ -296,15 +287,7 @@ struct HomeView: View {
         generator.impactOccurred()
         let info = viewModel.logCompletion(for: item)
         showToast(info: info)
-
-        // Start a Live Activity / Dynamic Island acknowledgement for a
-        // premium confirmation cue (iOS 16.1+, gracefully no-ops on older).
-        if #available(iOS 16.1, *) {
-            LiveActivityManager.startLogActivity(
-                trackerName: item.name,
-                iconName: item.iconName
-            )
-        }
+        LiveActivityManager.startLogActivity(trackerName: item.name, iconName: item.iconName)
     }
 
     private func showToast(info: HomeViewModel.LogUndoInfo) {
@@ -366,14 +349,14 @@ struct HomeView: View {
                 title: "Finish signing in",
                 message: "This device still has unsynced changes from another account.",
                 actionTitle: "Review",
-                onAction: { showingAuth = true }
+                onAction: { sheet = .account }
             )
         } else if account.showsExpiryNotice {
             AccountNoticeBar(
                 title: "You've been signed out",
                 message: "Sign in again to keep backing up. Everything on this device is still here.",
                 actionTitle: "Sign In",
-                onAction: { showingAuth = true },
+                onAction: { sheet = .account },
                 onDismiss: { account.dismissExpiryNotice() }
             )
         }

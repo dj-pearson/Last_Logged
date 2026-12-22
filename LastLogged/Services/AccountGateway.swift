@@ -21,6 +21,7 @@ protocol AccountGateway: SyncBackend {
 
     /// `public.users.id` for an account.
     func profileId(for authId: UUID) async throws -> UUID
+    func updateReminderProfile(_ profile: ReminderProfile, for authId: UUID) async throws
     func registerDevice(token: String, name: String) async throws
     func unregisterDevice(token: String) async throws
 }

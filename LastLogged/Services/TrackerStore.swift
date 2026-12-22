@@ -52,6 +52,64 @@ enum TrackerStore {
         ).first
     }
 
+    // MARK: - Creating
+
+    struct NewTracker: Sendable {
+        var name: String
+        var categoryId: UUID
+        var reminderIntervalDays: Int?
+        var iconName: String
+    }
+
+    /// Creates all of them or, when the plan has no room, none. Every way to add a
+    /// tracker comes through here, so there is one place to get the limit right.
+    @discardableResult
+    static func createTrackers(
+        _ new: [NewTracker], isPremium: Bool, in context: ModelContext, now: Date = Date()
+    ) throws -> [TrackerItem] {
+        try checkRoom(for: new.count, isPremium: isPremium, in: context)
+        var lastOrder: [UUID: Int] = [:]
+        for item in try context.fetch(activeTrackers()) {
+            lastOrder[item.categoryId] = max(lastOrder[item.categoryId] ?? -1, item.sortOrder)
+        }
+        return new.map { new in
+            let order = (lastOrder[new.categoryId] ?? -1) + 1
+            lastOrder[new.categoryId] = order
+            let item = TrackerItem(
+                name: new.name,
+                categoryId: new.categoryId,
+                reminderIntervalDays: SyncPolicy.validInterval(new.reminderIntervalDays),
+                sortOrder: order,
+                iconName: new.iconName,
+                updatedAt: now
+            )
+            context.insert(item)
+            return item
+        }
+    }
+
+    static func archive(_ item: TrackerItem, now: Date = Date()) {
+        item.isArchived = true
+        item.markEdited(now: now)
+    }
+
+    /// Brings a tracker back from the archive, where it doesn't count.
+    static func restore(
+        _ item: TrackerItem, isPremium: Bool, in context: ModelContext, now: Date = Date()
+    ) throws {
+        guard item.isArchived else { return }
+        try checkRoom(for: 1, isPremium: isPremium, in: context)
+        item.isArchived = false
+        item.markEdited(now: now)
+    }
+
+    private static func checkRoom(for count: Int, isPremium: Bool, in context: ModelContext) throws {
+        let active = try context.fetchCount(activeTrackers())
+        guard FreeTierLimits.allows(adding: count, active: active, isPremium: isPremium) else {
+            throw TrackerLimitReached()
+        }
+    }
+
     // MARK: - Logging
 
     @discardableResult
@@ -156,7 +214,8 @@ enum TrackerStore {
 }
 
 extension Notification.Name {
-    /// Posted on the main thread after stored rows change behind a screen's back:
-    /// a sync, a sign-out, or a log made outside the app.
+    /// Posted on the main thread after stored rows change, whoever changed them: a
+    /// screen, a sync, a sign-out, a reminder or the widget. Home, the detail screen
+    /// and the reminder schedule all follow it.
     static let localDataDidChange = Notification.Name("LastLogged.localDataDidChange")
 }

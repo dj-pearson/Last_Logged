@@ -1,5 +1,4 @@
 import Foundation
-import RevenueCat
 import SwiftData
 import XCTest
 @testable import LastLogged
@@ -114,6 +113,8 @@ final class FakeGateway: AccountGateway {
     private(set) var refreshes = 0
     private(set) var calls: [String] = []
     private(set) var devices: [String] = []
+    private(set) var reminderProfiles: [ReminderProfile] = []
+    var profileFailure: SyncFailure?
     private var profiles: [UUID: UUID] = [:]
 
     init(database: FakeDatabase) {
@@ -139,10 +140,21 @@ final class FakeGateway: AccountGateway {
         try XCTUnwrap(nextUser)
     }
 
-    func signIn(email: String, password: String) async throws -> AuthUser { try XCTUnwrap(nextUser) }
+    var signInFailure: (any Error)?
+    func signIn(email: String, password: String) async throws -> AuthUser {
+        if let signInFailure { throw signInFailure }
+        return try XCTUnwrap(nextUser)
+    }
     func signUp(email: String, password: String, agreedToTermsAt: Date?) async throws -> AuthUser? { nextUser }
-    func sendPasswordReset(email: String) async throws {}
-    func resendConfirmation(email: String) async throws {}
+    var emailFailure: (any Error)?
+    func sendPasswordReset(email: String) async throws {
+        if let emailFailure { throw emailFailure }
+        calls.append("reset \(email)")
+    }
+    func resendConfirmation(email: String) async throws {
+        if let emailFailure { throw emailFailure }
+        calls.append("resend \(email)")
+    }
     func signOut() async { calls.append("signOut") }
 
     func profileId(for authId: UUID) async throws -> UUID {
@@ -150,6 +162,11 @@ final class FakeGateway: AccountGateway {
         let id = UUID()
         profiles[authId] = id
         return id
+    }
+
+    func updateReminderProfile(_ profile: ReminderProfile, for authId: UUID) async throws {
+        if let profileFailure { throw profileFailure }
+        reminderProfiles.append(profile)
     }
 
     func registerDevice(token: String, name: String) async throws {
@@ -219,8 +236,22 @@ final class FakePurchases: PurchasesClient {
         return restoredTier
     }
 
-    func purchase(_ package: Package) async throws -> SubscriptionTier? { nil }
-    func packages() async throws -> [Package] { [] }
+    var available: [PlanOffer] = []
+    var outcome = PurchaseOutcome.cancelled
+    private(set) var bought: [Plan] = []
+
+    func offers() async throws -> [PlanOffer] {
+        if let failure { throw failure }
+        return available
+    }
+
+    func purchase(_ plan: Plan) async throws -> PurchaseOutcome {
+        if let purchaseFailure { throw purchaseFailure }
+        bought.append(plan)
+        return outcome
+    }
+
+    var purchaseFailure: PurchaseFailure?
 }
 
 /// An in-memory stand-in for the Keychain.
@@ -245,7 +276,15 @@ final class FakeDevice: DeviceTraces {
 
     func requestPushToken() async { tokenRequests += 1 }
     func clear() { clears += 1 }
-    func reloadWidgets() {}
+    private(set) var widgetReloads = 0
+    func reloadWidgets() { widgetReloads += 1 }
+}
+
+extension ReminderPreferences {
+    /// Settings nobody else reads.
+    static func scratch() -> ReminderPreferences {
+        ReminderPreferences(defaults: UserDefaults(suiteName: "test-\(UUID().uuidString)")!)
+    }
 }
 
 /// One phone: its own database, signed in to a shared server.
@@ -255,6 +294,7 @@ struct Phone {
     let gateway: FakeGateway
     let purchases = FakePurchases()
     let device = FakeDevice()
+    let reminders = ReminderPreferences.scratch()
     let service: SupabaseService
 
     var context: ModelContext { container.mainContext }
@@ -267,6 +307,7 @@ struct Phone {
             edge: edge,
             purchases: RevenueCatService(client: purchases, cache: CacheBox().cache),
             device: device,
+            reminders: reminders,
             retry: instantRetry
         )
         if seeded { try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: container.mainContext) }

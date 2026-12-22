@@ -34,7 +34,11 @@ struct LastLoggedApp: App {
         } catch {
             AnalyticsService.shared.trackError("launch_tidy", error: error)
         }
+        ReminderPreferences.shared.importSettings(from: .standard)
         SupabaseService.shared.start(container: modelContainer)
+        NotificationService.shared.start(container: modelContainer) {
+            SupabaseService.shared.scheduleSync()
+        }
     }
 
     var body: some Scene {

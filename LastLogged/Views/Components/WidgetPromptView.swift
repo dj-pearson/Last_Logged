@@ -2,7 +2,6 @@ import SwiftUI
 
 struct WidgetPromptView: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("widgetPromptDismissed") private var widgetPromptDismissed = false
 
     var body: some View {
         VStack(spacing: 20) {
@@ -16,7 +15,7 @@ struct WidgetPromptView: View {
                 .font(.title2)
                 .fontWeight(.bold)
 
-            Text("See your most overdue items and log completions right from your home screen — no need to open the app.")
+            Text("See your most overdue items and log completions right from your home screen.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -27,26 +26,15 @@ struct WidgetPromptView: View {
             Spacer()
 
             Button {
-                widgetPromptDismissed = true
                 dismiss()
             } label: {
-                Text("Got It!")
+                Text("Got It")
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityHint("Dismiss this prompt")
-
-            Button {
-                widgetPromptDismissed = true
-                dismiss()
-            } label: {
-                Text("Maybe Later")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(minHeight: 44)
 
             Spacer().frame(height: 8)
         }

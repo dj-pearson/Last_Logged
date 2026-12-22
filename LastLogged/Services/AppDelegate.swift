@@ -8,12 +8,15 @@ import UserNotifications
 /// registration the app never contributes a row, so digests have nowhere to go —
 /// this delegate is what puts an iOS token in that table.
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    private let lockWindows = AppLockWindows(lock: .shared)
 
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        SystemReminderCenter().registerActions()
+        lockWindows.start()
         return true
     }
 
@@ -72,18 +75,14 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         [.banner, .list, .sound]
     }
 
-    /// Handles taps on a reminder.
-    ///
-    /// `NotificationService` registers a `TRACKER_REMINDER` category with a
-    /// "Log Now" button, but nothing implemented this callback — pressing it
-    /// just foregrounded the app and dropped the action.
+    /// Handles a tap on a reminder or on one of its buttons.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
         // Take what is needed off the response here: it isn't Sendable, and iOS
         // calls this on a background thread.
-        guard let rawId = response.notification.request.content.userInfo["trackerItemId"] as? String,
+        guard let rawId = response.notification.request.content.userInfo[SystemReminderCenter.trackerKey] as? String,
               let trackerId = UUID(uuidString: rawId) else { return }
         await handleReminder(action: response.actionIdentifier, trackerId: trackerId)
     }
@@ -91,9 +90,12 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     @MainActor
     private func handleReminder(action: String, trackerId: UUID) async {
         switch action {
-        case NotificationService.logActionIdentifier:
+        case SystemReminderCenter.logAction:
             guard let context = SupabaseService.shared.mainContext else { return }
-            await NotificationService.shared.logCompletionFromNotification(trackerId: trackerId, in: context)
+            await NotificationService.shared.logFromReminder(trackerId: trackerId, in: context)
+
+        case SystemReminderCenter.snoozeAction:
+            await NotificationService.shared.snoozeUntilTomorrow(trackerId: trackerId)
 
         case UNNotificationDefaultActionIdentifier:
             // A plain tap opens the tracker, reusing the deep-link path so

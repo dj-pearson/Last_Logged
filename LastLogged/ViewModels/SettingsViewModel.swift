@@ -45,51 +45,14 @@ final class SettingsViewModel {
 
     var subscriptionTierLabel: String {
         switch RevenueCatService.shared.subscriptionTier {
-        case .free: return "Free"
-        case .premium: return "Premium"
-        case .lifetime: return "Lifetime"
+        case .free: return String(localized: "Free")
+        case .premium: return String(localized: "Premium")
+        case .lifetime: return String(localized: "Premium, for life")
         }
     }
 
     var isPremium: Bool {
         RevenueCatService.shared.isPremium
-    }
-
-    // MARK: - Notifications
-
-    @ObservationIgnored
-    var remindersEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "remindersEnabled") }
-        set { UserDefaults.standard.set(newValue, forKey: "remindersEnabled") }
-    }
-
-    @ObservationIgnored
-    var defaultReminderHour: Int {
-        get {
-            let val = UserDefaults.standard.integer(forKey: "defaultReminderHour")
-            return val == 0 ? 9 : val // default to 9 AM
-        }
-        set { UserDefaults.standard.set(newValue, forKey: "defaultReminderHour") }
-    }
-
-    @ObservationIgnored
-    var defaultReminderMinute: Int {
-        get { UserDefaults.standard.integer(forKey: "defaultReminderMinute") }
-        set { UserDefaults.standard.set(newValue, forKey: "defaultReminderMinute") }
-    }
-
-    var defaultReminderTime: Date {
-        get {
-            var components = DateComponents()
-            components.hour = defaultReminderHour
-            components.minute = defaultReminderMinute
-            return Calendar.current.date(from: components) ?? Date()
-        }
-        set {
-            let components = Calendar.current.dateComponents([.hour, .minute], from: newValue)
-            defaultReminderHour = components.hour ?? 9
-            defaultReminderMinute = components.minute ?? 0
-        }
     }
 
     // MARK: - Data
@@ -111,7 +74,7 @@ final class SettingsViewModel {
 
     var showingPaywall = false
     var showingAuth = false
-    var showingCancellation = false
+    var isRestoringPurchases = false
 
     // MARK: - App Info
 
@@ -127,11 +90,6 @@ final class SettingsViewModel {
 
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
-        // Default reminders to enabled if not yet set
-        if !UserDefaults.standard.bool(forKey: "remindersEnabledInitialized") {
-            UserDefaults.standard.set(true, forKey: "remindersEnabled")
-            UserDefaults.standard.set(true, forKey: "remindersEnabledInitialized")
-        }
     }
 
     // MARK: - Actions
@@ -168,6 +126,22 @@ final class SettingsViewModel {
         }
     }
 
+    func restorePurchases() {
+        isRestoringPurchases = true
+        lastError = nil
+        Task {
+            do {
+                try await RevenueCatService.shared.restorePurchases()
+                noticeMessage = RevenueCatService.shared.isPremium
+                    ? String(localized: "Your Premium purchase is restored.")
+                    : String(localized: "We found no Premium purchase for this Apple Account.")
+            } catch {
+                lastError = PurchaseFailure(error).localizedDescription
+            }
+            isRestoringPurchases = false
+        }
+    }
+
     /// Clears the account's copy too: the deletions sync like any other edit.
     func clearAllData() {
         isClearingData = true
@@ -176,13 +150,11 @@ final class SettingsViewModel {
             try modelContext.save()
             lastError = nil
         } catch {
+            modelContext.rollback()
             lastError = String(localized: "error.clearFailed")
             AnalyticsService.shared.trackError("clear_data_failed", error: error)
         }
-        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
-        SupabaseService.shared.scheduleSync()
-        let context = modelContext
-        Task { await NotificationService.shared.rescheduleAllNotifications(modelContext: context) }
+        SupabaseService.shared.localDataChanged()
         isClearingData = false
     }
 

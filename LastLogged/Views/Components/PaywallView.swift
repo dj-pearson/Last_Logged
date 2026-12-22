@@ -1,361 +1,231 @@
 import SwiftUI
-import RevenueCat
 
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedTier: PricingTier = .annual
-    @State private var isPurchasing = false
-    @State private var errorMessage: String?
-
-    private let revenueCatService = RevenueCatService.shared
-
-    /// When true, hides the close button but shows a "Continue with Free" link
-    /// to comply with App Store guidelines (users must always have a way to proceed).
-    var isHardPaywall: Bool = false
-
-    enum PricingTier: String, CaseIterable {
-        case monthly
-        case annual
-        case lifetime
-    }
+    @State private var model = PaywallModel()
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 24) {
-                    headerSection
-                    featuresSection
-                    pricingCards
-                    purchaseButton
-                    restoreLink
-
-                    if isHardPaywall {
-                        Button {
-                            AnalyticsService.shared.trackPaywallDismissed()
-                            dismiss()
-                        } label: {
-                            Text("Continue with Free Plan")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Continue with free plan")
-                        .accessibilityHint("Dismiss paywall and continue using the free tier")
-                    }
-
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .multilineTextAlignment(.center)
-                    }
-
-                    legalLinks
+            Group {
+                if let outcome = model.outcome {
+                    outcomeView(outcome)
+                } else {
+                    plansView
                 }
-                .padding()
             }
-            .navigationTitle("Upgrade to Premium")
+            .navigationTitle("Premium")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if !isHardPaywall {
+                if model.outcome == nil {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") {
-                            AnalyticsService.shared.trackPaywallDismissed()
-                            dismiss()
-                        }
+                        Button("Close") { dismiss() }
                     }
                 }
             }
         }
-        // Always allow dismissal — App Store requires users can proceed without purchasing
-        .onAppear {
-            AnalyticsService.shared.trackPaywallPresented()
+        .task { await model.load() }
+        .onAppear { AnalyticsService.shared.trackPaywallPresented() }
+        // However it was closed: the button, a swipe, or after buying.
+        .onDisappear {
+            if model.outcome == nil { AnalyticsService.shared.trackPaywallDismissed() }
         }
     }
 
-    // MARK: - Header
+    // MARK: - Plans
 
-    private var headerSection: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "star.circle.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(Color.accentColor)
-
-            Text("Unlock Unlimited Tracking")
-                .font(.title2)
-                .fontWeight(.bold)
-
-            Text("Track everything that matters with no limits.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.top, 8)
-    }
-
-    // MARK: - Features
-
-    private var featuresSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            featureRow(icon: "infinity", text: "Unlimited trackers")
-            featureRow(icon: "clock.arrow.circlepath", text: "Full completion history")
-            featureRow(icon: "square.grid.2x2.fill", text: "All widget styles")
-            featureRow(icon: "bell.badge.fill", text: "Smart reminders")
-        }
-        .padding()
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func featureRow(icon: String, text: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.subheadline)
-            Spacer()
-            Image(systemName: "checkmark")
-                .foregroundStyle(.green)
-                .font(.caption)
-                .fontWeight(.bold)
-                .accessibilityHidden(true)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(text)
-    }
-
-    // MARK: - Pricing Cards
-
-    private var pricingCards: some View {
-        VStack(spacing: 12) {
-            pricingCard(
-                tier: .annual,
-                title: "Annual",
-                price: annualPrice,
-                detail: "7-day free trial",
-                badge: savingsBadge
-            )
-
-            pricingCard(
-                tier: .monthly,
-                title: "Monthly",
-                price: monthlyPrice,
-                detail: "7-day free trial",
-                badge: nil
-            )
-
-            pricingCard(
-                tier: .lifetime,
-                title: "Lifetime",
-                price: lifetimePrice,
-                detail: "One-time purchase",
-                badge: nil
-            )
-        }
-    }
-
-    private func pricingCard(
-        tier: PricingTier,
-        title: String,
-        price: String,
-        detail: String,
-        badge: String?
-    ) -> some View {
-        let isSelected = selectedTier == tier
-        return Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                selectedTier = tier
-            }
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(title)
-                            .font(.headline)
-                        if let badge {
-                            Text(badge)
-                                .font(.caption2)
-                                .fontWeight(.bold)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(.green)
-                                .foregroundStyle(.white)
-                                .clipShape(Capsule())
-                                .accessibilityLabel(badge.replacingOccurrences(of: "%", with: " percent"))
-                        }
-                    }
-                    Text(detail)
-                        .font(.caption)
+    private var plansView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Last Logged Premium")
+                        .font(.title.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("For when \(FreeTierLimits.maxTrackers) trackers aren't enough.")
                         .foregroundStyle(.secondary)
                 }
 
-                Spacer()
+                VStack(alignment: .leading, spacing: 16) {
+                    benefit("Unlimited trackers", free: "Free includes \(FreeTierLimits.maxTrackers).")
+                    benefit(
+                        "Your full history",
+                        free: "Free shows the last \(FreeTierLimits.maxHistoryPerItem) entries for each tracker."
+                    )
+                    benefit("Medium and large widgets", free: "Free includes the small one.")
+                }
 
-                Text(price)
-                    .font(.headline)
+                switch model.state {
+                case .loading:
+                    ProgressView("Loading plans")
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                case .failed(let reason):
+                    VStack(spacing: 12) {
+                        Text(reason)
+                            .multilineTextAlignment(.center)
+                        Button("Try Again") { Task { await model.load() } }
+                            .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 160)
+                case .ready(let offers):
+                    VStack(spacing: 12) {
+                        ForEach(offers) { planRow($0, saving: PlanOffer.annualSaving(in: offers)) }
+                    }
+                }
             }
-            .padding()
-            .background(
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            .padding(24)
+        }
+        .safeAreaInset(edge: .bottom) { purchaseBar }
+    }
+
+    private func benefit(_ title: LocalizedStringKey, free: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: "checkmark")
+                .fontWeight(.semibold)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(free)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func planRow(_ offer: PlanOffer, saving: Int?) -> some View {
+        let isSelected = model.selected == offer.plan
+        return Button {
+            model.selected = offer.plan
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(offer.title).font(.headline)
+                    Text(offer.priceLine)
+                    if let intro = offer.introLine {
+                        Text(intro)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                if offer.plan == .annual, let saving {
+                    Text("Save \(saving)%")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay {
                 RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isSelected ? 2 : 1)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isSelected ? Color.accentColor.opacity(0.08) : Color.clear)
-            )
+                    .strokeBorder(isSelected ? Color.accentColor : .secondary.opacity(0.4), lineWidth: isSelected ? 2 : 1)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(price), \(detail)\(badge.map { ", \($0)" } ?? "")")
-        .accessibilityHint(isSelected ? "Currently selected" : "Double-tap to select this plan")
+        .disabled(model.isBusy)
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    // MARK: - Purchase Button
+    // MARK: - Buying
 
-    private var purchaseButton: some View {
-        Button {
-            Task {
-                await performPurchase()
+    private var purchaseBar: some View {
+        VStack(spacing: 8) {
+            if let message = model.message {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .onAppear { UIAccessibility.post(notification: .announcement, argument: message) }
             }
-        } label: {
+
+            if let offer = model.selectedOffer {
+                Text(offer.terms)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    Task { await model.buy() }
+                } label: {
+                    Group {
+                        if model.isBusy {
+                            ProgressView()
+                        } else {
+                            Text(offer.buttonTitle).fontWeight(.semibold)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.isBusy)
+                .accessibilityLabel(offer.buttonTitle)
+            }
+
+            ViewThatFits {
+                HStack(spacing: 20) { links }
+                VStack(spacing: 0) { links }
+            }
+            .font(.footnote)
+        }
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+        .padding(.top, 12)
+        .background(.background)
+    }
+
+    @ViewBuilder
+    private var links: some View {
+        Button("Restore Purchases") { Task { await model.restore() } }
+            .disabled(model.isBusy)
+            .frame(minHeight: 44)
+        Link("Terms", destination: AppLinks.terms).frame(minHeight: 44)
+        Link("Privacy", destination: AppLinks.privacy).frame(minHeight: 44)
+    }
+
+    // MARK: - Afterwards
+
+    private func outcomeView(_ outcome: PaywallModel.Outcome) -> some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: outcome == .pending ? "hourglass" : "checkmark.circle.fill")
+                .font(.system(size: 56))
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
             Group {
-                if isPurchasing {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Text(purchaseButtonTitle)
-                        .fontWeight(.semibold)
+                switch outcome {
+                case .purchased: Text("You're on Premium. Thank you!")
+                case .restored: Text("Your Premium purchase is restored.")
+                case .pending: Text("Waiting for approval")
                 }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(isPurchasing)
-        .accessibilityLabel(purchaseButtonTitle)
-        .accessibilityHint("Double-tap to proceed with purchase")
-    }
-
-    private var purchaseButtonTitle: String {
-        switch selectedTier {
-        case .monthly, .annual:
-            return "Start Free Trial"
-        case .lifetime:
-            return "Purchase Lifetime Access"
-        }
-    }
-
-    // MARK: - Restore
-
-    private var restoreLink: some View {
-        Button {
-            Task {
-                await restorePurchases()
+            .font(.title2.bold())
+            .multilineTextAlignment(.center)
+            if outcome == .pending {
+                Text("The App Store hasn't confirmed this payment yet. Premium turns on by itself as soon as it does.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
-        } label: {
-            Text("Restore Purchases")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .disabled(isPurchasing)
-        .frame(minHeight: 44)
-        .accessibilityLabel("Restore purchases")
-        .accessibilityHint("Restore previously purchased subscriptions")
-    }
-
-    // MARK: - Legal Links
-
-    private var legalLinks: some View {
-        HStack(spacing: 16) {
-            Link("Privacy Policy", destination: URL(string: "https://lastlogged.com/privacy")!)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Link("Terms of Service", destination: URL(string: "https://lastlogged.com/terms")!)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.bottom, 8)
-    }
-
-    // MARK: - Pricing Helpers
-
-    private var monthlyPrice: String {
-        packageFor(.monthly)?.localizedPriceString ?? "$3.99/mo"
-    }
-
-    private var annualPrice: String {
-        packageFor(.annual)?.localizedPriceString ?? "$24.99/yr"
-    }
-
-    private var lifetimePrice: String {
-        packageFor(.lifetime)?.localizedPriceString ?? "$59.99"
-    }
-
-    private var savingsBadge: String {
-        // Calculate savings vs monthly: (3.99*12 - 24.99) / (3.99*12) ≈ 48%
-        "Save 48%"
-    }
-
-    private func packageFor(_ tier: PricingTier) -> Package? {
-        let targetId: String
-        switch tier {
-        case .monthly: targetId = RevenueCatService.premiumMonthlyId
-        case .annual: targetId = RevenueCatService.premiumAnnualId
-        case .lifetime: targetId = RevenueCatService.lifetimeId
-        }
-        return revenueCatService.availablePackages.first {
-            $0.storeProduct.productIdentifier == targetId
-        }
-    }
-
-    // MARK: - Actions
-
-    @MainActor
-    private func performPurchase() async {
-        guard let package = packageFor(selectedTier) else {
-            errorMessage = String(localized: "paywall.error.productUnavailable")
-            return
-        }
-        isPurchasing = true
-        errorMessage = nil
-        do {
-            let success = try await revenueCatService.purchase(package)
-            if success {
-                AnalyticsService.shared.trackTrialStarted()
-                AnalyticsService.shared.trackPaywallConverted()
-                dismiss()
+            Spacer()
+            Button { dismiss() } label: {
+                Text("Done")
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
             }
-        } catch {
-            errorMessage = error.localizedDescription
+            .buttonStyle(.borderedProminent)
         }
-        isPurchasing = false
+        .frame(maxWidth: 560)
+        .padding(24)
     }
-
-    @MainActor
-    private func restorePurchases() async {
-        isPurchasing = true
-        errorMessage = nil
-        do {
-            try await revenueCatService.restorePurchases()
-            if revenueCatService.isPremium {
-                dismiss()
-            } else {
-                errorMessage = String(localized: "paywall.error.noSubscription")
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-        isPurchasing = false
-    }
-}
-
-// MARK: - Free Tier Limits
-
-enum FreeTierLimits {
-    static let maxTrackers = 5
-    static let maxHistoryPerItem = 10
-    static let maxWidgetStyles = 1
 }
 
 #Preview {

@@ -75,6 +75,18 @@ jobs:
       - name: Check localization invariants
         run: ./scripts/check-ios-strings.sh
 
+      # Without the entitlement the button is there and always fails.
+      - name: Check the Sign in with Apple entitlement
+        run: |
+          grep -rq 'SignInWithAppleButton' LastLogged --include='*.swift' || exit 0
+          python3 - <<'EOF'
+          import plistlib, sys
+          with open("LastLogged/LastLogged.entitlements", "rb") as f:
+              value = plistlib.load(f).get("com.apple.developer.applesignin")
+          if value != ["Default"]:
+              sys.exit(f"::error::The app shows Sign in with Apple without the entitlement; got {value!r}")
+          EOF
+
       - name: Seed Secrets.xcconfig
         run: |
           # CI uses the committed example so builds compile; AppSecrets.validate()

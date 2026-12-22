@@ -1,6 +1,5 @@
 import AppIntents
 import SwiftData
-import TelemetryDeck
 import WidgetKit
 
 struct LogCompletionIntent: AppIntent {
@@ -31,7 +30,13 @@ struct LogCompletionIntent: AppIntent {
             // next becomes active.
             TrackerStore.logCompletion(for: item, in: context)
             try context.save()
-            TelemetryDeck.signal("widget_tapped")
+
+            // The reminder it answers would otherwise stay until the app opens.
+            let preferences = ReminderPreferences.shared
+            let trackers = try ReminderScheduler.trackers(in: context, preferences: preferences)
+            await ReminderScheduler.apply(
+                trackers, isEnabled: preferences.isEnabled, time: preferences.time, to: SystemReminderCenter()
+            )
         }
 
         WidgetCenter.shared.reloadAllTimelines()

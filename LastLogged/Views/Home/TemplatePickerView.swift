@@ -5,6 +5,7 @@ struct TemplatePickerView: View {
     @Environment(\.dismiss) private var dismiss
     let viewModel: HomeViewModel
     @State private var selectedTemplateIds: Set<UUID> = []
+    @State private var showingPaywall = false
 
     private var categoriesWithTemplates: [(category: TrackerCategory, templates: [TemplateItem])] {
         viewModel.categories.compactMap { category in
@@ -17,6 +18,16 @@ struct TemplatePickerView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let room = viewModel.room {
+                    Section {
+                        Text("\(selectedTemplateIds.count) of \(room) selected")
+                            .font(.headline)
+                        Button("See Premium") { showingPaywall = true }
+                    } footer: {
+                        Text("The free plan holds \(FreeTierLimits.maxTrackers) active trackers.")
+                    }
+                }
+
                 ForEach(categoriesWithTemplates, id: \.category.id) { group in
                     Section {
                         ForEach(group.templates) { template in
@@ -44,11 +55,17 @@ struct TemplatePickerView: View {
                 }
                 ToolbarItem(placement: .bottomBar) {
                     HStack {
-                        Button("Select All") { selectAll() }
+                        if viewModel.room == nil {
+                            Button("Select All") { selectAll() }
+                        }
                         Spacer()
                         Button("Deselect All") { selectedTemplateIds.removeAll() }
+                            .disabled(selectedTemplateIds.isEmpty)
                     }
                 }
+            }
+            .sheet(isPresented: $showingPaywall) {
+                PaywallView()
             }
         }
     }
@@ -77,9 +94,14 @@ struct TemplatePickerView: View {
             }
         }
         .buttonStyle(.plain)
+        .disabled(isFull && !selectedTemplateIds.contains(template.id))
         .accessibilityLabel("\(template.name), every \(formatInterval(template.reminderIntervalDays))")
         .accessibilityHint(selectedTemplateIds.contains(template.id) ? "Double-tap to deselect" : "Double-tap to select")
         .accessibilityAddTraits(selectedTemplateIds.contains(template.id) ? .isSelected : [])
+    }
+
+    private var isFull: Bool {
+        viewModel.room.map { selectedTemplateIds.count >= $0 } ?? false
     }
 
     private func toggleSelection(_ template: TemplateItem) {
@@ -99,9 +121,9 @@ struct TemplatePickerView: View {
     }
 
     private func addSelectedTemplates() {
-        for group in categoriesWithTemplates {
-            for template in group.templates where selectedTemplateIds.contains(template.id) {
-                viewModel.createItem(
+        let new = categoriesWithTemplates.flatMap { group in
+            group.templates.filter { selectedTemplateIds.contains($0.id) }.map { template in
+                TrackerStore.NewTracker(
                     name: template.name,
                     categoryId: group.category.id,
                     reminderIntervalDays: template.reminderIntervalDays,
@@ -109,7 +131,11 @@ struct TemplatePickerView: View {
                 )
             }
         }
-        dismiss()
+        if viewModel.create(new) == .limitReached {
+            showingPaywall = true
+        } else {
+            dismiss()
+        }
     }
 
     private func formatInterval(_ days: Int) -> String {

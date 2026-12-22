@@ -1,0 +1,94 @@
+{
+  "identifier": "4C4F4731",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "59.99",
+      "familyShareable": false,
+      "internalID": "21000010",
+      "localizations": [
+        {
+          "description": "Unlimited trackers, full history and every widget size",
+          "displayName": "Lifetime",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "lifetime",
+      "referenceName": "lifetime",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [
+    {
+      "id": "21000001",
+      "localizations": [],
+      "name": "Premium",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "24.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "21000020",
+          "introductoryOffer": {
+            "internalID": "2100002F",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "Unlimited trackers, full history and every widget size",
+              "displayName": "Annual",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "premium_annual",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "premium_annual",
+          "subscriptionGroupID": "21000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "3.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "21000030",
+          "introductoryOffer": {
+            "internalID": "2100003F",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "Unlimited trackers, full history and every widget size",
+              "displayName": "Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "premium_monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "premium_monthly",
+          "subscriptionGroupID": "21000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

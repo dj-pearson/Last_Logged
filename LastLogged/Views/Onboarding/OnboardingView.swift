@@ -4,13 +4,12 @@ import SwiftData
 struct OnboardingView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: OnboardingViewModel?
-    @State private var showingPaywall = false
     @State private var showingAuth = false
 
     var body: some View {
         Group {
             if let viewModel {
-                onboardingContent(viewModel: viewModel)
+                pages(viewModel: viewModel)
             } else {
                 ProgressView()
             }
@@ -22,22 +21,13 @@ struct OnboardingView: View {
         }
     }
 
-    private func onboardingContent(viewModel: OnboardingViewModel) -> some View {
+    private func pages(viewModel: OnboardingViewModel) -> some View {
         TabView(selection: Bindable(viewModel).currentPage) {
-            welcomeScreen(viewModel: viewModel)
-                .tag(0)
-
-            categorySelectionScreen(viewModel: viewModel)
-                .tag(1)
-
-            widgetPromptScreen(viewModel: viewModel)
-                .tag(2)
+            welcomePage(viewModel: viewModel).tag(0)
+            startersPage(viewModel: viewModel).tag(1)
+            widgetPage(viewModel: viewModel).tag(2)
         }
-        .tabViewStyle(.page(indexDisplayMode: .always))
-        .indexViewStyle(.page(backgroundDisplayMode: .always))
-        .sheet(isPresented: $showingPaywall) {
-            PaywallView(isHardPaywall: false)
-        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .sheet(isPresented: $showingAuth) {
             viewModel.continueWithExistingAccount()
         } content: {
@@ -45,224 +35,198 @@ struct OnboardingView: View {
         }
     }
 
-    // MARK: - Screen 1: Welcome
-
-    private func welcomeScreen(viewModel: OnboardingViewModel) -> some View {
-        VStack(spacing: 32) {
-            Spacer()
-
-            Image(systemName: "clock.badge.checkmark.fill")
-                .font(.system(size: 80))
-                .foregroundStyle(Color.accentColor)
-
-            VStack(spacing: 12) {
-                Text("Last Logged")
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
-
-                Text("When did I last...?")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .italic()
-            }
-
-            VStack(alignment: .leading, spacing: 16) {
-                valueRow(icon: "hand.tap.fill", text: "One-tap logging for recurring tasks")
-                valueRow(icon: "clock.fill", text: "See how long since you last did it")
-                valueRow(icon: "bell.badge.fill", text: "Smart reminders when items are due")
-                valueRow(icon: "square.grid.2x2.fill", text: "Home screen widgets at a glance")
-            }
-            .padding(.horizontal, 32)
-
-            Spacer()
-
-            Button {
-                withAnimation {
-                    viewModel.currentPage = 1
-                }
-            } label: {
-                Text("Get Started")
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-            }
-            .buttonStyle(.borderedProminent)
-            .padding(.horizontal, 32)
-
-            Button("I already have an account") {
-                showingAuth = true
-            }
-            .frame(minHeight: 44)
-            .padding(.top, -20)
-            .padding(.bottom, 40)
-            .accessibilityHint("Sign in to bring back your trackers")
+    /// Content that scrolls at large text sizes, over buttons that stay in reach.
+    private func page<Content: View, Buttons: View>(
+        @ViewBuilder content: () -> Content, @ViewBuilder buttons: () -> Buttons
+    ) -> some View {
+        ScrollView {
+            content()
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 32)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 4) { buttons() }
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
+                .background(.background)
         }
     }
 
-    private func valueRow(icon: String, text: String) -> some View {
+    private func primaryButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .fontWeight(.semibold)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.borderedProminent)
+    }
+
+    // MARK: - Welcome
+
+    private func welcomePage(viewModel: OnboardingViewModel) -> some View {
+        page {
+            VStack(spacing: 32) {
+                Image(systemName: "clock.badge.checkmark.fill")
+                    .font(.system(size: 72))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                    .padding(.top, 40)
+
+                VStack(spacing: 12) {
+                    Text("When did I last do that?")
+                        .font(.largeTitle.bold())
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+
+                    Text("Last Logged keeps the date of the last oil change, dentist visit or call home, and tells you when it's time again.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+
+                VStack(alignment: .leading, spacing: 16) {
+                    valueRow(icon: "hand.tap.fill", text: "Log it with one tap")
+                    valueRow(icon: "clock.fill", text: "See how long it's been")
+                    valueRow(icon: "bell.fill", text: "Get a reminder on the day it's due")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } buttons: {
+            primaryButton("Get Started") {
+                withAnimation { viewModel.currentPage = 1 }
+            }
+            Button("I already have an account") { showingAuth = true }
+                .frame(minHeight: 44)
+                .accessibilityHint("Sign in to bring back your trackers")
+        }
+    }
+
+    private func valueRow(icon: String, text: LocalizedStringKey) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.title3)
                 .foregroundStyle(Color.accentColor)
-                .frame(width: 28)
+                .frame(width: 32)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.subheadline)
         }
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: - Screen 2: Category Selection
+    // MARK: - Starters
 
-    private func categorySelectionScreen(viewModel: OnboardingViewModel) -> some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 8) {
-                Text("Choose Your Categories")
-                    .font(.title2)
-                    .fontWeight(.bold)
-
-                Text("Select the categories you want to track. You can always change these later.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-            .padding(.top, 32)
-
-            ScrollView {
-                VStack(spacing: 12) {
-                    ForEach(viewModel.categories) { category in
-                        categoryRow(category: category, viewModel: viewModel)
+    private func startersPage(viewModel: OnboardingViewModel) -> some View {
+        page {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("What do you want to track?")
+                        .font(.title.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    if let limit = viewModel.limit {
+                        Text("Pick up to \(limit) to start with. That's what the free plan holds.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Pick any you like. You can change them later.")
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, 24)
-            }
 
-            Button {
-                withAnimation {
-                    viewModel.currentPage = 2
+                ForEach(viewModel.groups) { group in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(group.category.name, systemImage: group.category.iconName)
+                            .font(.headline)
+                            .foregroundStyle(Color(hex: group.category.colorHex) ?? .primary)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(group.starters) { starter in
+                            starterRow(starter, viewModel: viewModel)
+                        }
+                    }
                 }
-            } label: {
-                Text("Continue")
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
             }
-            .buttonStyle(.borderedProminent)
-            .padding(.horizontal, 32)
-            .padding(.bottom, 48)
+        } buttons: {
+            if let limit = viewModel.limit {
+                Text("\(viewModel.selectedIds.count) of \(limit) picked")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            primaryButton(viewModel.selectedIds.isEmpty ? "Skip for Now" : "Continue") {
+                withAnimation { viewModel.currentPage = 2 }
+            }
         }
     }
 
-    private func categoryRow(category: TrackerCategory, viewModel: OnboardingViewModel) -> some View {
-        let isSelected = viewModel.isCategorySelected(category)
+    private func starterRow(_ starter: TemplateItem, viewModel: OnboardingViewModel) -> some View {
+        let isSelected = viewModel.isSelected(starter)
         return Button {
-            viewModel.toggleCategory(category)
+            viewModel.toggle(starter)
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: category.iconName)
-                    .font(.title3)
-                    .foregroundStyle(Color(hex: category.colorHex) ?? .primary)
+                Image(systemName: starter.iconName)
+                    .foregroundStyle(.secondary)
                     .frame(width: 32)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(category.name)
-                        .font(.headline)
-                    let templateCount = CategoryTemplates.templates(for: category.name).count
-                    Text("\(templateCount) starter items")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
+                Text(starter.name)
                 Spacer()
-
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(isSelected ? Color.accentColor : .secondary)
             }
-            .padding()
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isSelected ? 2 : 1)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isSelected ? Color.accentColor.opacity(0.08) : Color.clear)
-            )
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(category.name), \(CategoryTemplates.templates(for: category.name).count) starter items")
-        .accessibilityHint(isSelected ? "Double-tap to deselect" : "Double-tap to select")
+        .disabled(!viewModel.canToggle(starter))
+        .accessibilityLabel(starter.name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    // MARK: - Screen 3: Widget Prompt
+    // MARK: - Widget
 
-    private func widgetPromptScreen(viewModel: OnboardingViewModel) -> some View {
-        VStack(spacing: 32) {
-            Spacer()
+    private func widgetPage(viewModel: OnboardingViewModel) -> some View {
+        page {
+            VStack(spacing: 32) {
+                Image(systemName: "square.grid.2x2.fill")
+                    .font(.system(size: 64))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                    .padding(.top, 40)
 
-            Image(systemName: "square.grid.2x2.fill")
-                .font(.system(size: 72))
-                .foregroundStyle(Color.accentColor)
+                VStack(spacing: 12) {
+                    Text("Keep it on your home screen")
+                        .font(.title.bold())
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
 
-            VStack(spacing: 12) {
-                Text("Add a Widget")
-                    .font(.title2)
-                    .fontWeight(.bold)
+                    Text("The widget shows what's due next without opening the app.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
 
-                Text("See your most overdue items right on your home screen without opening the app.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
+                VStack(alignment: .leading, spacing: 16) {
+                    instructionRow(step: 1, text: "Touch and hold an empty spot on your home screen")
+                    instructionRow(step: 2, text: "Tap Edit, then Add Widget")
+                    instructionRow(step: 3, text: "Search for Last Logged")
+                    instructionRow(step: 4, text: "Pick a size and tap Add Widget")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-
-            VStack(alignment: .leading, spacing: 16) {
-                instructionRow(step: "1", text: "Long-press your home screen")
-                instructionRow(step: "2", text: "Tap the + button in the top corner")
-                instructionRow(step: "3", text: "Search for \"Last Logged\"")
-                instructionRow(step: "4", text: "Choose a widget size and tap Add")
-            }
-            .padding(.horizontal, 32)
-
-            Spacer()
-
-            Button {
-                viewModel.completeOnboarding()
-                showingPaywall = true
-            } label: {
-                Text("Get Started")
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-            }
-            .buttonStyle(.borderedProminent)
-            .padding(.horizontal, 32)
-
-            Button("I already have an account") {
-                showingAuth = true
-            }
-            .frame(minHeight: 44)
-            .padding(.top, -20)
-            .padding(.bottom, 40)
-            .accessibilityHint("Sign in to bring back your trackers")
+        } buttons: {
+            primaryButton("Start Using Last Logged") { viewModel.completeOnboarding() }
         }
     }
 
-    private func instructionRow(step: String, text: String) -> some View {
-        HStack(spacing: 14) {
-            Text(step)
+    private func instructionRow(step: Int, text: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(step, format: .number)
                 .font(.headline)
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Color.accentColor))
-                .accessibilityHidden(true)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 24)
             Text(text)
-                .font(.subheadline)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Step \(step): \(text)")
     }
 }
 
