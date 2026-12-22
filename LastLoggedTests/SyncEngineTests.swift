@@ -320,7 +320,8 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(item.syncStatus, .synced)
 
         // The widget runs in another process with its own container.
-        let widget = ModelContext(try LocalStore.makeContainer(url: url))
+        let widgetContainer = try LocalStore.makeContainer(url: url)
+        let widget = ModelContext(widgetContainer)
         let copy = try XCTUnwrap(TrackerStore.tracker(id: item.id, in: widget))
         let log = TrackerStore.logCompletion(for: copy, in: widget)
         try widget.save()

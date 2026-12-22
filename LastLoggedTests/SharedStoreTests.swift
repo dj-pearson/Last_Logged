@@ -1,4 +1,3 @@
-import CoreData
 import SwiftData
 import XCTest
 @testable import LastLogged
@@ -16,7 +15,8 @@ final class SharedStoreTests: XCTestCase {
         try app.mainContext.save()
         XCTAssertNil(item.lastCompletedAt)
 
-        let other = ModelContext(try LocalStore.makeContainer(url: url))
+        let widget = try LocalStore.makeContainer(url: url)
+        let other = ModelContext(widget)
         let copy = try XCTUnwrap(other.fetch(FetchDescriptor<TrackerItem>()).first)
         copy.lastCompletedAt = Date(timeIntervalSince1970: 1000)
         other.insert(CompletionLog(trackerItemId: copy.id))
@@ -31,22 +31,24 @@ final class SharedStoreTests: XCTestCase {
     func testAVersionOneDatabaseOpensWithItsDataPending() throws {
         let trackerId = UUID(), logId = UUID(), categoryId = UUID()
         let edited = Date(timeIntervalSince1970: 1_700_000_000)
-        try writeVersionOneStore([
-            "TrackerCategory": [
-                "id": categoryId, "name": "Car Care", "iconName": "car.fill", "colorHex": "#F39C12",
-                "sortOrder": 0, "isDefault": true,
-            ],
-            "TrackerItem": [
-                "id": trackerId, "name": "Oil", "categoryId": categoryId, "lastCompletedAt": edited,
-                "createdAt": edited, "updatedAt": edited, "sortOrder": 0, "iconName": "car.fill",
-                "isArchived": false,
-            ],
-            "CompletionLog": [
-                "id": logId, "trackerItemId": trackerId, "completedAt": edited, "notes": "Full synthetic",
-            ],
-        ])
+        do {
+            let old = try ModelContainer(
+                for: Schema(versionedSchema: SchemaV1.self), configurations: [ModelConfiguration(url: url)]
+            )
+            let context = ModelContext(old)
+            context.insert(SchemaV1.TrackerCategory(id: categoryId, name: "Car Care"))
+            context.insert(SchemaV1.TrackerItem(
+                id: trackerId, name: "Oil", categoryId: categoryId, lastCompletedAt: edited, updatedAt: edited
+            ))
+            context.insert(SchemaV1.CompletionLog(
+                id: logId, trackerItemId: trackerId, completedAt: edited, notes: "Full synthetic"
+            ))
+            try context.save()
+        }
 
-        let context = try LocalStore.makeContainer(url: url).mainContext
+        // A context doesn't keep its container alive, and crashes without it.
+        let container = try LocalStore.makeContainer(url: url)
+        let context = container.mainContext
         let item = try XCTUnwrap(context.fetch(FetchDescriptor<TrackerItem>()).first)
         XCTAssertEqual(item.id, trackerId)
         XCTAssertEqual(item.name, "Oil")
@@ -63,34 +65,6 @@ final class SharedStoreTests: XCTestCase {
 
         XCTAssertEqual(try context.fetch(FetchDescriptor<TrackerCategory>()).map(\.id), [categoryId])
         XCTAssertNil(try SyncState.existing(in: context))
-    }
-
-    /// Written through Core Data. The app hosting these tests already has the
-    /// current classes loaded, and SwiftData finds classes by entity name, so the
-    /// old ones can't be inserted in the same process.
-    private func writeVersionOneStore(_ rows: [String: [String: Any]]) throws {
-        let model = try XCTUnwrap(NSManagedObjectModel.makeManagedObjectModel(for: SchemaV1.models))
-        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
-        let store = try coordinator.addPersistentStore(
-            ofType: NSSQLiteStoreType, configurationName: nil, at: url,
-            options: [NSPersistentHistoryTrackingKey: true]
-        )
-        let context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
-        context.persistentStoreCoordinator = coordinator
-        for (entity, values) in rows {
-            let object = NSEntityDescription.insertNewObject(forEntityName: entity, into: context)
-            for (key, value) in values { object.setValue(value, forKey: key) }
-            guard let status = object.entity.attributesByName["syncStatus"] else { continue }
-            print("syncStatus is stored as attribute type \(status.type.rawValue)")
-            if let composite = status as? NSCompositeAttributeDescription {
-                object.setValue(
-                    Dictionary(uniqueKeysWithValues: composite.elements.map { ($0.name, 0) }), forKey: "syncStatus"
-                )
-            } else {
-                object.setValue(0, forKey: "syncStatus")
-            }
-        }
-        try context.save()
-        try coordinator.remove(store)
+        withExtendedLifetime(container) {}
     }
 }

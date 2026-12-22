@@ -245,12 +245,14 @@ private extension KeyedEncodingContainer {
     }
 }
 
+/// Rounded the way local dates are, so a date that went to the server and came
+/// back equals the one that was sent.
 private extension KeyedDecodingContainer {
     func decodeTimestamp(forKey key: Key) throws -> Date {
-        try decode(ServerTimestamp.self, forKey: key).date
+        SyncDate.truncated(try decode(ServerTimestamp.self, forKey: key).date)
     }
 
     func decodeTimestampIfPresent(forKey key: Key) throws -> Date? {
-        try decodeIfPresent(ServerTimestamp.self, forKey: key)?.date
+        try decodeIfPresent(ServerTimestamp.self, forKey: key).map { SyncDate.truncated($0.date) }
     }
 }
