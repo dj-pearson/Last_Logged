@@ -145,13 +145,14 @@ jobs:
           FOUND=$(grep -E "^$GITHUB_WORKSPACE/LastLogged(Widget)?/.*: warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u || true)
           [ -z "$FOUND" ] || { echo "$FOUND"; echo "::error::The app or widget has compiler warnings"; exit 1; }
 
-      - name: Show the simulator's StoreKit log
+      - name: Keep the simulator's StoreKit log
         if: failure()
         run: |
           xcrun simctl boot "${DESTINATION##*id=}" 2>/dev/null || true
-          xcrun simctl spawn "${DESTINATION##*id=}" log show --last 5m --style compact --info --debug \
-            --predicate '(process == "storekitd" OR subsystem CONTAINS[c] "storekit") AND NOT subsystem BEGINSWITH "com.apple.apsd"' \
-            | cut -c1-500 | tail -300 || true
+          xcrun simctl spawn "${DESTINATION##*id=}" log show --last 8m --style compact --info --debug \
+            --predicate 'subsystem == "com.apple.storekit" OR subsystem == "com.apple.storekittest"' \
+            > "$RUNNER_TEMP/screenshots/storekit.log" || true
+          grep -E " E  | F  |[Pp]roduct" "$RUNNER_TEMP/screenshots/storekit.log" | cut -c1-500 | head -60 || true
 
       # xcbeautify drops these, and a crashed test otherwise just goes missing.
       - name: Show crashes
