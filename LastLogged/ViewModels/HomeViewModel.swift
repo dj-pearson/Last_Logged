@@ -5,21 +5,48 @@ import SwiftData
 @MainActor
 @Observable
 final class HomeViewModel {
-    private var modelContext: ModelContext
-
-    var trackerItems: [TrackerItem] = []
-    var categories: [TrackerCategory] = []
+    private(set) var trackerItems: [TrackerItem] = []
+    private(set) var categories: [TrackerCategory] = []
+    /// Moves on with every reload, so a list left open overnight is right in the morning.
+    private(set) var now: Date
     var lastError: String?
-    @ObservationIgnored private var changes: AnyCancellable?
 
+    var query = ""
+    var sort: HomeSort {
+        didSet { defaults.set(sort.rawValue, forKey: Self.sortKey) }
+    }
+    var filter: HomeFilter {
+        didSet { defaults.set(filter.rawValue, forKey: Self.filterKey) }
+    }
+
+    let actions: TrackerActions
+
+    static let sortKey = "home.sort"
+    static let filterKey = "home.filter"
+
+    @ObservationIgnored private let modelContext: ModelContext
+    @ObservationIgnored private let writer: LocalWriter
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let isPremium: () -> Bool
+    @ObservationIgnored private let clock: () -> Date
+    @ObservationIgnored private var changes: AnyCancellable?
 
     init(
         modelContext: ModelContext,
-        isPremium: @escaping () -> Bool = { RevenueCatService.shared.isPremium }
+        isPremium: @escaping () -> Bool = { RevenueCatService.shared.isPremium },
+        defaults: UserDefaults = .standard,
+        clock: @escaping () -> Date = { Date() },
+        actions: TrackerActions? = nil
     ) {
         self.modelContext = modelContext
         self.isPremium = isPremium
+        self.defaults = defaults
+        self.clock = clock
+        self.actions = actions ?? TrackerActions(context: modelContext, now: clock)
+        writer = LocalWriter(context: modelContext)
+        now = clock()
+        sort = defaults.string(forKey: Self.sortKey).flatMap(HomeSort.init) ?? .mostOverdue
+        filter = defaults.string(forKey: Self.filterKey).flatMap(HomeFilter.init) ?? .all
         reload()
         // Delivered synchronously, so a wiped store is reread before SwiftUI can
         // draw a row whose model is gone.
@@ -29,8 +56,16 @@ final class HomeViewModel {
     }
 
     func reload() {
-        fetchItems()
-        fetchCategories()
+        now = clock()
+        do {
+            trackerItems = try modelContext.fetch(TrackerStore.activeTrackers())
+            categories = try modelContext.fetch(TrackerStore.liveCategories())
+        } catch {
+            trackerItems = []
+            categories = []
+            lastError = String(localized: "Your trackers couldn't be read. Close the app and open it again.")
+            AnalyticsService.shared.trackError("fetch_home", error: error)
+        }
     }
 
     // MARK: - Free Tier
@@ -40,50 +75,50 @@ final class HomeViewModel {
 
     var canCreateTracker: Bool { room != 0 }
 
-    // MARK: - Fetch
+    // MARK: - The list
 
-    func fetchItems() {
-        do {
-            trackerItems = try modelContext.fetch(TrackerStore.activeTrackers())
-        } catch {
-            trackerItems = []
-            AnalyticsService.shared.trackError("fetch_items", error: error)
-        }
-    }
-
-    func fetchCategories() {
-        do {
-            categories = try modelContext.fetch(TrackerStore.liveCategories())
-        } catch {
-            categories = []
-            AnalyticsService.shared.trackError("fetch_categories", error: error)
-        }
-    }
-
-    // MARK: - Grouped Items
-
+    /// Everything by category, whatever is being searched or filtered.
     var groups: [TrackerGroup] { TrackerGroup.groups(of: trackerItems, in: categories) }
 
-    // MARK: - Sorted by Most Overdue
+    /// What Home shows: by category in the user's own order, or one list in the others.
+    var sections: [TrackerGroup] {
+        let items = arrangedItems
+        guard sort != .manual else { return TrackerGroup.groups(of: items, in: categories) }
+        return items.isEmpty ? [] : [TrackerGroup(category: nil, items: items)]
+    }
 
-    var itemsSortedByOverdue: [TrackerItem] {
-        trackerItems.sorted { a, b in
-            overdueScore(for: a) > overdueScore(for: b)
+    private var arrangedItems: [TrackerItem] {
+        let byId = Dictionary(trackerItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return HomeList.arranged(entries, query: query, filter: filter, sort: sort, now: now).compactMap { byId[$0.id] }
+    }
+
+    private var entries: [HomeList.Entry] {
+        let names = Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return trackerItems.map {
+            HomeList.Entry(
+                id: $0.id, name: $0.name, categoryName: names[$0.categoryId] ?? "", sortOrder: $0.sortOrder,
+                lastCompletedAt: $0.lastCompletedAt, intervalDays: $0.reminderIntervalDays
+            )
         }
     }
 
-    private func overdueScore(for item: TrackerItem) -> Double {
-        guard let interval = item.reminderIntervalDays, interval > 0 else {
-            // No reminder interval — treat as lowest priority
-            return item.lastCompletedAt == nil ? 0.5 : 0.0
-        }
-        guard let lastCompleted = item.lastCompletedAt else {
-            // Never completed with a reminder interval — most overdue
-            return Double.greatestFiniteMagnitude
-        }
-        let elapsed = Date().timeIntervalSince(lastCompleted)
-        let intervalSeconds = Double(interval) * 86400
-        return elapsed / intervalSeconds
+    /// Dragging is possible only where the order is the user's and all of it is on screen.
+    var canReorder: Bool {
+        sort == .manual && filter == .all && query.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Hidden while searching or filtering, when it would talk about rows not shown.
+    var summary: String? {
+        filter == .all && query.isEmpty ? HomeList.summary(of: entries, now: now) : nil
+    }
+
+    func category(of item: TrackerItem) -> TrackerCategory? {
+        categories.first { $0.id == item.categoryId }
+    }
+
+    func tracker(id: UUID?) -> TrackerItem? {
+        guard let id else { return nil }
+        return trackerItems.first { $0.id == id } ?? (try? TrackerStore.tracker(id: id, in: modelContext))
     }
 
     // MARK: - Create
@@ -109,15 +144,16 @@ final class HomeViewModel {
 
     func create(_ new: [TrackerStore.NewTracker]) -> CreateResult {
         do {
-            try TrackerStore.createTrackers(new, isPremium: isPremium(), in: modelContext)
+            try writer.write("create_tracker") {
+                try TrackerStore.createTrackers(new, isPremium: isPremium(), in: $0, now: clock())
+            }
         } catch is TrackerLimitReached {
             return .limitReached
         } catch {
-            lastError = String(localized: "error.saveFailed")
-            AnalyticsService.shared.trackError("create_tracker", error: error)
+            lastError = LocalWriter.message(for: error)
             return .failed
         }
-        guard save() else { return .failed }
+        lastError = nil
         for _ in new { AnalyticsService.shared.trackItemCreated() }
         return .created
     }
@@ -125,90 +161,63 @@ final class HomeViewModel {
     /// A new tracker needs a category, and all of them can be deleted on another
     /// device.
     func restoreDefaultCategories() {
-        do {
-            try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: modelContext)
-        } catch {
-            AnalyticsService.shared.trackError("restore_categories", error: error)
-        }
-        save()
+        save("restore_categories") { try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: $0) }
     }
 
-    // MARK: - Archive
+    // MARK: - Change
 
-    func archiveItem(_ item: TrackerItem) {
-        TrackerStore.archive(item)
-        save()
-    }
-
-    // MARK: - Log Completion
-
-    struct LogUndoInfo {
-        let completionLog: CompletionLog
-        let item: TrackerItem
+    @discardableResult
+    func logCompletion(for item: TrackerItem, completedAt: Date? = nil, notes: String? = nil) -> CompletionLog? {
+        actions.log(item, at: completedAt, notes: notes)
     }
 
     @discardableResult
-    func logCompletion(for item: TrackerItem, completedAt: Date = Date(), notes: String? = nil) -> LogUndoInfo {
-        let log = TrackerStore.logCompletion(for: item, at: completedAt, notes: notes, in: modelContext)
-        save()
-        AnalyticsService.shared.trackItemLogged()
-        return LogUndoInfo(completionLog: log, item: item)
-    }
-
-    func undoLog(_ info: LogUndoInfo) {
-        // Signing out inside the undo window takes the log with it.
-        guard info.completionLog.modelContext != nil else { return }
-        do {
-            try TrackerStore.deleteLog(info.completionLog, in: modelContext)
-        } catch {
-            AnalyticsService.shared.trackError("undo_log", error: error)
-        }
-        save()
-    }
-
-    // MARK: - Update Item
-
     func updateItem(
         _ item: TrackerItem,
         name: String,
         categoryId: UUID,
         reminderIntervalDays: Int?,
         iconName: String
-    ) {
-        item.name = name
-        item.categoryId = categoryId
-        item.reminderIntervalDays = SyncPolicy.validInterval(reminderIntervalDays)
-        item.iconName = iconName
-        item.markEdited()
-        save()
+    ) -> Bool {
+        save("update_tracker") { _ in
+            item.name = name
+            item.categoryId = categoryId
+            item.reminderIntervalDays = SyncPolicy.validInterval(reminderIntervalDays)
+            item.iconName = iconName
+            item.markEdited(now: clock())
+        }
     }
 
-    // MARK: - Update Sort Order
+    // MARK: - Reorder
 
-    func updateSortOrder(for item: TrackerItem, newOrder: Int) {
-        item.sortOrder = newOrder
-        item.markEdited()
-        save()
+    /// `source` and `destination` count within one category, as SwiftUI reports a drag.
+    func move(in group: TrackerGroup, from source: IndexSet, to destination: Int) {
+        guard canReorder else { return }
+        save("reorder") { _ in
+            TrackerStore.reorder(HomeList.moved(group.items, from: source, to: destination), now: clock())
+        }
+    }
+
+    /// For VoiceOver, where nothing can be dragged. nil when there is nowhere to go.
+    func moveAction(_ item: TrackerItem, in group: TrackerGroup, by step: Int) -> (() -> Void)? {
+        guard canReorder, let index = group.items.firstIndex(where: { $0.id == item.id }),
+              group.items.indices.contains(index + step) else { return nil }
+        return { [weak self] in
+            self?.move(in: group, from: IndexSet(integer: index), to: step > 0 ? index + step + 1 : index + step)
+        }
     }
 
     // MARK: - Persistence
 
-    /// Every write ends here. The announcement brings the change back to this and
-    /// every other screen through `localDataDidChange`.
     @discardableResult
-    private func save() -> Bool {
+    private func save(_ label: String, _ change: (ModelContext) throws -> Void) -> Bool {
         do {
-            try modelContext.save()
+            try writer.write(label, change)
             lastError = nil
+            return true
         } catch {
-            // Otherwise the screen would keep showing something that isn't stored.
-            modelContext.rollback()
-            reload()
-            lastError = String(localized: "error.saveFailed")
-            AnalyticsService.shared.trackError("save_failed", error: error)
+            lastError = LocalWriter.message(for: error)
             return false
         }
-        SupabaseService.shared.localDataChanged()
-        return true
     }
 }
