@@ -37,6 +37,12 @@ struct OnboardingView: View {
         } content: {
             AuthView()
         }
+        .alert("Your trackers weren't saved", isPresented: Bindable(viewModel).hasFailedToSave) {
+            Button("Try Again") { viewModel.completeOnboarding() }
+            Button("Continue Without Them", role: .cancel) { viewModel.skipStarters() }
+        } message: {
+            Text("error.saveFailed")
+        }
     }
 
     /// Content that scrolls at large text sizes, over buttons that stay in reach.
@@ -141,10 +147,7 @@ struct OnboardingView: View {
 
                 ForEach(viewModel.groups) { group in
                     VStack(alignment: .leading, spacing: 4) {
-                        Label(group.category.name, systemImage: group.category.iconName)
-                            .font(.headline)
-                            .foregroundStyle(Color(hex: group.category.colorHex) ?? .primary)
-                            .accessibilityAddTraits(.isHeader)
+                        CategoryHeader(category: group.category)
                         ForEach(group.starters) { starter in
                             starterRow(starter, viewModel: viewModel)
                         }
@@ -209,28 +212,11 @@ struct OnboardingView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                VStack(alignment: .leading, spacing: 16) {
-                    instructionRow(step: 1, text: "Touch and hold an empty spot on your home screen")
-                    instructionRow(step: 2, text: "Tap Edit, then Add Widget")
-                    instructionRow(step: 3, text: "Search for Last Logged")
-                    instructionRow(step: 4, text: "Pick a size and tap Add Widget")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                WidgetSteps()
             }
         } buttons: {
             primaryButton("Start Using Last Logged") { viewModel.completeOnboarding() }
         }
-    }
-
-    private func instructionRow(step: Int, text: LocalizedStringKey) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(step, format: .number)
-                .font(.headline)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 24)
-            Text(text)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 

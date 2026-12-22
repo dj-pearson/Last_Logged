@@ -11,6 +11,7 @@ final class OnboardingViewModel {
     }
 
     var currentPage = 0
+    var hasFailedToSave = false
     private(set) var groups: [StarterGroup] = []
     private(set) var selectedIds: Set<UUID> = []
 
@@ -85,15 +86,19 @@ final class OnboardingViewModel {
             try TrackerStore.createTrackers(new, isPremium: isPremium(), in: modelContext)
             try modelContext.save()
         } catch {
-            // They can still be added from Home, which is better than being stuck here.
             modelContext.rollback()
             AnalyticsService.shared.trackError("onboarding_save", error: error)
+            hasFailedToSave = true
+            return
         }
         SupabaseService.shared.localDataChanged()
         // The last page explained the widget. Home needn't do it again.
         defaults.set(true, forKey: "widgetPromptDismissed")
         finish()
     }
+
+    /// They can be added from Home later, which is better than being stuck here.
+    func skipStarters() { finish() }
 
     private func finish() {
         defaults.set(true, forKey: "onboardingCompleted")
