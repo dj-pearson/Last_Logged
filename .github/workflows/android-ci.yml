@@ -7,14 +7,21 @@ on:
       - 'android/**'
       # The wire-format test reads the migrations.
       - 'supabase/migrations/**'
+      # Cases both apps' statistics must pass.
+      - 'LastLoggedTests/stats-vectors.json'
       - '.github/workflows/android-ci.yml'
   pull_request:
     paths:
       - 'android/**'
       # The wire-format test reads the migrations.
       - 'supabase/migrations/**'
+      # Cases both apps' statistics must pass.
+      - 'LastLoggedTests/stats-vectors.json'
       - '.github/workflows/android-ci.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -32,24 +39,24 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Confirms the committed wrapper JAR is an authentic Gradle release
       # artifact (checked against Gradle's published checksums).
       - name: Validate Gradle wrapper authenticity
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -59,17 +66,24 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Seed local.properties
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'placeholder-key' }}
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL || '' }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_ANDROID_API_KEY || 'placeholder-key' }}
+          TELEMETRYDECK_APP_ID: ${{ secrets.TELEMETRYDECK_APP_ID || '' }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID || '' }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN_ANDROID || '' }}
         run: |
-          cp local.properties.example local.properties
           {
             echo "sdk.dir=${ANDROID_SDK_ROOT}"
-            echo "SUPABASE_URL=${{ secrets.SUPABASE_URL || 'https://placeholder.supabase.co' }}"
-            echo "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY || 'placeholder-key' }}"
-            echo "EDGE_FUNCTIONS_URL=${{ vars.EDGE_FUNCTIONS_URL || '' }}"
-            echo "REVENUECAT_API_KEY=${{ secrets.REVENUECAT_ANDROID_API_KEY || 'placeholder-key' }}"
-            echo "TELEMETRYDECK_APP_ID=${{ secrets.TELEMETRYDECK_APP_ID || '' }}"
-            echo "GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID || '' }}"
-            echo "SENTRY_DSN=${{ secrets.SENTRY_DSN_ANDROID || '' }}"
+            echo "SUPABASE_URL=${SUPABASE_URL}"
+            echo "SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+            echo "EDGE_FUNCTIONS_URL=${EDGE_FUNCTIONS_URL}"
+            echo "REVENUECAT_API_KEY=${REVENUECAT_API_KEY}"
+            echo "TELEMETRYDECK_APP_ID=${TELEMETRYDECK_APP_ID}"
+            echo "GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}"
+            echo "SENTRY_DSN=${SENTRY_DSN}"
           } > local.properties
 
       - name: Grant execute permission to gradlew
@@ -124,7 +138,7 @@ jobs:
 
       - name: Upload Room schemas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: room-schemas
           path: android/app/schemas/
@@ -132,7 +146,7 @@ jobs:
 
       - name: Upload lint report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lint-report
           path: android/app/build/reports/lint-results-*.html
@@ -140,7 +154,7 @@ jobs:
 
       - name: Upload unit test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-report
           path: android/app/build/reports/tests/
@@ -148,7 +162,7 @@ jobs:
 
       - name: Upload screenshot differences
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshot-differences
           path: |
@@ -157,7 +171,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-debug
           path: android/app/build/outputs/apk/debug/*.apk
@@ -174,19 +188,19 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -198,7 +212,6 @@ jobs:
       # Placeholders only: this build is thrown away and must not reach a real backend.
       - name: Seed local.properties
         run: |
-          cp local.properties.example local.properties
           {
             echo "sdk.dir=${ANDROID_SDK_ROOT}"
             echo "SUPABASE_URL=https://placeholder.supabase.co"
@@ -238,7 +251,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Start the release, then run the device tests
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           arch: x86_64
@@ -251,7 +264,7 @@ jobs:
 
       - name: Upload device test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: device-test-report
           path: android/app/build/reports/androidTests/
