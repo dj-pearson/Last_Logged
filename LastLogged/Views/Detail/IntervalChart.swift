@@ -23,7 +23,7 @@ struct IntervalChart: View {
                 // By position, not by date: two logs on one day would share a bar, and
                 // bars on a date axis would be as uneven as the habit itself.
                 ForEach(Array(gaps.enumerated()), id: \.offset) { index, gap in
-                    BarMark(x: .value("Log", index), y: .value("Days", gap.days), width: .ratio(0.62))
+                    BarMark(x: .value("Log", String(index)), y: .value("Days", gap.days), width: .ratio(0.62))
                         .foregroundStyle(isLate(gap) ? UrgencyLevel.overdue.color : Color.accentColor)
                         .cornerRadius(3)
                 }
@@ -33,12 +33,14 @@ struct IntervalChart: View {
                         .foregroundStyle(Color.primary.opacity(0.7))
                 }
             }
-            .chartXScale(domain: -0.6...(Double(max(gaps.count, 4)) - 0.4))
+            // At least a few places, so that two bars aren't as wide as the screen.
+            .chartXScale(domain: (0..<max(gaps.count, 5)).map(String.init))
             .chartXAxis {
                 AxisMarks(values: labelled) { value in
-                    AxisValueLabel(anchor: value.index == 0 ? .topLeading : .topTrailing) {
-                        if let index = value.as(Int.self), gaps.indices.contains(index) {
-                            Text(gaps[index].endedAt, format: .dateTime.month(.abbreviated).year(.twoDigits))
+                    AxisValueLabel(collisionResolution: .disabled) {
+                        if let index = value.as(String.self).flatMap(Int.init), gaps.indices.contains(index) {
+                            Text(gaps[index].endedAt, format: .dateTime.month(.abbreviated).year())
+                                .fixedSize()
                         }
                     }
                 }
@@ -54,7 +56,7 @@ struct IntervalChart: View {
         .padding(.vertical, 6)
     }
 
-    private var labelled: [Int] { gaps.count > 1 ? [0, gaps.count - 1] : [0] }
+    private var labelled: [String] { gaps.count > 2 ? ["0", String(gaps.count - 1)] : ["0"] }
 
     private func isLate(_ gap: TrackerStats.Gap) -> Bool {
         targetDays.map { gap.days.rounded() > Double($0) } ?? false

@@ -29,7 +29,7 @@ struct QuickLogSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Label(trackerName, systemImage: iconName)
+                    Label(trackerName, systemImage: SymbolName.drawable(iconName))
                         .font(.headline)
                     DatePicker(
                         "When",
@@ -42,6 +42,7 @@ struct QuickLogSheet: View {
                 Section {
                     TextField("Notes", text: $notes, prompt: Text("Mileage, brand, who you called"), axis: .vertical)
                         .lineLimit(3...8)
+                        .accessibilityIdentifier("log-notes")
                         .onChange(of: notes) { _, newValue in
                             if newValue.count > notesLimit { notes = String(newValue.prefix(notesLimit)) }
                         }

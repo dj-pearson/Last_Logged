@@ -168,6 +168,12 @@
 		C95896BA949D9E3CE6B162E1 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C39AFEA0174569166E9071A8 /* SmokeTests.swift */; };
 		CC101855F5E87A9DC2129DCC /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08C8EC9E3C5F5AEACF4F701 /* ScreenshotTests.swift */; };
 		C4A8C1A345A6D2F2DAB8FED0 /* IPadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5356DF0E5F558A4F983DA99 /* IPadTests.swift */; };
+		C66BA8AC370107957F05BBCE /* SymbolName.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8AD82F6B1EDBA05811E8383 /* SymbolName.swift */; };
+		CB97AE975FA551915B1B63A7 /* SymbolName.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8AD82F6B1EDBA05811E8383 /* SymbolName.swift */; };
+		C1AFA9A4E48EFBDC9140B73E /* HomeCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB32665BA4054887D863970 /* HomeCommands.swift */; };
+		C1BD8FCE158F9AAD20B57030 /* LastLoggedWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* LastLoggedWidget.swift */; };
+		CEC16D1DACF9CE9DAA9A6BAE /* LogCompletionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* LogCompletionIntent.swift */; };
+		C771840A3634176DEA5C2978 /* WidgetSettingsIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C164C28BFC9482D663AFBB92 /* WidgetSettingsIntent.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -350,6 +356,8 @@
 		C39AFEA0174569166E9071A8 /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 		C08C8EC9E3C5F5AEACF4F701 /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
 		C5356DF0E5F558A4F983DA99 /* IPadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadTests.swift; sourceTree = "<group>"; };
+		C8AD82F6B1EDBA05811E8383 /* SymbolName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymbolName.swift; sourceTree = "<group>"; };
+		CDB32665BA4054887D863970 /* HomeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCommands.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -508,6 +516,7 @@
 		A30000000000000000000006 /* Home */ = {
 			isa = PBXGroup;
 			children = (
+				CDB32665BA4054887D863970 /* HomeCommands.swift */,
 				C9DF1E1CA5CFCEE4DBBAE95E /* TrackerRowView.swift */,
 				A2000000000000000000000D /* HomeView.swift */,
 				A2000000000000000000000E /* AddTrackerView.swift */,
@@ -598,6 +607,7 @@
 		A3000000000000000000000C /* Utilities */ = {
 			isa = PBXGroup;
 			children = (
+				C8AD82F6B1EDBA05811E8383 /* SymbolName.swift */,
 				CEE7F78A0323D49C7483977F /* DemoMode.swift */,
 				CA6FDD1FE3B3558C97217DA4 /* ExportDocument.swift */,
 				C4FB2363A8670741F833D2CD /* HomeList.swift */,
@@ -912,6 +922,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C771840A3634176DEA5C2978 /* WidgetSettingsIntent.swift in Sources */,
+				CEC16D1DACF9CE9DAA9A6BAE /* LogCompletionIntent.swift in Sources */,
+				C1BD8FCE158F9AAD20B57030 /* LastLoggedWidget.swift in Sources */,
+				C1AFA9A4E48EFBDC9140B73E /* HomeCommands.swift in Sources */,
+				C66BA8AC370107957F05BBCE /* SymbolName.swift in Sources */,
 				C0CFBFDA20042700BF39BD69 /* TrackerEntity.swift in Sources */,
 				C546A5F4DEB69509E1757689 /* RecoveryView.swift in Sources */,
 				C7192C221C956678EAE9A616 /* ArchiveView.swift in Sources */,
@@ -1013,6 +1028,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CB97AE975FA551915B1B63A7 /* SymbolName.swift in Sources */,
 				CAC16C43ACC8C9AB831BFCC1 /* WidgetSettingsIntent.swift in Sources */,
 				C2E24B5B2BE13CF559F8253F /* DeepLinkRouter.swift in Sources */,
 				C52B19F090B504BF5F8BEC1E /* TrackerEntity.swift in Sources */,

@@ -768,7 +768,7 @@
         }
       }
     },
-    "%lld trackers are overdue": {
+    "%lld trackers are due": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -777,13 +777,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld tracker is overdue"
+                  "value": "%lld tracker is due"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld trackers are overdue"
+                  "value": "%lld trackers are due"
                 }
               }
             }

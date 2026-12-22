@@ -22,6 +22,16 @@ struct RecoveryView: View {
                     Text("The reset didn't work. Restart your phone and try again.")
                         .foregroundStyle(UrgencyLevel.overdue.color)
                 }
+                VStack(spacing: 4) {
+                    if !store.files.isEmpty {
+                        Button("Save a Copy of the Data") { isSharing = true }.frame(minHeight: 44)
+                    }
+                    Link("Contact Support", destination: AppLinks.support).frame(minHeight: 44)
+                    Button("Reset Last Logged", role: .destructive) { isConfirmingReset = true }
+                        .foregroundStyle(UrgencyLevel.overdue.color)
+                        .frame(minHeight: 44)
+                }
+                .padding(.top, 8)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: 480)
@@ -30,20 +40,15 @@ struct RecoveryView: View {
             .padding(.top, 80)
         }
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
+            VStack {
                 Button { store.retry() } label: { Text("Try Again").frame(maxWidth: .infinity) }
                     .buttonStyle(.primary)
-                if !store.files.isEmpty {
-                    Button("Save a Copy of the Data") { isSharing = true }.frame(minHeight: 44)
-                }
-                Link("Contact Support", destination: AppLinks.support).frame(minHeight: 44)
-                Button("Reset Last Logged", role: .destructive) { isConfirmingReset = true }
-                    .foregroundStyle(UrgencyLevel.overdue.color)
-                    .frame(minHeight: 44)
             }
             .frame(maxWidth: 480)
             .padding(.horizontal, 24)
-            .padding(.bottom, 8)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(.background)
         }
         .sheet(isPresented: $isSharing) { ShareSheet(urls: store.files) }
         .confirmationDialog("Reset Last Logged?", isPresented: $isConfirmingReset, titleVisibility: .visible) {

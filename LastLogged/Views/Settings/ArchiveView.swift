@@ -18,6 +18,8 @@ struct ArchiveView: View {
                 } else {
                     list(viewModel: viewModel)
                 }
+            } else {
+                ProgressView() // an empty Group would never appear, and so never load
             }
         }
         .navigationTitle("Archived Trackers")

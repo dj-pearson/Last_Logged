@@ -122,6 +122,7 @@ struct SettingsView: View {
             privacySection
             aboutSection(viewModel: viewModel)
         }
+        .tint(Color.accentColor) // or switches would be green
     }
 
     // MARK: - Account Section

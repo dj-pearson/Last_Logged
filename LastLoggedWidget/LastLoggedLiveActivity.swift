@@ -7,7 +7,7 @@ struct LastLoggedLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LastLoggedActivityAttributes.self) { context in
             HStack(spacing: 14) {
-                Image(systemName: context.attributes.iconName)
+                Image(systemName: SymbolName.drawable(context.attributes.iconName))
                     .font(.title2)
                     .foregroundStyle(Palette.brand.color)
                     .frame(width: 32)
@@ -24,7 +24,7 @@ struct LastLoggedLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: context.attributes.iconName)
+                    Image(systemName: SymbolName.drawable(context.attributes.iconName))
                         .font(.title2)
                         .foregroundStyle(Palette.brand.color)
                         .padding(.leading, 4)
@@ -41,7 +41,7 @@ struct LastLoggedLiveActivity: Widget {
             } compactLeading: {
                 check
             } compactTrailing: {
-                Image(systemName: context.attributes.iconName)
+                Image(systemName: SymbolName.drawable(context.attributes.iconName))
             } minimal: {
                 check
             }

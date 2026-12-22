@@ -9,6 +9,7 @@ struct TrackerDetailView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var viewModel: TrackerDetailViewModel?
     @State private var reminders = NotificationService.shared
     @State private var sheet: DetailSheet?
@@ -106,7 +107,10 @@ struct TrackerDetailView: View {
     private func statusSection(viewModel: TrackerDetailViewModel) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 14) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+                layout {
                     IconTile(iconName: item.iconName, colorHex: viewModel.category?.colorHex)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(ElapsedText.string(since: item.lastCompletedAt, now: viewModel.now))
@@ -219,6 +223,7 @@ struct TrackerDetailView: View {
                     get: { !reminders.mutedIds.contains(item.id) },
                     set: { reminders.setMuted(!$0, trackerId: item.id) }
                 ))
+                .tint(Color.accentColor)
             }
         }
     }

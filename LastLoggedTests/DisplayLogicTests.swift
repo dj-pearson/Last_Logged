@@ -93,13 +93,16 @@ final class DisplayLogicTests: XCTestCase {
         XCTAssertEqual(Set(icons.map(\.symbol)).count, icons.count)
         XCTAssertEqual(Set(icons.map(\.name)).count, icons.count, "two icons sound the same")
         for icon in icons {
-            XCTAssertNotNil(UIImage(systemName: icon.symbol), "\(icon.symbol) doesn't exist")
+            XCTAssertNotNil(UIImage(systemName: SymbolName.drawable(icon.symbol)), "\(icon.symbol) doesn't exist")
             XCTAssertFalse(icon.name.contains("."), icon.name)
         }
         for template in CategoryTemplates.templates.values.flatMap({ $0 }) {
             XCTAssertNotEqual(TrackerIcon.name(for: template.iconName), "Custom icon", template.iconName)
         }
+        // Only the fallback itself may look like the fallback.
+        XCTAssertEqual(icons.filter { SymbolName.drawable($0.symbol) == SymbolName.fallback }.map(\.symbol), [SymbolName.fallback])
         XCTAssertEqual(TrackerIcon.name(for: "from.the.future"), "Custom icon")
+        XCTAssertEqual(SymbolName.drawable("from.the.future"), SymbolName.fallback)
     }
 
     // MARK: - Contrast
@@ -176,7 +179,7 @@ final class DisplayLogicTests: XCTestCase {
 
     func testTheSummary() {
         let late = entry("Oil Change", daysAgo: 100, every: 90), soon = entry("Haircut", daysAgo: 40, every: 42)
-        XCTAssertEqual(HomeList.summary(of: [late, soon], now: date(20)), "1 tracker is overdue")
+        XCTAssertEqual(HomeList.summary(of: [late, soon], now: date(20)), "1 tracker is due")
         XCTAssertEqual(HomeList.summary(of: [soon, entry("Later", daysAgo: 1, every: 42)], now: date(20)), "Next up: Haircut. Due in 2 days.")
         XCTAssertNil(HomeList.summary(of: [entry("Board Games", daysAgo: 1)], now: date(20)))
     }

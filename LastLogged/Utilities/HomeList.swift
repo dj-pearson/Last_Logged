@@ -95,7 +95,7 @@ enum HomeList {
     /// One line about the whole list.
     static func summary(of entries: [Entry], now: Date) -> String? {
         let overdue = entries.filter { $0.due(at: now).level == .overdue }.count
-        if overdue > 0 { return String(localized: "\(overdue) trackers are overdue") }
+        if overdue > 0 { return String(localized: "\(overdue) trackers are due") }
         let next = entries
             .compactMap { entry in entry.due(at: now).daysLeft.map { (entry, $0) } }
             .min { ($0.1, $0.0.name) < ($1.1, $1.0.name) }

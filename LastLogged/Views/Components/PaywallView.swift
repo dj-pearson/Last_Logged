@@ -55,7 +55,7 @@ struct PaywallView: View {
                         "Your full history",
                         free: "Free shows the last \(FreeTierLimits.maxHistoryPerItem) entries for each tracker."
                     )
-                    benefit("Medium and large widgets", free: "Free includes the small one.")
+                    benefit("Every widget", free: "Free includes the small one, not medium, large or Lock Screen.")
                 }
 
                 switch model.state {

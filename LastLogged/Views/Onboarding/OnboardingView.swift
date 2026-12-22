@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct OnboardingView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: OnboardingViewModel?
     @State private var showingAuth = false
@@ -172,9 +173,11 @@ struct OnboardingView: View {
             viewModel.toggle(starter)
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: starter.iconName)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 32)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: SymbolName.drawable(starter.iconName))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32)
+                }
                 Text(starter.name)
                 Spacer()
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")

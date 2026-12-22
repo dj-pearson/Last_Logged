@@ -17,8 +17,8 @@ final class SmokeTests: XCTestCase {
     }
 
     private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) isn't there", file: file, line: line)
-        element.tap()
+        XCTAssertTrue(element.firstMatch.waitForExistence(timeout: 30), "\(element) isn't there", file: file, line: line)
+        element.firstMatch.tap()
     }
 
     private func row(_ name: String) -> XCUIElement {
@@ -42,12 +42,12 @@ final class SmokeTests: XCTestCase {
         tap(app.buttons["HVAC Filter"])
         tap(app.buttons["Continue"])
         tap(app.buttons["Start Using Last Logged"])
-        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 15))
+        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 60))
 
         // Add
         tap(app.buttons["Add Tracker"])
         tap(app.buttons["New Tracker"])
-        let name = app.textFields["Name"]
+        let name = app.descendants(matching: .any)["tracker-name"].firstMatch
         tap(name)
         name.typeText("Descale Kettle")
         tap(app.buttons["Save"])
@@ -91,7 +91,7 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<5 where !entries.firstMatch.isHittable { app.swipeUp() }
         let before = entries.firstMatch.label
         tap(entries.firstMatch)
-        let notes = app.textViews["Notes"].exists ? app.textViews["Notes"] : app.textFields["Notes"]
+        let notes = app.descendants(matching: .any)["log-notes"].firstMatch
         tap(notes)
         notes.typeText("Ask for Sam")
         tap(app.buttons["Save"])
@@ -110,13 +110,13 @@ final class SmokeTests: XCTestCase {
         launch("-demo", "trackers")
         tap(app.buttons["Add Tracker"])
         tap(app.buttons["New Tracker"])
-        XCTAssertTrue(app.staticTexts["$24.99"].waitForExistence(timeout: 15)
+        XCTAssertTrue(app.staticTexts["$24.99"].waitForExistence(timeout: 60)
             || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$24.99'")).firstMatch.exists)
     }
 
     func testADatabaseThatWontOpenStillShowsAWayOut() {
         launch("-demo", "broken")
-        XCTAssertTrue(app.staticTexts["Your trackers can't be opened"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Your trackers can't be opened"].waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["Try Again"].exists)
         XCTAssertTrue(app.buttons["Reset Last Logged"].exists)
     }

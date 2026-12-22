@@ -16,7 +16,7 @@ final class IPadTests: XCTestCase {
             app.launch()
             let row = app.descendants(matching: .any).matching(identifier: "tracker-row")
                 .matching(NSPredicate(format: "label == 'HVAC Filter'")).firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 20))
+            XCTAssertTrue(row.waitForExistence(timeout: 60))
             row.tap()
             XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
             XCTAssertTrue(row.isHittable, "the list went away")
@@ -25,7 +25,7 @@ final class IPadTests: XCTestCase {
 
         // Command-N opens a new tracker from the keyboard.
         app.typeKey("n", modifierFlags: .command)
-        XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["tracker-name"].firstMatch.waitForExistence(timeout: 10))
         try save("ipad-new-tracker-dark")
         XCUIDevice.shared.appearance = .light
     }

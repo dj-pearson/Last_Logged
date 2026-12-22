@@ -72,8 +72,12 @@ struct LastLoggedWidget: Widget {
 // MARK: - Entry
 
 struct LastLoggedWidgetEntryView: View {
-    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetFamily) private var environmentFamily
     let entry: LastLoggedWidgetEntry
+    /// Only for tests: the environment's value can't be set from outside a widget.
+    var testFamily: WidgetFamily?
+
+    private var family: WidgetFamily { testFamily ?? environmentFamily }
 
     var body: some View {
         switch entry.content {
@@ -103,7 +107,7 @@ struct LastLoggedWidgetEntryView: View {
             RectangularWidgetView(item: items[0], date: entry.date)
                 .widgetURL(DeepLinkRouter.trackerURL(items[0].id))
         case .accessoryInline:
-            Label("\(items[0].name): \(items[0].statusText(at: entry.date))", systemImage: items[0].iconName)
+            Label("\(items[0].name): \(items[0].statusText(at: entry.date))", systemImage: SymbolName.drawable(items[0].iconName))
                 .privacySensitive()
                 .widgetURL(DeepLinkRouter.trackerURL(items[0].id))
         default:
@@ -156,7 +160,7 @@ struct SmallWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top) {
-                Image(systemName: item.iconName)
+                Image(systemName: SymbolName.drawable(item.iconName))
                     .font(.title3)
                     .foregroundStyle(Palette.brand.color)
                     .accessibilityHidden(true)
@@ -215,7 +219,7 @@ struct WidgetRowView: View {
         HStack(spacing: 10) {
             Link(destination: DeepLinkRouter.trackerURL(item.id)) {
                 HStack(spacing: 10) {
-                    Image(systemName: item.iconName)
+                    Image(systemName: SymbolName.drawable(item.iconName))
                         .foregroundStyle(Palette.brand.color)
                         .frame(width: 24)
                         .accessibilityHidden(true)
@@ -281,15 +285,15 @@ struct CircularWidgetView: View {
         Group {
             if let interval = item.reminderIntervalDays, interval > 0 {
                 Gauge(value: item.lastCompletedAt == nil ? 1 : min(max(item.score(at: date), 0), 1)) {
-                    Image(systemName: item.iconName)
+                    Image(systemName: SymbolName.drawable(item.iconName))
                 } currentValueLabel: {
-                    Image(systemName: item.iconName)
+                    Image(systemName: SymbolName.drawable(item.iconName))
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
             } else {
                 ZStack {
                     AccessoryWidgetBackground()
-                    Image(systemName: item.iconName).font(.title2)
+                    Image(systemName: SymbolName.drawable(item.iconName)).font(.title2)
                 }
             }
         }
@@ -306,7 +310,7 @@ struct RectangularWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Label(item.name, systemImage: item.iconName)
+            Label(item.name, systemImage: SymbolName.drawable(item.iconName))
                 .font(.headline)
                 .lineLimit(1)
                 .privacySensitive()

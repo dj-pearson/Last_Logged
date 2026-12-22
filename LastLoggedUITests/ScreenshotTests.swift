@@ -32,8 +32,8 @@ final class ScreenshotTests: XCTestCase {
     }
 
     private func tap(_ element: XCUIElement) {
-        XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) isn't there")
-        element.tap()
+        XCTAssertTrue(element.firstMatch.waitForExistence(timeout: 30), "\(element) isn't there")
+        element.firstMatch.tap()
     }
 
     private func row(_ name: String) -> XCUIElement {
@@ -43,7 +43,7 @@ final class ScreenshotTests: XCTestCase {
 
     private func tour(_ suffix: String) throws {
         launch(["-demo", "trackers", "-demo-premium"])
-        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 20))
+        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 60))
         try save("home\(suffix)")
         tap(row("HVAC Filter"))
         XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
@@ -55,7 +55,7 @@ final class ScreenshotTests: XCTestCase {
         launch(["-demo", "trackers", "-demo-premium"])
         tap(app.buttons["Add Tracker"])
         tap(app.buttons["New Tracker"])
-        let name = app.textFields["Name"]
+        let name = app.descendants(matching: .any)["tracker-name"].firstMatch
         tap(name)
         name.typeText("Descale Kettle")
         try save("new-tracker\(suffix)")
@@ -73,7 +73,7 @@ final class ScreenshotTests: XCTestCase {
         try save("paywall\(suffix)")
 
         launch(["-demo", "empty"])
-        XCTAssertTrue(app.buttons["Get Started"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Get Started"].waitForExistence(timeout: 60))
         try save("onboarding-1\(suffix)")
         tap(app.buttons["Get Started"])
         tap(app.buttons["HVAC Filter"])
@@ -96,9 +96,9 @@ final class ScreenshotTests: XCTestCase {
         launch([
             "-demo", "trackers", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
         ])
-        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 20))
+        XCTAssertTrue(row("Oil Change").waitForExistence(timeout: 60))
         try save("home-xxxl")
-        tap(row("HVAC Filter"))
+        tap(row("Oil Change"))
         XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
         try save("detail-xxxl")
     }

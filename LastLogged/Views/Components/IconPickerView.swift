@@ -51,7 +51,7 @@ struct IconPickerView: View {
             selectedIcon = icon.symbol
             dismiss()
         } label: {
-            Image(systemName: icon.symbol)
+            Image(systemName: SymbolName.drawable(icon.symbol))
                 .font(.title2)
                 .foregroundStyle(isSelected ? Color(.systemBackground) : .primary)
                 .frame(width: cell, height: cell)
@@ -77,7 +77,7 @@ struct IconPickerRow: View {
             LabeledContent {
                 HStack(spacing: 8) {
                     Text(TrackerIcon.name(for: selectedIcon)).foregroundStyle(Color(.secondaryLabel))
-                    Image(systemName: selectedIcon).foregroundStyle(Color.accentColor)
+                    Image(systemName: SymbolName.drawable(selectedIcon)).foregroundStyle(Color.accentColor)
                 }
             } label: {
                 Text("Icon").foregroundStyle(Color.primary)

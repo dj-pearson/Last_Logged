@@ -9,12 +9,16 @@ struct TrackerRowView: View {
     let onLog: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Selected on iPad, where the row turns teal and no other color can be read on it.
+    @Environment(\.backgroundProminence) private var prominence
 
     private var due: DueStatus {
         DueStatus(lastCompletedAt: item.lastCompletedAt, intervalDays: item.reminderIntervalDays, now: now)
     }
 
     private var elapsed: String { ElapsedText.string(since: item.lastCompletedAt, now: now) }
+
+    private var isOnTeal: Bool { prominence == .increased }
 
     var body: some View {
         Group {
@@ -35,6 +39,7 @@ struct TrackerRowView: View {
                 }
             }
         }
+        .foregroundStyle(isOnTeal ? Color(.systemBackground) : .primary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.name)
@@ -56,9 +61,9 @@ struct TrackerRowView: View {
     @ViewBuilder
     private var details: some View {
         // Without a reminder there is nothing to be due.
-        if due.level != .neutral { StatusLabel(due: due) }
+        if due.level != .neutral { StatusLabel(due: due, isPlain: isOnTeal) }
         if item.lastCompletedAt != nil || due.level == .neutral {
-            Text(elapsed).foregroundStyle(Color(.secondaryLabel))
+            Text(elapsed).foregroundStyle(isOnTeal ? Color(.systemBackground) : Color(.secondaryLabel))
         }
     }
 
@@ -66,7 +71,7 @@ struct TrackerRowView: View {
         Button(action: onLog) {
             Image(systemName: "checkmark.circle")
                 .font(.title2)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(isOnTeal ? Color(.systemBackground) : .accentColor)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

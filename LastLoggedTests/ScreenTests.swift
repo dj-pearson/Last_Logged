@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import WidgetKit
 import XCTest
 @testable import LastLogged
 
@@ -101,6 +102,36 @@ final class ScreenTests: XCTestCase {
         try await show("categories", NavigationStack { CategoriesView() })
         try await show("category", CategoryFormView(viewModel: CategoriesViewModel(modelContext: phone.context), category: nil))
         try await show("icons", IconPickerView(selectedIcon: .constant("car.fill")), largeText: false)
+    }
+
+    /// At their real sizes on a 6.1 inch iPhone, on a gray stand-in for the wallpaper.
+    func testWidgets() async throws {
+        func widget(
+            _ content: LastLoggedWidgetEntry.Content, _ family: WidgetFamily, _ width: CGFloat, _ height: CGFloat
+        ) -> some View {
+            let isOnHomeScreen = [.systemSmall, .systemMedium, .systemLarge].contains(family)
+            return LastLoggedWidgetEntryView(entry: .init(date: Date(), content: content), testFamily: family)
+                .padding(isOnHomeScreen ? 16 : 0)
+                .frame(width: width, height: height)
+                .background(isOnHomeScreen ? AnyShapeStyle(.background) : AnyShapeStyle(.clear))
+                .clipShape(RoundedRectangle(cornerRadius: isOnHomeScreen ? 22 : 0))
+        }
+        let items = LastLoggedWidgetEntry.Content.items(OverdueItem.sampleItems)
+        try await show("widgets", VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                widget(items, .systemSmall, 158, 158)
+                widget(.premiumOnly, .systemSmall, 158, 158)
+            }
+            widget(items, .systemMedium, 338, 158)
+            widget(items, .systemLarge, 338, 354)
+            HStack(spacing: 20) {
+                widget(items, .accessoryCircular, 72, 72)
+                widget(items, .accessoryRectangular, 160, 72)
+            }
+            widget(items, .accessoryInline, 260, 26)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.gray.opacity(0.35)))
     }
 
     func testRecovery() async throws {

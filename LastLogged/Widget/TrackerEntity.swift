@@ -12,7 +12,7 @@ struct TrackerEntity: AppEntity {
     let iconName: String
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", image: .init(systemName: iconName))
+        DisplayRepresentation(title: "\(name)", image: .init(systemName: SymbolName.drawable(iconName)))
     }
 }
 
@@ -39,7 +39,7 @@ struct CategoryEntity: AppEntity {
     let iconName: String
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", image: .init(systemName: iconName))
+        DisplayRepresentation(title: "\(name)", image: .init(systemName: SymbolName.drawable(iconName)))
     }
 }
 

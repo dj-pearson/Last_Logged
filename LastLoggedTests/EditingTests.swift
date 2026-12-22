@@ -8,6 +8,7 @@ final class EditingTests: XCTestCase {
     private var database: FakeDatabase!
     private var phone: Phone!
     private let day: TimeInterval = 86_400
+    private let start = Date()
 
     override func setUp() async throws {
         database = FakeDatabase()
@@ -25,7 +26,7 @@ final class EditingTests: XCTestCase {
         )
     }
 
-    private func ago(_ days: Double) -> Date { SyncDate.truncated(Date().addingTimeInterval(-days * day)) }
+    private func ago(_ days: Double) -> Date { SyncDate.truncated(start.addingTimeInterval(-days * day)) }
 
     // MARK: - History
 

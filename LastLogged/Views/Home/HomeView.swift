@@ -36,7 +36,9 @@ struct HomeView: View {
             NavigationStack { detail }
         }
         .navigationSplitViewStyle(.balanced)
-        .background { shortcuts }
+        .focusedSceneValue(\.homeCommands, HomeCommandTarget(
+            hasSelection: viewModel?.tracker(id: selection) != nil, perform: perform
+        ))
         .toasts(viewModel?.actions.toasts)
         .onAppear {
             if viewModel == nil {
@@ -116,23 +118,19 @@ struct HomeView: View {
         sheet = viewModel?.canCreateTracker == true ? form : .paywall
     }
 
-    /// Listed by iPadOS while Command is held. The visible controls sit in menus and
-    /// lists, where a shortcut wouldn't be found.
-    private var shortcuts: some View {
-        Group {
-            Button("New Tracker") { open(.newTracker) }.keyboardShortcut("n")
-            Button("Search") { isSearching = true }.keyboardShortcut("f")
-            Button("Settings") { sheet = .settings }.keyboardShortcut(",")
-            Button("Sync Now") { account.syncNow() }.keyboardShortcut("r")
-            Button("Log Selected Tracker") { withSelection { viewModel?.logCompletion(for: $0) } }
-                .keyboardShortcut("l")
-            Button("Log with Date and Notes") { withSelection { sheet = .quickLog($0) } }
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-            Button("Edit Selected Tracker") { withSelection { sheet = .edit($0) } }
-                .keyboardShortcut("e")
+    /// From the menu bar or a keyboard shortcut.
+    private func perform(_ command: HomeCommand) {
+        // A form that is open would be lost.
+        guard sheet == nil else { return }
+        switch command {
+        case .newTracker: open(.newTracker)
+        case .search: isSearching = true
+        case .settings: sheet = .settings
+        case .sync: account.syncNow()
+        case .log: withSelection { viewModel?.logCompletion(for: $0) }
+        case .logWithDetails: withSelection { sheet = .quickLog($0) }
+        case .edit: withSelection { sheet = .edit($0) }
         }
-        .opacity(0)
-        .accessibilityHidden(true)
     }
 
     private func withSelection(_ action: (TrackerItem) -> Void) {
@@ -261,7 +259,11 @@ struct HomeView: View {
             await account.sync()
         }
         .overlay {
-            if sections.isEmpty { noResults(viewModel: viewModel) }
+            if sections.isEmpty {
+                noResults(viewModel: viewModel)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGroupedBackground))
+            }
         }
     }
 

@@ -55,6 +55,7 @@ struct LastLoggedApp: App {
             case .failed: RecoveryView(store: store)
             }
         }
+        .commands { HomeCommands() }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background { LiveActivityManager.shared.appDidEnterBackground() }
             if newPhase == .active {

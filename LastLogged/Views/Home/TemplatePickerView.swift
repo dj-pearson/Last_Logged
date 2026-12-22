@@ -3,6 +3,7 @@ import SwiftData
 
 struct TemplatePickerView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let viewModel: HomeViewModel
     @State private var selectedTemplateIds: Set<UUID> = []
     @State private var showingPaywall = false
@@ -65,7 +66,7 @@ struct TemplatePickerView: View {
             toggleSelection(template)
         } label: {
             HStack(spacing: 12) {
-                IconTile(iconName: template.iconName, colorHex: category.colorHex)
+                if !typeSize.isAccessibilitySize { IconTile(iconName: template.iconName, colorHex: category.colorHex) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(template.name)
                     Text(ReminderInterval.text(days: template.reminderIntervalDays))

@@ -116,7 +116,7 @@ struct CategoryFormView: View {
                     if let problem { Text(problem).foregroundStyle(UrgencyLevel.overdue.color) }
                 }
                 Section("Color") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 52))], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 64))], spacing: 8) {
                         ForEach(Array(choices.enumerated()), id: \.element) { index, hex in
                             swatch(hex, number: index + 1)
                         }
@@ -193,7 +193,7 @@ private struct DeleteCategoryView: View {
                     if count > 0 {
                         Picker("Move Them To", selection: $replacementId) {
                             ForEach(others, id: \.id) { other in
-                                Label(other.name, systemImage: other.iconName).tag(Optional(other.id))
+                                Label(other.name, systemImage: SymbolName.drawable(other.iconName)).tag(Optional(other.id))
                             }
                         }
                         .pickerStyle(.navigationLink)

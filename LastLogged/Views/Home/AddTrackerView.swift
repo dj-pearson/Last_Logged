@@ -42,6 +42,7 @@ struct AddTrackerView: View {
                 Section {
                     TextField("Name", text: $name, prompt: Text("Oil change, haircut, dentist"))
                         .focused($isNameFocused)
+                        .accessibilityIdentifier("tracker-name")
                         .onChange(of: name) { _, newValue in
                             if newValue.count > InputSanitizer.maxTrackerNameLength {
                                 name = String(newValue.prefix(InputSanitizer.maxTrackerNameLength))
@@ -94,7 +95,7 @@ struct AddTrackerView: View {
             } else {
                 Picker("Category", selection: $selectedCategoryId) {
                     ForEach(viewModel.categories, id: \.id) { category in
-                        Label(category.name, systemImage: category.iconName)
+                        Label(category.name, systemImage: SymbolName.drawable(category.iconName))
                             .tag(Optional(category.id))
                     }
                 }
@@ -108,7 +109,7 @@ struct AddTrackerView: View {
 
     private var reminderSection: some View {
         Section {
-            Toggle("Remind Me", isOn: $hasReminder.animation())
+            Toggle("Remind Me", isOn: $hasReminder.animation()).tint(Color.accentColor)
             if hasReminder {
                 LabeledContent("Every") {
                     TextField("Number", value: $reminderInterval.value, format: .number)
