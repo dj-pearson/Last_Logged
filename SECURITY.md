@@ -23,7 +23,7 @@ Fixes go into the newest release of each app and the live server. Older app vers
 - Every table with user data has row level security. Clients use a public key that can reach only their own rows.
 - The service role key exists only on the edge service.
 - Only the RevenueCat webhook changes `subscription_tier`. It checks a shared secret and ignores repeated events.
-- Tokens are kept in the iOS Keychain and in Android's encrypted storage. All traffic uses TLS.
+- Session tokens are kept in the iOS Keychain and in the Android app's private storage. All traffic uses TLS.
 - Crash reports leave out tracker names, notes and email addresses.
 - Workflow actions are pinned to commits. CodeQL, dependency review and a secret scan run on every pull request.
 
