@@ -3,14 +3,7 @@ import XCTest
 /// One pass through the app the way a new user takes it, against the debug build's
 /// demo mode: an empty database in memory, no network and no store.
 @MainActor
-final class SmokeTests: XCTestCase {
-    private var app: XCUIApplication!
-
-    override func setUp() async throws {
-        continueAfterFailure = false
-        app = XCUIApplication()
-    }
-
+final class SmokeTests: UITestCase {
     private func launch(_ arguments: String...) {
         app.launchArguments = arguments
         app.launch()

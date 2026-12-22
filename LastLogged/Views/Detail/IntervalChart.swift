@@ -37,7 +37,11 @@ struct IntervalChart: View {
             .chartXScale(domain: (0..<max(gaps.count, 5)).map(String.init))
             .chartXAxis {
                 AxisMarks(values: labelled) { value in
-                    AxisValueLabel(collisionResolution: .disabled) {
+                    AxisValueLabel(
+                        // Under narrow bars, a centered date would stick out of the card.
+                        anchor: gaps.count > 8 ? (value.index == 0 ? .topLeading : .topTrailing) : nil,
+                        collisionResolution: .disabled
+                    ) {
                         if let index = value.as(String.self).flatMap(Int.init), gaps.indices.contains(index) {
                             Text(gaps[index].endedAt, format: .dateTime.month(.abbreviated).year())
                                 .fixedSize()

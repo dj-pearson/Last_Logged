@@ -2,13 +2,11 @@ import XCTest
 
 /// The two-column layout. Skipped on an iPhone, which doesn't have it.
 @MainActor
-final class IPadTests: XCTestCase {
+final class IPadTests: UITestCase {
     func testListAndTrackerAreSideBySide() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
-        continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        let app = XCUIApplication()
 
         for isDark in [false, true] {
             app.launchArguments = ["-demo", "trackers", "-demo-premium"] + (isDark ? ["-demo-dark"] : [])

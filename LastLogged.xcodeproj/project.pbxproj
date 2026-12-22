@@ -174,6 +174,7 @@
 		C1BD8FCE158F9AAD20B57030 /* LastLoggedWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* LastLoggedWidget.swift */; };
 		CEC16D1DACF9CE9DAA9A6BAE /* LogCompletionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* LogCompletionIntent.swift */; };
 		C771840A3634176DEA5C2978 /* WidgetSettingsIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C164C28BFC9482D663AFBB92 /* WidgetSettingsIntent.swift */; };
+		CF82CF7E5A669A33810F2BDE /* UITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4674C5DB759ACA70A12C6C /* UITestCase.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -358,6 +359,7 @@
 		C5356DF0E5F558A4F983DA99 /* IPadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadTests.swift; sourceTree = "<group>"; };
 		C8AD82F6B1EDBA05811E8383 /* SymbolName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymbolName.swift; sourceTree = "<group>"; };
 		CDB32665BA4054887D863970 /* HomeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCommands.swift; sourceTree = "<group>"; };
+		CD4674C5DB759ACA70A12C6C /* UITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestCase.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -705,6 +707,7 @@
 		CA6A64E3740A6C48FC72E1A8 /* LastLoggedUITests */ = {
 			isa = PBXGroup;
 			children = (
+				CD4674C5DB759ACA70A12C6C /* UITestCase.swift */,
 				C5356DF0E5F558A4F983DA99 /* IPadTests.swift */,
 				C08C8EC9E3C5F5AEACF4F701 /* ScreenshotTests.swift */,
 				C39AFEA0174569166E9071A8 /* SmokeTests.swift */,
@@ -883,6 +886,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CF82CF7E5A669A33810F2BDE /* UITestCase.swift in Sources */,
 				C4A8C1A345A6D2F2DAB8FED0 /* IPadTests.swift in Sources */,
 				CC101855F5E87A9DC2129DCC /* ScreenshotTests.swift in Sources */,
 				C95896BA949D9E3CE6B162E1 /* SmokeTests.swift in Sources */,

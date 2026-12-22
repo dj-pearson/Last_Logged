@@ -147,11 +147,11 @@ struct LastLoggedWidgetEntryView: View {
                     .foregroundStyle(Palette.brand.color)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
-                Text(title).font(.headline)
+                Text(title).font(.headline).minimumScaleFactor(0.7)
                 Text(text)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -187,7 +187,7 @@ struct SmallWidgetView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .privacySensitive()
-            WidgetStatus(item: item, date: date)
+            WidgetStatus(item: item, date: date).minimumScaleFactor(0.7)
             if showsElapsed {
                 Text(ElapsedText.string(since: item.lastCompletedAt, now: date))
                     .font(.caption)

@@ -3,15 +3,8 @@ import XCTest
 /// Photographs the running app with realistic data, in both appearances. CI keeps the
 /// pictures; on an iPad simulator they show the two-column layout.
 @MainActor
-final class ScreenshotTests: XCTestCase {
-    private var app: XCUIApplication!
+final class ScreenshotTests: UITestCase {
     private var isDark = false
-
-    override func setUp() async throws {
-        continueAfterFailure = false
-        app = XCUIApplication()
-    }
-
     private func launch(_ arguments: [String]) {
         app.terminate()
         app.launchArguments = arguments + (isDark ? ["-demo-dark"] : [])
