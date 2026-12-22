@@ -145,19 +145,23 @@ final class NotificationService {
         await refreshAndWait()
     }
 
-    /// Logs a completion in response to the "Log Now" action.
-    func logFromReminder(trackerId: UUID, in context: ModelContext) async {
+    /// Logs a completion without a screen: the "Log Now" action, and Siri or Shortcuts.
+    /// False when nothing was logged.
+    @discardableResult
+    func logFromReminder(trackerId: UUID, in context: ModelContext) async -> Bool {
         do {
             // The tracker may have been deleted since the reminder was scheduled.
-            guard let item = try TrackerStore.tracker(id: trackerId, in: context) else { return }
+            guard let item = try TrackerStore.tracker(id: trackerId, in: context) else { return false }
             TrackerStore.logCompletion(for: item, in: context)
             try context.save()
         } catch {
+            context.rollback()
             AnalyticsService.shared.trackError("notification_log_failed", error: error)
-            return
+            return false
         }
         AnalyticsService.shared.trackItemLogged()
         SupabaseService.shared.localDataChanged()
         await refreshAndWait()
+        return true
     }
 }

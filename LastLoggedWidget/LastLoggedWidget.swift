@@ -1,35 +1,53 @@
-import WidgetKit
-import SwiftUI
 import AppIntents
+import SwiftUI
+import WidgetKit
 
 struct LastLoggedWidgetEntry: TimelineEntry {
+    enum Content {
+        case items([OverdueItem])
+        case empty
+        /// A category or tracker was chosen in the settings but not picked yet, or it's gone.
+        case needsChoice
+        /// Every size but the small one belongs to Premium.
+        case premiumOnly
+    }
+
     let date: Date
-    let items: [OverdueItem]
-    let isPremium: Bool
+    let content: Content
 }
 
-struct LastLoggedWidgetProvider: TimelineProvider {
+struct LastLoggedWidgetProvider: AppIntentTimelineProvider {
+    static let maxItems = 5
+
     func placeholder(in context: Context) -> LastLoggedWidgetEntry {
-        LastLoggedWidgetEntry(date: Date(), items: OverdueItem.sampleItems, isPremium: true)
+        LastLoggedWidgetEntry(date: Date(), content: .items(OverdueItem.sampleItems))
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (LastLoggedWidgetEntry) -> Void) {
-        if context.isPreview {
-            completion(LastLoggedWidgetEntry(date: Date(), items: OverdueItem.sampleItems, isPremium: true))
-        } else {
-            let isPremium = WidgetDataProvider.shared.isPremium
-            let items = WidgetDataProvider.shared.getTopOverdueItems(count: isPremium ? 5 : 1)
-            completion(LastLoggedWidgetEntry(date: Date(), items: items, isPremium: isPremium))
+    func snapshot(for configuration: WidgetSettingsIntent, in context: Context) async -> LastLoggedWidgetEntry {
+        context.isPreview ? placeholder(in: context) : entry(for: configuration, family: context.family, at: Date())
+    }
+
+    func timeline(
+        for configuration: WidgetSettingsIntent, in context: Context
+    ) async -> Timeline<LastLoggedWidgetEntry> {
+        let now = Date()
+        var dates = [now, now.addingTimeInterval(30 * 60)]
+        // "Due tomorrow" turns into "Due today" at midnight, whenever iOS next asks.
+        if let midnight = Calendar.current.date(
+            byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)
+        ) { dates.append(midnight) }
+        let entries = dates.sorted().map { entry(for: configuration, family: context.family, at: $0) }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(60 * 60)))
+    }
+
+    private func entry(for configuration: WidgetSettingsIntent, family: WidgetFamily, at date: Date) -> LastLoggedWidgetEntry {
+        guard family == .systemSmall || WidgetDataProvider.shared.isPremium else {
+            return LastLoggedWidgetEntry(date: date, content: .premiumOnly)
         }
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<LastLoggedWidgetEntry>) -> Void) {
-        let isPremium = WidgetDataProvider.shared.isPremium
-        let items = WidgetDataProvider.shared.getTopOverdueItems(count: isPremium ? 5 : 1)
-        let entry = LastLoggedWidgetEntry(date: Date(), items: items, isPremium: isPremium)
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()
-        let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
-        completion(timeline)
+        guard let scope = configuration.scope else { return LastLoggedWidgetEntry(date: date, content: .needsChoice) }
+        let items = WidgetDataProvider.shared.getTopOverdueItems(count: Self.maxItems, scope: scope, now: date)
+        guard items.isEmpty else { return LastLoggedWidgetEntry(date: date, content: .items(items)) }
+        return LastLoggedWidgetEntry(date: date, content: scope == .all ? .empty : .needsChoice)
     }
 }
 
@@ -37,347 +55,301 @@ struct LastLoggedWidget: Widget {
     let kind: String = "LastLoggedWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: LastLoggedWidgetProvider()) { entry in
+        AppIntentConfiguration(
+            kind: kind, intent: WidgetSettingsIntent.self, provider: LastLoggedWidgetProvider()
+        ) { entry in
             LastLoggedWidgetEntryView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Last Logged")
-        .description("See your most overdue tracked items.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .description("See what's due next, and log it with a tap.")
+        .supportedFamilies([
+            .systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
+        ])
     }
 }
 
-// MARK: - Entry View
+// MARK: - Entry
 
 struct LastLoggedWidgetEntryView: View {
-    @Environment(\.widgetFamily) var family
-    var entry: LastLoggedWidgetEntry
+    @Environment(\.widgetFamily) private var family
+    let entry: LastLoggedWidgetEntry
 
     var body: some View {
-        if entry.items.isEmpty {
-            emptyStateView
-        } else if !entry.isPremium && family != .systemSmall {
-            upgradePromptView
-        } else {
-            switch family {
-            case .systemSmall:
-                SmallWidgetView(item: entry.items[0])
-                    .widgetURL(URL(string: "lastlogged://tracker/\(entry.items[0].id.uuidString)"))
-            case .systemMedium:
-                MediumWidgetView(items: Array(entry.items.prefix(3)))
-            case .systemLarge:
-                LargeWidgetView(items: Array(entry.items.prefix(5)))
-            default:
-                MediumWidgetView(items: Array(entry.items.prefix(3)))
+        switch entry.content {
+        case .items(let items): content(items)
+        case .empty:
+            message("Nothing tracked yet", "Open Last Logged to add something.", icon: "plus.circle")
+        case .needsChoice:
+            message("Nothing to show", "Hold the widget and tap Edit Widget to choose.", icon: "slider.horizontal.3")
+        case .premiumOnly:
+            message("Premium widget", "Tap to see what Premium includes.", icon: "lock")
+                .widgetURL(DeepLinkRouter.premiumURL)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ items: [OverdueItem]) -> some View {
+        switch family {
+        case .systemSmall:
+            SmallWidgetView(item: items[0], date: entry.date)
+                .widgetURL(DeepLinkRouter.trackerURL(items[0].id))
+        case .systemLarge:
+            WidgetListView(items: items, date: entry.date, counts: [5, 4, 3, 2, 1])
+        case .accessoryCircular:
+            CircularWidgetView(item: items[0], date: entry.date)
+                .widgetURL(DeepLinkRouter.trackerURL(items[0].id))
+        case .accessoryRectangular:
+            RectangularWidgetView(item: items[0], date: entry.date)
+                .widgetURL(DeepLinkRouter.trackerURL(items[0].id))
+        case .accessoryInline:
+            Label("\(items[0].name): \(items[0].statusText(at: entry.date))", systemImage: items[0].iconName)
+                .privacySensitive()
+                .widgetURL(DeepLinkRouter.trackerURL(items[0].id))
+        default:
+            WidgetListView(items: items, date: entry.date, counts: [3, 2, 1])
+        }
+    }
+
+    @ViewBuilder
+    private func message(_ title: LocalizedStringKey, _ text: LocalizedStringKey, icon: String) -> some View {
+        switch family {
+        case .accessoryInline:
+            Label(title, systemImage: icon)
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                Image(systemName: icon).font(.title2)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(title))
+        case .accessoryRectangular:
+            VStack(alignment: .leading) {
+                Label(title, systemImage: icon).font(.headline)
+                Text(text).font(.caption)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        default:
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: icon)
+                    .font(.title2)
+                    .foregroundStyle(Palette.brand.color)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                Text(title).font(.headline)
+                Text(text)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private var upgradePromptView: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "lock.fill")
-                .font(.title)
-                .foregroundStyle(.secondary)
-            Text("Upgrade to Premium")
-                .font(.headline)
-            Text("Medium and large widgets are available with a Premium subscription.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding()
-    }
-
-    private var emptyStateView: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.largeTitle)
-                .foregroundStyle(.green.opacity(0.6))
-            Text("Open Last Logged to start tracking")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding()
     }
 }
 
-// MARK: - Small Widget (2x2)
+// MARK: - Home screen
 
 struct SmallWidgetView: View {
     let item: OverdueItem
+    let date: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top) {
                 Image(systemName: item.iconName)
                     .font(.title3)
-                    .foregroundStyle(urgencyColor(for: item))
+                    .foregroundStyle(Palette.brand.color)
                     .accessibilityHidden(true)
                 Spacer()
-                urgencyIndicator(for: item)
-                    .accessibilityHidden(true)
+                LogButton(item: item)
             }
-
-            Spacer()
-
+            Spacer(minLength: 0)
             Text(item.name)
                 .font(.headline)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-
-            Text(item.elapsedTimeDescription)
-                .font(.caption)
-                .foregroundStyle(urgencyColor(for: item))
-                .lineLimit(1)
+                .privacySensitive()
+            WidgetStatus(item: item, date: date)
+            if item.lastCompletedAt != nil {
+                Text(ElapsedText.string(since: item.lastCompletedAt, now: date))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
-        .padding(2)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.name), \(item.elapsedTimeDescription)")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-// MARK: - Medium Widget (4x2)
-
-struct MediumWidgetView: View {
+/// As many whole rows as fit at the user's text size.
+struct WidgetListView: View {
     let items: [OverdueItem]
+    let date: Date
+    let counts: [Int]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Last Logged")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(.bottom, 6)
-
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                InteractiveWidgetRowView(item: item)
-                if index < items.count - 1 {
-                    Divider()
-                        .padding(.vertical, 2)
-                }
-            }
-
-            if items.count < 3 {
-                Spacer()
+        ViewThatFits(in: .vertical) {
+            ForEach(counts.filter { $0 <= items.count }, id: \.self) { count in
+                rows(count)
             }
         }
-        .padding(2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func rows(_ count: Int) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.prefix(count).enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider() }
+                WidgetRowView(item: item, date: date)
+            }
+        }
     }
 }
 
-// MARK: - Large Widget (4x4)
-
-struct LargeWidgetView: View {
-    let items: [OverdueItem]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Last Logged")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(.bottom, 8)
-
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                LargeWidgetRowView(item: item)
-                if index < items.count - 1 {
-                    Divider()
-                        .padding(.vertical, 4)
-                }
-            }
-
-            Spacer()
-        }
-        .padding(4)
-    }
-}
-
-struct LargeWidgetRowView: View {
+struct WidgetRowView: View {
     let item: OverdueItem
+    let date: Date
 
     var body: some View {
         HStack(spacing: 10) {
-            urgencyIndicator(for: item)
-                .accessibilityHidden(true)
-
-            Image(systemName: item.iconName)
-                .font(.body)
-                .foregroundStyle(urgencyColor(for: item))
-                .frame(width: 22)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-
-                Text(item.categoryName)
-                    .font(.caption2)
-                    .foregroundStyle(categoryColor(for: item))
-                    .lineLimit(1)
+            Link(destination: DeepLinkRouter.trackerURL(item.id)) {
+                HStack(spacing: 10) {
+                    Image(systemName: item.iconName)
+                        .foregroundStyle(Palette.brand.color)
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.name)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                            .privacySensitive()
+                        WidgetStatus(item: item, date: date)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
-
-            Spacer()
-
-            Text(item.elapsedTimeDescription)
-                .font(.caption)
-                .foregroundStyle(urgencyColor(for: item))
-                .lineLimit(1)
-
-            Button(intent: LogCompletionIntent(trackerItemId: item.id)) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(.green)
-            }
-            .buttonStyle(.plain)
-            .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel("Log \(item.name)")
-            .accessibilityHint("Log completion for this item")
+            LogButton(item: item)
         }
-        .accessibilityElement(children: .contain)
+        .padding(.vertical, 3)
     }
 }
 
-// MARK: - Interactive Row (Medium + Large shared pattern)
+struct WidgetStatus: View {
+    let item: OverdueItem
+    let date: Date
 
-struct InteractiveWidgetRowView: View {
+    var body: some View {
+        Label {
+            Text(item.statusText(at: date))
+        } icon: {
+            Image(systemName: item.due(at: date).icon)
+        }
+        .labelStyle(.titleAndIcon)
+        .font(.caption)
+        .foregroundStyle(item.urgencyLevel(at: date).color)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+}
+
+struct LogButton: View {
     let item: OverdueItem
 
     var body: some View {
-        HStack(spacing: 8) {
-            urgencyIndicator(for: item)
-                .accessibilityHidden(true)
-
-            Image(systemName: item.iconName)
-                .font(.callout)
-                .foregroundStyle(urgencyColor(for: item))
-                .frame(width: 20)
-                .accessibilityHidden(true)
-
-            Text(item.name)
-                .font(.subheadline)
-                .lineLimit(1)
-
-            Spacer()
-
-            Text(item.elapsedTimeDescription)
-                .font(.caption)
-                .foregroundStyle(urgencyColor(for: item))
-                .lineLimit(1)
-
-            Button(intent: LogCompletionIntent(trackerItemId: item.id)) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.green)
-            }
-            .buttonStyle(.plain)
-            .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel("Log \(item.name)")
-            .accessibilityHint("Log completion for this item")
+        Button(intent: LogCompletionIntent(trackerItemId: item.id)) {
+            Image(systemName: "checkmark.circle")
+                .font(.title2)
+                .foregroundStyle(Palette.brand.color)
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .contain)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Log \(item.name)")
     }
 }
 
-// MARK: - Urgency Helpers
+// MARK: - Lock screen
 
-private func urgencyColor(for item: OverdueItem) -> Color {
-    switch item.urgencyLevel {
-    case .onSchedule: return .green
-    case .approaching: return .yellow
-    case .overdue: return .red
-    case .neutral: return .secondary
+struct CircularWidgetView: View {
+    let item: OverdueItem
+    let date: Date
+
+    var body: some View {
+        Group {
+            if let interval = item.reminderIntervalDays, interval > 0 {
+                Gauge(value: item.lastCompletedAt == nil ? 1 : min(max(item.score(at: date), 0), 1)) {
+                    Image(systemName: item.iconName)
+                } currentValueLabel: {
+                    Image(systemName: item.iconName)
+                }
+                .gaugeStyle(.accessoryCircularCapacity)
+            } else {
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Image(systemName: item.iconName).font(.title2)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(item.name))
+        .accessibilityValue(Text(item.statusText(at: date)))
+        .privacySensitive()
     }
 }
 
-private func urgencyIndicator(for item: OverdueItem) -> some View {
-    Circle()
-        .fill(urgencyColor(for: item))
-        .frame(width: 8, height: 8)
-}
+struct RectangularWidgetView: View {
+    let item: OverdueItem
+    let date: Date
 
-private func categoryColor(for item: OverdueItem) -> Color {
-    Color(hex: item.categoryColorHex) ?? .secondary
-}
-
-// MARK: - Color Hex Extension (duplicated from main app for widget target)
-
-extension Color {
-    init?(hex: String) {
-        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
-
-        guard hexSanitized.count == 6 else { return nil }
-
-        var rgb: UInt64 = 0
-        guard Scanner(string: hexSanitized).scanHexInt64(&rgb) else { return nil }
-
-        self.init(
-            red: Double((rgb & 0xFF0000) >> 16) / 255.0,
-            green: Double((rgb & 0x00FF00) >> 8) / 255.0,
-            blue: Double(rgb & 0x0000FF) / 255.0
-        )
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Label(item.name, systemImage: item.iconName)
+                .font(.headline)
+                .lineLimit(1)
+                .privacySensitive()
+            Text(item.statusText(at: date))
+            if item.reminderIntervalDays != nil {
+                Text(ElapsedText.string(since: item.lastCompletedAt, now: date))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
-// MARK: - Sample Data
+private extension OverdueItem {
+    /// Without a reminder there is no due date, so say when it was last done.
+    func statusText(at date: Date) -> String {
+        reminderIntervalDays == nil ? ElapsedText.string(since: lastCompletedAt, now: date) : due(at: date).text
+    }
+
+    func score(at date: Date) -> Double {
+        DueStatus.score(lastCompletedAt: lastCompletedAt, intervalDays: reminderIntervalDays, now: date)
+    }
+}
+
+// MARK: - Gallery
 
 extension OverdueItem {
     static let sampleItems: [OverdueItem] = [
-        OverdueItem(
-            id: UUID(),
-            name: "Change HVAC Filter",
-            iconName: "fan.fill",
-            categoryName: "Home Maintenance",
-            categoryColorHex: "#4A90D9",
-            lastCompletedAt: Calendar.current.date(byAdding: .day, value: -95, to: Date()),
-            reminderIntervalDays: 90,
-            overdueScore: 1.06
-        ),
-        OverdueItem(
-            id: UUID(),
-            name: "Oil Change",
-            iconName: "car.fill",
-            categoryName: "Car Care",
-            categoryColorHex: "#F39C12",
-            lastCompletedAt: Calendar.current.date(byAdding: .day, value: -80, to: Date()),
-            reminderIntervalDays: 90,
-            overdueScore: 0.89
-        ),
-        OverdueItem(
-            id: UUID(),
-            name: "Call Parents",
-            iconName: "phone.fill",
-            categoryName: "Social & Family",
-            categoryColorHex: "#2ECC71",
-            lastCompletedAt: Calendar.current.date(byAdding: .day, value: -10, to: Date()),
-            reminderIntervalDays: 14,
-            overdueScore: 0.71
-        ),
-        OverdueItem(
-            id: UUID(),
-            name: "Dental Cleaning",
-            iconName: "heart.fill",
-            categoryName: "Health & Wellness",
-            categoryColorHex: "#E74C3C",
-            lastCompletedAt: Calendar.current.date(byAdding: .day, value: -200, to: Date()),
-            reminderIntervalDays: 180,
-            overdueScore: 1.11
-        ),
-        OverdueItem(
-            id: UUID(),
-            name: "Flea Treatment",
-            iconName: "pawprint.fill",
-            categoryName: "Pet Care",
-            categoryColorHex: "#1ABC9C",
-            lastCompletedAt: Calendar.current.date(byAdding: .day, value: -35, to: Date()),
-            reminderIntervalDays: 30,
-            overdueScore: 1.17
-        ),
+        sample(String(localized: "HVAC Filter"), "wind", daysAgo: 95, every: 90),
+        sample(String(localized: "Oil Change"), "car.fill", daysAgo: 80, every: 90),
+        sample(String(localized: "Call Parents"), "phone.fill", daysAgo: 10, every: 14),
+        sample(String(localized: "Dental Cleaning"), "heart.fill", daysAgo: 60, every: 180),
+        sample(String(localized: "Flea/Tick Treatment"), "pawprint.fill", daysAgo: 5, every: 30),
     ]
+
+    private static func sample(_ name: String, _ icon: String, daysAgo: Int, every days: Int) -> OverdueItem {
+        OverdueItem(
+            id: UUID(), name: name, iconName: icon, categoryName: "", categoryColorHex: Palette.defaultCategory,
+            lastCompletedAt: Date().addingTimeInterval(-Double(daysAgo) * 86_400), reminderIntervalDays: days,
+            overdueScore: Double(daysAgo) / Double(days)
+        )
+    }
 }

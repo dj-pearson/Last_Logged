@@ -1,53 +1,139 @@
-import Foundation
-#if canImport(ActivityKit)
 import ActivityKit
+import Foundation
+import UIKit
 
-/// Manages Live Activities for "just logged" events. Starts a short-lived
-/// activity after a successful completion log so the user gets a premium
-/// Dynamic Island + lock-screen acknowledgement. Auto-ends after 5 minutes.
-///
-/// Gated by iOS 16.1+ availability check and user setting
-/// ActivityAuthorizationInfo.areActivitiesEnabled.
-@available(iOS 16.1, *)
-enum LiveActivityManager {
-    /// Starts a new Live Activity for a fresh log. Safe to call even if
-    /// Live Activities are disabled — it simply no-ops.
-    static func startLogActivity(trackerName: String, iconName: String) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+/// The part of ActivityKit the app uses, so the rules below can be tested.
+@MainActor
+protocol LiveActivityHost {
+    var isAllowed: Bool { get }
+    func running() -> [RunningLiveActivity]
+    func start(_ attributes: LastLoggedActivityAttributes, loggedAt: Date, staleAt: Date) throws
+    /// Leaves the lock screen at `removeAt`, or at once.
+    func end(id: String, removeAt: Date?) async
+}
 
+struct RunningLiveActivity: Equatable, Sendable {
+    let id: String
+    let logId: UUID
+    let loggedAt: Date
+}
+
+/// Shows the last log on the lock screen and in the Dynamic Island for five minutes.
+/// Never more than one: a second log replaces the first.
+@MainActor
+final class LiveActivityManager {
+    static let shared = LiveActivityManager(host: SystemLiveActivityHost())
+
+    static let lifetime: TimeInterval = 5 * 60
+
+    private let host: any LiveActivityHost
+    private let now: () -> Date
+    private let sleep: @Sendable (TimeInterval) async throws -> Void
+    private var timer: Task<Void, Never>?
+
+    init(
+        host: any LiveActivityHost,
+        now: @escaping () -> Date = { Date() },
+        sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    ) {
+        self.host = host
+        self.now = now
+        self.sleep = sleep
+    }
+
+    /// Does nothing when the user has Live Activities turned off.
+    func show(tracker: TrackerItem, log: CompletionLog) async {
+        guard host.isAllowed else { return }
         let attributes = LastLoggedActivityAttributes(
-            trackerName: trackerName,
-            iconName: iconName
+            trackerId: tracker.id, logId: log.id, trackerName: tracker.name, iconName: tracker.iconName
         )
-        let state = LastLoggedActivityAttributes.ContentState(
-            loggedAt: Date(),
-            relativeLabel: "Just now"
-        )
-
+        await endAll()
+        let started = now()
         do {
-            let content = ActivityContent(
-                state: state,
-                staleDate: Date().addingTimeInterval(5 * 60)
-            )
-            _ = try Activity.request(
-                attributes: attributes,
-                content: content,
-                pushType: nil
-            )
+            try host.start(attributes, loggedAt: started, staleAt: started.addingTimeInterval(Self.lifetime))
         } catch {
-            // Silently ignore — Live Activity is a nice-to-have, never
-            // block the main log flow if it fails.
+            // The log itself is saved. The system refuses activities for reasons of its
+            // own, such as too many of them, and there is nothing to tell the user.
+            AnalyticsService.shared.trackError("live_activity", error: error)
+            return
+        }
+        timer = Task { [weak self, sleep] in
+            try? await sleep(Self.lifetime)
+            guard !Task.isCancelled else { return }
+            await self?.endExpired()
         }
     }
 
-    /// Ends all active Last Logged activities. Called on app foreground or
-    /// when the user explicitly dismisses.
-    static func endAllActivities() {
-        Task {
-            for activity in Activity<LastLoggedActivityAttributes>.activities {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
+    func logWasUndone(_ logId: UUID) async {
+        for activity in host.running() where activity.logId == logId {
+            await host.end(id: activity.id, removeAt: nil)
+        }
+    }
+
+    /// After five minutes without the app running, nobody is there to end the activity.
+    /// Hand iOS the time while we still can.
+    func appIsAboutToSuspend() async {
+        for activity in host.running() {
+            await host.end(id: activity.id, removeAt: activity.loggedAt.addingTimeInterval(Self.lifetime))
+        }
+    }
+
+    /// Also run at launch, for one left by an app that was killed.
+    func endExpired() async {
+        for activity in host.running() where now().timeIntervalSince(activity.loggedAt) >= Self.lifetime {
+            await host.end(id: activity.id, removeAt: nil)
+        }
+    }
+
+    func endAll() async {
+        timer?.cancel()
+        timer = nil
+        for activity in host.running() { await host.end(id: activity.id, removeAt: nil) }
+    }
+
+    // MARK: - Leaving the app
+
+    private var leaving: Task<Void, Never>?
+
+    /// Ending an activity takes it out of the Dynamic Island at once, so keep it going
+    /// for most of the time iOS grants an app that was just left.
+    func appDidEnterBackground() {
+        guard !host.running().isEmpty else { return }
+        let task = UIApplication.shared.beginBackgroundTask()
+        leaving = Task { [sleep] in
+            try? await sleep(20)
+            if !Task.isCancelled { await appIsAboutToSuspend() }
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+
+    func appDidBecomeActive() {
+        leaving?.cancel()
+        leaving = nil
+        Task { await endExpired() }
+    }
+}
+
+struct SystemLiveActivityHost: LiveActivityHost {
+    var isAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    func running() -> [RunningLiveActivity] {
+        Activity<LastLoggedActivityAttributes>.activities
+            .filter { $0.activityState == .active || $0.activityState == .stale }
+            .map { RunningLiveActivity(id: $0.id, logId: $0.attributes.logId, loggedAt: $0.content.state.loggedAt) }
+    }
+
+    func start(_ attributes: LastLoggedActivityAttributes, loggedAt: Date, staleAt: Date) throws {
+        _ = try Activity.request(
+            attributes: attributes,
+            content: ActivityContent(state: .init(loggedAt: loggedAt), staleDate: staleAt),
+            pushType: nil
+        )
+    }
+
+    func end(id: String, removeAt: Date?) async {
+        for activity in Activity<LastLoggedActivityAttributes>.activities where activity.id == id {
+            await activity.end(nil, dismissalPolicy: removeAt.map { .after($0) } ?? .immediate)
         }
     }
 }
-#endif

@@ -1,83 +1,71 @@
-import SwiftUI
-#if canImport(ActivityKit)
 import ActivityKit
+import SwiftUI
 import WidgetKit
 
-/// Live Activity / Dynamic Island presentation for "just logged" events.
-///
-/// Surfaces the most recently logged tracker on the lock screen and in the
-/// Dynamic Island with compact, expanded, and minimal states for iOS 16.1+.
-@available(iOS 16.1, *)
+/// "Just logged" on the lock screen and in the Dynamic Island.
 struct LastLoggedLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LastLoggedActivityAttributes.self) { context in
-            // Lock-screen / banner presentation
             HStack(spacing: 14) {
-                ZStack {
-                    Circle()
-                        .fill(Color.green.opacity(0.18))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(Color.green)
-                }
+                Image(systemName: context.attributes.iconName)
+                    .font(.title2)
+                    .foregroundStyle(Palette.brand.color)
+                    .frame(width: 32)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(context.attributes.trackerName)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text("Logged \(context.state.relativeLabel)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    name(context)
+                    ago(context)
                 }
                 Spacer()
-                Image(systemName: context.attributes.iconName)
-                    .font(.title3)
-                    .foregroundStyle(.tint)
+                check.font(.title)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .activityBackgroundTint(Color.black.opacity(0.25))
-            .activitySystemActionForegroundColor(Color.white)
+            .padding(16)
+            .widgetURL(DeepLinkRouter.trackerURL(context.attributes.trackerId))
         } dynamicIsland: { context in
             DynamicIsland {
-                // Expanded presentation (tap-and-hold)
                 DynamicIslandExpandedRegion(.leading) {
                     Image(systemName: context.attributes.iconName)
                         .font(.title2)
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Palette.brand.color)
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.green)
-                        .padding(.trailing, 4)
+                    check.font(.title2).padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 2) {
-                        Text(context.attributes.trackerName)
-                            .font(.headline)
-                            .lineLimit(1)
-                        Text("Logged \(context.state.relativeLabel)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        name(context)
+                        ago(context)
                     }
                 }
-                DynamicIslandExpandedRegion(.bottom) {
-                    EmptyView()
-                }
             } compactLeading: {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                check
             } compactTrailing: {
-                Text(context.state.relativeLabel)
-                    .font(.caption2)
-                    .lineLimit(1)
+                Image(systemName: context.attributes.iconName)
             } minimal: {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                check
             }
+            .widgetURL(DeepLinkRouter.trackerURL(context.attributes.trackerId))
         }
     }
+
+    private var check: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(Palette.brand.color)
+            .accessibilityLabel("Logged")
+    }
+
+    private func name(_ context: ActivityViewContext<LastLoggedActivityAttributes>) -> some View {
+        Text(context.attributes.trackerName)
+            .font(.headline)
+            .lineLimit(1)
+            .privacySensitive()
+    }
+
+    private func ago(_ context: ActivityViewContext<LastLoggedActivityAttributes>) -> some View {
+        Text("Logged \(Text(context.state.loggedAt, style: .relative)) ago")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+    }
 }
-#endif

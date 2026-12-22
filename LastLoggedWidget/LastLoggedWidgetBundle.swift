@@ -1,12 +1,10 @@
-import WidgetKit
 import SwiftUI
+import WidgetKit
 
 @main
 struct LastLoggedWidgetBundle: WidgetBundle {
     var body: some Widget {
         LastLoggedWidget()
-        if #available(iOS 16.1, *) {
-            LastLoggedLiveActivity()
-        }
+        LastLoggedLiveActivity()
     }
 }

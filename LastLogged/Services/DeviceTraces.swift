@@ -35,11 +35,14 @@ final class SystemDeviceTraces: DeviceTraces {
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
         UIApplication.shared.unregisterForRemoteNotifications()
-        LiveActivityManager.endAllActivities()
+        Task { await LiveActivityManager.shared.endAll() }
+        Backup.removeFiles()
         reloadWidgets()
     }
 
     func reloadWidgets() {
         WidgetCenter.shared.reloadAllTimelines()
+        // Siri knows only the tracker names it was last told.
+        LastLoggedShortcuts.updateAppShortcutParameters()
     }
 }
