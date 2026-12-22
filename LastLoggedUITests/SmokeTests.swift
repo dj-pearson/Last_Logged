@@ -87,9 +87,11 @@ final class SmokeTests: UITestCase {
         let number = app.textFields["reminder-number"]
         for _ in 0..<3 where !number.isHittable { app.swipeUp() }
         XCTAssertTrue(number.isHittable)
-        number.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        number.typeText(XCUIKeyboardKey.delete.rawValue + "4")
-        XCTAssertEqual(number.value as? String, "4")
+        number.tap()
+        number.typeText("2")
+        // The cursor lands before or after the 1 that was there.
+        let typed = number.value as? String ?? ""
+        XCTAssertTrue(["12", "21"].contains(typed), typed)
         tap(app.buttons["Save"])
 
         let search = app.searchFields.firstMatch
@@ -97,7 +99,7 @@ final class SmokeTests: UITestCase {
         search.typeText("Aquarium")
         tap(row("Aquarium Pump"))
         let interval = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS 'Every 4 months' OR value CONTAINS 'Every 4 months'")
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Every \(typed) months", "Every \(typed) months")
         ).firstMatch
         for _ in 0..<4 where !interval.exists { app.swipeUp() }
         XCTAssertTrue(interval.waitForExistence(timeout: 10))

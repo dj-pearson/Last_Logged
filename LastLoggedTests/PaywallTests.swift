@@ -105,15 +105,15 @@ final class PaywallTests: XCTestCase {
         XCTAssertEqual(model.message, PurchaseFailure.notAllowed.localizedDescription)
 
         client.purchaseFailure = nil
-        client.outcome = .pending
-        await model.buy()
-        XCTAssertEqual(model.outcome, .pending)
-        XCTAssertNil(model.message)
-
         client.outcome = .purchased(.free)
         await model.buy()
         XCTAssertNil(model.outcome, "nobody is told they have what they don't")
         XCTAssertNotNil(model.message)
+
+        client.outcome = .pending
+        await model.buy()
+        XCTAssertEqual(model.outcome, .pending)
+        XCTAssertNil(model.message)
 
         client.outcome = .purchased(.premium)
         await model.buy()
