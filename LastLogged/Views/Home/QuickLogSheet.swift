@@ -92,6 +92,6 @@ struct QuickLogSheet: View {
     )
     let item = TrackerItem(name: "Change HVAC filter", reminderIntervalDays: 90)
     container.mainContext.insert(item)
-    return QuickLogSheet(item: item) { _, _ in }
+    QuickLogSheet(item: item) { _, _ in }
         .modelContainer(container)
 }
