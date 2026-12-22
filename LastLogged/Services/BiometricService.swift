@@ -29,6 +29,7 @@ final class BiometricService {
         case .faceID: return .faceID
         case .touchID: return .touchID
         case .opticID: return .faceID // Treat opticID like faceID for UI purposes
+        case .none: return .none
         @unknown default: return .none
         }
     }

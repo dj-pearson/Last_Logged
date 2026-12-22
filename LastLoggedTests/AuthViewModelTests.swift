@@ -7,14 +7,12 @@ final class AuthViewModelTests: XCTestCase {
 
     private var viewModel: AuthViewModel!
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
         viewModel = AuthViewModel()
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         viewModel = nil
-        try super.tearDownWithError()
     }
 
     // MARK: - Email

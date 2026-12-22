@@ -126,7 +126,9 @@ jobs:
       - name: Show crashes
         if: failure()
         run: |
-          grep -nE "Fatal error|Terminating app|Restarting after|WARNING: ThreadSanitizer|Testing failed|crashed" -A6 "$RUNNER_TEMP/xcodebuild.log" | head -80 || true
+          grep -nE "Fatal error|Terminating app|Restarting after|WARNING: ThreadSanitizer|Testing failed|crashed" -B12 -A6 "$RUNNER_TEMP/xcodebuild.log" | head -120 || true
+          sleep 20 # the report is written after the process is gone
+          ls -lt ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5
           for REPORT in $(ls -t ~/Library/Logs/DiagnosticReports/LastLogged*.ips 2>/dev/null | head -2); do
             python3 - "$REPORT" <<'EOF'
           import json, sys

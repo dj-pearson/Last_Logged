@@ -60,10 +60,10 @@ struct EntitlementCache: Sendable {
 final class RevenueCatService {
     static let shared = RevenueCatService(client: RevenueCatClient(), cache: .device)
 
-    static let premiumMonthlyId = "premium_monthly"
-    static let premiumAnnualId = "premium_annual"
-    static let lifetimeId = "lifetime"
-    static let entitlementId = "premium"
+    nonisolated static let premiumMonthlyId = "premium_monthly"
+    nonisolated static let premiumAnnualId = "premium_annual"
+    nonisolated static let lifetimeId = "lifetime"
+    nonisolated static let entitlementId = "premium"
 
     private(set) var subscriptionTier: SubscriptionTier
     private(set) var availablePackages: [Package] = []
