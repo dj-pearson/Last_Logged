@@ -72,6 +72,17 @@ or the account picker returns nothing.
 `com.pearsonmedia.lastlogged`, then add `GOTRUE_EXTERNAL_APPLE_ENABLED: "true"` and
 `GOTRUE_EXTERNAL_APPLE_CLIENT_ID: com.pearsonmedia.lastlogged` to the auth container.
 
+**Email templates.** The stock Supabase emails don't work with this app: the link in them can only be redeemed on the phone that
+asked. Ours are on the website. Add these to the auth container's environment in the stack's `docker-compose.yml`, after the
+website is live:
+
+```yaml
+GOTRUE_MAILER_TEMPLATES_CONFIRMATION: https://lastlogged.com/email/confirmation
+GOTRUE_MAILER_TEMPLATES_RECOVERY: https://lastlogged.com/email/recovery
+GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your email for Last Logged
+GOTRUE_MAILER_SUBJECTS_RECOVERY: Reset your Last Logged password
+```
+
 Check it: sign up with a new address, follow the link, land on `/auth/confirmed`. Reset the password, land on
 `/auth/reset-password`, sign in with the new one.
 
@@ -105,7 +116,10 @@ Set these on the Coolify application. The service refuses to start when a requir
 | `SUPABASE_URL` | yes | Public URL of the Supabase API |
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | Service role key. Bypasses row level security, so it stays on this server only |
 | `REVENUECAT_WEBHOOK_AUTH` | yes | The exact Authorization header value typed into RevenueCat |
-| `CRON_SECRET` | yes | `openssl rand -hex 32`. Without it the two cron routes refuse every call |
+| `REVENUECAT_WEBHOOK_SIGNING_SECRET` | no | Set it after turning on HMAC signing in RevenueCat. Unsigned deliveries are then refused |
+| `REVENUECAT_ALLOW_SANDBOX` | no | `true` lets free test purchases grant Premium. Test servers only |
+| `REVENUECAT_SECRET_API_KEY` | for full deletion | RevenueCat secret key (v1). Account deletion then removes the customer there too; without it, delete them by hand |
+| `CRON_SECRET` | yes | `openssl rand -hex 32`. Without it the service starts, but the two manual job routes refuse every call |
 | `APNS_KEY_ID` | yes | Key ID of the APNs key |
 | `APNS_TEAM_ID` | yes | Apple team ID |
 | `APNS_KEY_CONTENT` | one of two | Base64 of the `.p8` file |
@@ -118,6 +132,8 @@ Set these on the Coolify application. The service refuses to start when a requir
 | `APP_VERSION` | yes | `$SOURCE_COMMIT`, which Coolify expands to the deployed commit. The deploy waits for it |
 | `APP_ENV` | no | `production` |
 | `SENTRY_DSN` | no | Blank turns crash reporting off |
+| `TRUSTED_PROXY_COUNT` | no | Proxies of ours in front of the service. Defaults to 1, Coolify's. Too low and everyone shares one rate limit; too high and callers can fake their address |
+| `TRUST_CF_CONNECTING_IP` | no | `true` only if Cloudflare is in front and the service can't be reached around it |
 | `RATE_LIMIT_STORE` | no | Leave unset in production. `memory` is for local work without a database |
 | `PORT` | no | Defaults to 3000 |
 <!-- /env -->
@@ -132,14 +148,17 @@ It fails unless the service reports the new commit. To run it by hand: `gh workf
 
 ### Scheduled jobs
 
-The service schedules its own jobs. **Don't add external cron for them**, or people get two reminders.
+The service schedules its own jobs. Don't add external cron for them.
 
 <!-- cron -->
 | Schedule (UTC) | Job |
 |---|---|
-| `0 8 * * *` | Reminder digest |
-| `0 3 * * 0` | Cleanup of old operational rows |
+| `0 * * * *` | Reminder digest, for people whose own reminder hour it is |
+| `30 3 * * *` | Cleanup of deleted rows after 90 days, and of expired operational rows |
 <!-- /cron -->
+
+The digest covers only people with more than 64 active reminders, because iOS can't hold more on the device; everyone else is
+reminded by their phone. Each person gets at most one a day, so running it twice sends nothing twice.
 
 The routes exist for manual runs:
 
@@ -211,8 +230,8 @@ Secrets, under Settings, Secrets and variables, Actions:
 <!-- secrets -->
 | Secret | Used by | What it is |
 |---|---|---|
-| `SUPABASE_URL` | Android, iOS | Public URL of the Supabase API |
-| `SUPABASE_ANON_KEY` | Android, iOS | Public (anon) key |
+| `SUPABASE_URL` | Android, iOS, Website | Public URL of the Supabase API, without a path |
+| `SUPABASE_ANON_KEY` | Android, iOS, Website | Public (anon) key |
 | `REVENUECAT_ANDROID_API_KEY` | Android | RevenueCat public key for the Play app |
 | `REVENUECAT_IOS_API_KEY` | iOS | RevenueCat public key for the App Store app |
 | `TELEMETRYDECK_APP_ID` | Android, iOS | Optional. Blank turns analytics off |
@@ -250,7 +269,9 @@ Variables, on the Variables tab of the same page. None of them is secret:
 | `PUBLIC_APPLE_APP_ID` | Website | Numeric App Store ID, for the Safari banner |
 <!-- /vars -->
 
-The website is built in GitHub Actions, so variables set in the Cloudflare dashboard have no effect on it.
+The website is built in GitHub Actions, so variables set in the Cloudflare dashboard have no effect on it. Facts for its legal and
+support pages (hosting country, postal address, governing law and so on) go in `website/src/config/owner.ts`;
+`npm run check:launch` lists the ones still missing, and each deploy warns about them.
 
 The `IOS_` names belong to the shared Pearson Media release workflow on the `ios-shared-release` branch. Until that branch
 merges, `deploy-ios.yml` still reads its older names.
@@ -402,7 +423,8 @@ leaves, and yearly.
 |---|---|---|
 | `REVENUECAT_WEBHOOK_AUTH` | The header in RevenueCat, right after the redeploy | Deliveries in between fail and are retried |
 | `CRON_SECRET` | Anyone who runs the jobs by hand | None for users |
-| Supabase `JWT_SECRET` | `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, and **new app releases**, since both apps ship the anon key | Signs everyone out, and older app versions stop syncing. Only for a proven leak |
+| `REVENUECAT_SECRET_API_KEY` | Nothing else | None |
+| Supabase `JWT_SECRET` | `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, a website deploy, and **new app releases**, since both apps ship the anon key | Signs everyone out, and older app versions stop syncing. Only for a proven leak |
 | Database password | The Supabase stack, the backup job | Restart of the stack |
 | APNs key | `APNS_KEY_ID` with `APNS_KEY_CONTENT` | None. Apple allows two keys, so overlap them |
 | Firebase service account key | `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` | None if overlapped |

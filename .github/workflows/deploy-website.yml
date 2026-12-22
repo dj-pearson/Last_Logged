@@ -34,9 +34,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ANDROID_SHA256_CERT: ${{ secrets.ANDROID_SHA256_CERT }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           scripts/require-env.sh CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID \
-            APPLE_TEAM_ID ANDROID_SHA256_CERT
+            APPLE_TEAM_ID ANDROID_SHA256_CERT SUPABASE_URL SUPABASE_ANON_KEY
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -50,7 +52,7 @@ jobs:
 
       - name: Typecheck
         working-directory: website
-        run: npx astro check
+        run: npm run check
 
       # The site is built here, not by Cloudflare, so variables set in the
       # Pages dashboard have no effect. The PUBLIC_ values are repository
@@ -66,7 +68,17 @@ jobs:
           PUBLIC_APP_STORE_URL: ${{ vars.PUBLIC_APP_STORE_URL }}
           PUBLIC_PLAY_STORE_URL: ${{ vars.PUBLIC_PLAY_STORE_URL }}
           PUBLIC_APPLE_APP_ID: ${{ vars.PUBLIC_APPLE_APP_ID }}
+          # For the password reset and email confirmation pages.
+          PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: npm run build
+
+      # A warning, because the pages stay true with these facts left out.
+      - name: List facts the owner still has to supply
+        working-directory: website
+        run: |
+          npm run --silent check:launch ||
+            echo "::warning::website/src/config/owner.ts still has gaps. See the log of this step."
 
       - name: Verify app association files
         working-directory: website

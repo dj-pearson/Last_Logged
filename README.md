@@ -71,13 +71,20 @@ node --env-file=.env --import tsx src/index.ts
 npm run typecheck && npm run lint && npm test
 ```
 
+**Database.** With Postgres 16 installed, this starts a temporary server, applies every migration and runs the SQL tests. Never
+point it at a real project.
+
+```bash
+supabase/tests/run.sh
+```
+
 **Website.**
 
 ```bash
 cd website
 npm ci
 npm run dev             # http://localhost:4321
-npx astro check && npm run build
+npm run check && npm run build && npm run check:browser
 ```
 
 **Repository checks.** What `repo-checks.yml` runs on every pull request:
