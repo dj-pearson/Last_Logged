@@ -76,6 +76,13 @@ final class InputSanitizerTests: XCTestCase {
         )
     }
 
+    func testKeepsJoinedEmojiButNotStrayJoiners() {
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        XCTAssertEqual(InputSanitizer.sanitize(family, maxLength: 10), family)
+        XCTAssertEqual(InputSanitizer.sanitize("a\u{200D}b\u{FE0F}\u{202E}c", maxLength: 10), "abc")
+        XCTAssertEqual(InputSanitizer.sanitize("1\u{200D}2", maxLength: 10), "12")
+    }
+
     // MARK: - Remaining characters
 
     func testRemainingCharacters() {

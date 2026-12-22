@@ -18,10 +18,12 @@ struct OverdueItem: Sendable {
         return formatter.localizedString(for: lastCompletedAt, relativeTo: Date())
     }
 
-    var urgencyLevel: UrgencyLevel {
+    var urgencyLevel: UrgencyLevel { urgencyLevel(at: Date()) }
+
+    func urgencyLevel(at now: Date) -> UrgencyLevel {
         guard let reminderIntervalDays, reminderIntervalDays > 0 else { return .neutral }
         guard let lastCompletedAt else { return .overdue }
-        let elapsed = Date().timeIntervalSince(lastCompletedAt)
+        let elapsed = now.timeIntervalSince(lastCompletedAt)
         let interval = Double(reminderIntervalDays) * 86400
         let ratio = elapsed / interval
         if ratio > 1.0 { return .overdue }

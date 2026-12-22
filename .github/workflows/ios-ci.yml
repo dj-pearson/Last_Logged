@@ -122,6 +122,23 @@ jobs:
           FOUND=$(grep -E "^$GITHUB_WORKSPACE/LastLogged(Widget)?/.*: warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u || true)
           [ -z "$FOUND" ] || { echo "$FOUND"; echo "::error::The app or widget has compiler warnings"; exit 1; }
 
+      # xcbeautify drops these, and a crashed test otherwise just goes missing.
+      - name: Show crashes
+        if: failure()
+        run: |
+          grep -nE "Fatal error|Terminating app|Restarting after|WARNING: ThreadSanitizer|Testing failed|crashed" -A6 "$RUNNER_TEMP/xcodebuild.log" | head -80 || true
+          for REPORT in $(ls -t ~/Library/Logs/DiagnosticReports/LastLogged*.ips 2>/dev/null | head -2); do
+            python3 - "$REPORT" <<'EOF'
+          import json, sys
+          body = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+          print(body.get("exception"), body.get("asi"), body.get("lastExceptionBacktrace") and "NSException")
+          for thread in body["threads"]:
+              if thread.get("triggered"):
+                  for frame in thread["frames"][:25]:
+                      print(body["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
+          EOF
+          done
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
