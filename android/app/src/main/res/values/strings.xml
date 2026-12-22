@@ -49,13 +49,15 @@
     <string name="email_confirmation_sent_to">We sent a confirmation link to</string>
     <string name="email_confirmation_check_inbox">Please check your inbox and confirm your email to sign in.</string>
     <string name="resend_confirmation">Send the email again</string>
+    <string name="account_explained">An account backs up your trackers and keeps your devices in sync. The app works without one.</string>
+    <string name="reset_password_explained">Enter your email and we\'ll send you a link to choose a new password.</string>
     <string name="back_to_sign_in">Back to sign in</string>
     <string name="reset_password_sent">Check your email for a reset link</string>
     <string name="auth_no_account_prompt">New here? Create an account</string>
     <string name="auth_have_account_prompt">Already have an account? Sign in</string>
     <string name="auth_divider_or"> or </string>
-    <!-- Prefixes an unmet password rule, e.g. "- One uppercase letter" -->
-    <string name="password_rule_bullet">- %1$s</string>
+    <!-- Above the rules a new password doesn't meet yet, one per line -->
+    <string name="password_still_needs">Your password still needs:</string>
     <plurals name="rate_limit_cooldown">
         <item quantity="one">Too many attempts. Try again in %1$d second.</item>
         <item quantity="other">Too many attempts. Try again in %1$d seconds.</item>

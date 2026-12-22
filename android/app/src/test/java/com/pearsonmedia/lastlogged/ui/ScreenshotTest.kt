@@ -25,6 +25,7 @@ import com.pearsonmedia.lastlogged.ui.settings.ImportDialog
 import com.pearsonmedia.lastlogged.ui.settings.ImportPrompt
 import com.pearsonmedia.lastlogged.util.ExportDocument
 import com.pearsonmedia.lastlogged.ui.archived.ArchivedScreen
+import com.pearsonmedia.lastlogged.ui.auth.AuthMode
 import com.pearsonmedia.lastlogged.ui.auth.AuthScreen
 import com.pearsonmedia.lastlogged.ui.categories.CategoriesScreen
 import com.pearsonmedia.lastlogged.ui.components.AppLock
@@ -187,6 +188,23 @@ class ScreenshotTest {
     @Test fun formLargeText() { largeText(); showForm(); shoot("form_large_text") }
 
     @Test fun settings() { showSettings(); shoot("settings_light") }
+
+    @Test @Config(qualifiers = "+night") fun signUpDark() {
+        val viewModel = app.auth().apply {
+            setMode(AuthMode.SIGN_UP)
+            updateEmail("sam@example.com")
+            updatePassword("short")
+        }
+        show { AuthScreen({}, viewModel) }
+        shoot("sign_up_dark")
+    }
+
+    @Test fun resetPasswordLargeText() {
+        largeText()
+        val viewModel = app.auth().apply { setMode(AuthMode.FORGOT_PASSWORD) }
+        show { AuthScreen({}, viewModel) }
+        shoot("reset_password_large_text")
+    }
 
     @Test fun settingsEnd() {
         showSettings()

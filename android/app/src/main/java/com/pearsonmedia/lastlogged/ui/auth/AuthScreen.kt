@@ -150,6 +150,17 @@ private fun AuthFormContent(
         }
     }
 
+    Text(
+        stringResource(
+            if (uiState.mode == AuthMode.FORGOT_PASSWORD) R.string.reset_password_explained
+            else R.string.account_explained
+        ),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(16.dp))
+
     // Email field
     OutlinedTextField(
         value = uiState.email,
@@ -209,12 +220,20 @@ private fun AuthFormContent(
             val messages = viewModel.passwordValidationMessages
             if (messages.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                messages.forEach { msg ->
+                // Lined up with the supporting text of the field above.
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Text(
-                        text = stringResource(R.string.password_rule_bullet, stringResource(msg)),
+                        stringResource(R.string.password_still_needs),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
+                    messages.forEach { msg ->
+                        Text(
+                            stringResource(msg),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
