@@ -309,7 +309,7 @@ final class SyncEngineTests: XCTestCase {
         let service = SupabaseService(
             gateway: gateway, edge: EdgeFunctions(baseURL: nil),
             purchases: RevenueCatService(client: FakePurchases(), cache: CacheBox().cache),
-            device: FakeDevice(), retry: instantRetry
+            device: FakeDevice(), reminders: .scratch(), retry: instantRetry
         )
         try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: app.mainContext)
         service.start(container: app, monitorsNetwork: false)
