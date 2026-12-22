@@ -116,6 +116,7 @@ jobs:
       - name: Check that Secrets.xcconfig overrides the example
         run: |
           cp LastLogged/Config/Secrets.xcconfig "$RUNNER_TEMP/secrets.bak"
+          # shellcheck disable=SC2016 # $() is xcconfig's way to write //
           echo 'EDGE_FUNCTIONS_URL = https:/$()/override.invalid' >> LastLogged/Config/Secrets.xcconfig
           VALUE=$(xcodebuild -showBuildSettings -project "$PROJECT" -target "$SCHEME" -configuration Release 2>/dev/null \
             | sed -n 's/^ *EDGE_FUNCTIONS_URL = //p' | head -1)
@@ -243,18 +244,20 @@ jobs:
         run: |
           grep -nE "Fatal error|Terminating app|Restarting after|WARNING: ThreadSanitizer|Testing failed|crashed" -B12 -A6 "$RUNNER_TEMP/xcodebuild.log" | head -120 || true
           sleep 20 # the report is written after the process is gone
-          ls -lt ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5
-          for REPORT in $(ls -t ~/Library/Logs/DiagnosticReports/LastLogged*.ips 2>/dev/null | head -2); do
-            python3 - "$REPORT" <<'EOF'
-          import json, sys
-          body = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
-          print(body.get("exception"), body.get("asi"), body.get("lastExceptionBacktrace") and "NSException")
-          for thread in body["threads"]:
-              if thread.get("triggered"):
-                  for frame in thread["frames"][:25]:
-                      print(body["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
+          python3 - <<'EOF'
+          import json
+          from pathlib import Path
+          folder = Path.home() / "Library/Logs/DiagnosticReports"
+          reports = sorted(folder.glob("*"), key=lambda p: p.stat().st_mtime, reverse=True)
+          print(*(r.name for r in reports[:5]), sep="\n")
+          for report in [r for r in reports if r.match("LastLogged*.ips")][:2]:
+              body = json.loads(report.read_text().split("\n", 1)[1])
+              print(body.get("exception"), body.get("asi"), body.get("lastExceptionBacktrace") and "NSException")
+              for thread in body["threads"]:
+                  if thread.get("triggered"):
+                      for frame in thread["frames"][:25]:
+                          print(body["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
           EOF
-          done
 
       - name: Upload screenshots
         if: always()
