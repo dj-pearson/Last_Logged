@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 enum class SetupState { CHOOSING, SAVING, DONE, FAILED }
@@ -41,6 +43,7 @@ class OnboardingViewModel @Inject constructor(
     /** Fixed for the visit, so answering doesn't pull the page out from under the user. */
     val asksForNotifications: Boolean = notificationService.shouldAskForPermission()
 
+    private val toggles = Mutex()
     private val _limitReached = MutableStateFlow(false)
     val limitReached: StateFlow<Boolean> = _limitReached.asStateFlow()
 
@@ -49,11 +52,14 @@ class OnboardingViewModel @Inject constructor(
 
     fun toggle(choice: TemplateChoice) {
         viewModelScope.launch {
-            val fits = picker.toggle(choice)
-            _limitReached.value = !fits
-            // Once per category, when its first template is picked.
-            val picked = picker.selected.value.count { it.category == choice.category }
-            if (fits && choice in picker.selected.value && picked == 1) analyticsService.trackCategorySelected()
+            // One at a time, so an earlier tap can't take back what a later one reported.
+            toggles.withLock {
+                val fits = picker.toggle(choice)
+                _limitReached.value = !fits
+                // Once per category, when its first template is picked.
+                val picked = picker.selected.value.count { it.category == choice.category }
+                if (fits && choice in picker.selected.value && picked == 1) analyticsService.trackCategorySelected()
+            }
         }
     }
 
