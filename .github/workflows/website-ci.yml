@@ -4,7 +4,7 @@ name: Website CI
 # that doesn't run leaves its required check waiting for ever.
 on:
   push:
-    branches: [main]
+    branches: [main, claude/amazing-mendel-x0127b]
   pull_request:
 
 concurrency:
