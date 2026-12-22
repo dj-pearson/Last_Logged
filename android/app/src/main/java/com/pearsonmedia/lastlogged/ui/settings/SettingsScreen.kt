@@ -1,9 +1,12 @@
 package com.pearsonmedia.lastlogged.ui.settings
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -22,6 +25,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MailOutline
@@ -106,6 +110,7 @@ fun SettingsScreen(navigation: SettingsNavigation, viewModel: SettingsViewModel 
         onBack = navigation.back,
         snackbarHost = {
             ShowError(snackbar, uiState.error, viewModel::dismissError)
+            ShowError(snackbar, uiState.notice, viewModel::dismissNotice)
             SnackbarHost(snackbar)
         }
     ) { padding ->
@@ -318,6 +323,7 @@ private fun AppSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
 
 @Composable
 private fun DataSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), viewModel::openImport)
     SectionTitle(stringResource(R.string.data_section))
     RowGroup {
         GroupRow(
@@ -327,6 +333,20 @@ private fun DataSection(uiState: SettingsUiState, viewModel: SettingsViewModel) 
             enabled = !uiState.isExporting,
             onClick = viewModel::exportData,
             trailing = { if (uiState.isExporting) Progress() }
+        )
+        GroupRow(
+            stringResource(R.string.import_data),
+            supporting = stringResource(R.string.import_hint),
+            icon = Icons.Default.FileUpload,
+            enabled = !uiState.isImporting,
+            onClick = {
+                try {
+                    picker.launch(IMPORT_TYPES)
+                } catch (e: ActivityNotFoundException) {
+                    viewModel.importUnavailable()
+                }
+            },
+            trailing = { if (uiState.isImporting) Progress() }
         )
         GroupRow(
             stringResource(R.string.clear_all_data),
@@ -399,6 +419,9 @@ private fun SettingsDialogs(uiState: SettingsUiState, viewModel: SettingsViewMod
             onDismiss = viewModel::dismissClear
         )
     }
+    uiState.importPrompt?.let { prompt ->
+        ImportDialog(prompt, onImport = viewModel::confirmImport, onDismiss = viewModel::dismissImport)
+    }
     uiState.cancellation?.let { stats ->
         CancellationDialog(
             stats = stats,
@@ -446,6 +469,9 @@ private fun SwitchRow(
         trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) }
     )
 }
+
+/** File managers disagree on what a .json file is. */
+private val IMPORT_TYPES = arrayOf("application/json", "text/*", "application/octet-stream")
 
 @Composable
 private fun Progress() = CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)

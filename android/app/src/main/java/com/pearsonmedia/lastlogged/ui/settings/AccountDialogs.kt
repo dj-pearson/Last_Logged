@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.util.ExportDocument
 
 sealed interface SignOutPrompt {
     data object Confirm : SignOutPrompt
@@ -174,6 +175,34 @@ fun ClearDataDialog(prompt: ClearPrompt, onExport: () -> Unit, onClear: () -> Un
                 Text(stringResource(R.string.delete_everything), color = MaterialTheme.colorScheme.error)
             }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+/** A file waiting for a yes, with what's in it. */
+data class ImportPrompt(val document: ExportDocument, val trackers: Int, val entries: Int)
+
+@Composable
+fun ImportDialog(prompt: ImportPrompt, onImport: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.import_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    stringResource(
+                        R.string.import_body,
+                        pluralStringResource(R.plurals.tracker_count, prompt.trackers, prompt.trackers),
+                        pluralStringResource(R.plurals.entry_count, prompt.entries, prompt.entries)
+                    )
+                )
+                Text(stringResource(R.string.import_keeps))
+            }
+        },
+        confirmButton = { TextButton(onClick = onImport) { Text(stringResource(R.string.import_action)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }

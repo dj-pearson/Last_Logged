@@ -427,7 +427,7 @@
 
     <!-- Tracker form -->
     <string name="save">Save</string>
-    <string name="tracker_name_example">Oil change</string>
+    <string name="tracker_name_example">Oil Change</string>
     <string name="icon_label">Icon</string>
     <string name="icon_from_other_device">Chosen on another device</string>
     <string name="choose_icon">Choose an icon</string>
@@ -507,10 +507,28 @@
     <string name="wallpaper_colors">Use wallpaper colors</string>
     <string name="wallpaper_colors_hint">Match the app to your phone\'s color palette</string>
     <string name="export_hint">Everything you\'ve logged, as a JSON file</string>
+    <string name="import_data">Import data</string>
+    <string name="import_hint">Add an export file from this app on Android or iPhone</string>
+    <string name="import_title">Import this file?</string>
+    <!-- %1$s is a number of trackers and %2$s a number of history entries, both with their noun -->
+    <string name="import_body">It holds %1$s and %2$s.</string>
+    <string name="import_keeps">Importing adds what\'s missing and never deletes. If the free plan has no room for a tracker, it goes to the archive.</string>
+    <string name="import_action">Import</string>
+    <string name="import_done">Added %1$s and %2$s.</string>
+    <string name="import_nothing_new">Everything in this file was here already.</string>
+    <plurals name="import_archived_for_room">
+        <item quantity="one">The free plan had no room for %1$d tracker, so it\'s in the archive.</item>
+        <item quantity="other">The free plan had no room for %1$d trackers, so they\'re in the archive.</item>
+    </plurals>
+    <string name="error_import_not_export">This isn\'t a Last Logged export, or it\'s damaged. Nothing was changed.</string>
+    <string name="error_import_newer">This file was made by a newer version of Last Logged. Update the app, then try again.</string>
+    <string name="error_import_unreadable">Couldn\'t open that file. Nothing was changed.</string>
+    <string name="error_import_failed">Couldn\'t import the file. Nothing was changed.</string>
+    <string name="error_import_no_picker">Your phone has no app for choosing files.</string>
     <string name="clear_data_title">Delete all your data?</string>
     <!-- %1$s is e.g. "12 trackers", %2$s e.g. "340 history entries" -->
     <string name="clear_data_body">This deletes %1$s, archived ones included, with %2$s and the categories you made.</string>
-    <string name="clear_data_synced">You\'re signed in, so they\'re deleted from your account and your other devices too.</string>
+    <string name="clear_data_synced">It also deletes them from your account and your other devices.</string>
     <string name="clear_data_local">They exist only on this phone. Once deleted, they can\'t be recovered.</string>
     <string name="clear_data_keep">Your settings and your plan stay, and you start again with the standard categories.</string>
     <string name="export_first">Export first</string>

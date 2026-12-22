@@ -4,6 +4,7 @@ import com.pearsonmedia.lastlogged.data.local.entity.CompletionLog
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import android.content.Context
+import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -15,10 +16,8 @@ import java.util.TimeZone
 /**
  * Serialises the user's local database to JSON.
  *
- * The shape deliberately matches `SettingsViewModel.exportDataLocally()` on iOS
- * and the `/export-data` edge function, so a user with both apps gets one
- * recognisable format. Key names are camelCase (matching iOS), not the
- * snake_case column names.
+ * docs/data-file.md describes the file. iOS and the `/export-data` edge function write the
+ * same one, so either app can import it. [ExportDocument] reads it back.
  *
  * Pure apart from `org.json`. The android.jar stub throws in unit tests, so
  * `org.json:json` is on the `testImplementation` classpath to supply the real
@@ -56,7 +55,7 @@ object DataExporter {
                 JSONObject().apply {
                     put("id", category.id)
                     put("name", category.name)
-                    put("iconName", category.iconName)
+                    put("iconName", TrackerIcons.symbolFor(category.iconName))
                     put("colorHex", category.colorHex)
                     put("sortOrder", category.sortOrder)
                     put("isDefault", category.isDefault)
@@ -74,7 +73,7 @@ object DataExporter {
                     // JSONObject.put(String, null) removes the key, which is the
                     // behaviour we want for genuinely absent values.
                     put("categoryId", item.categoryId)
-                    put("iconName", item.iconName)
+                    put("iconName", TrackerIcons.symbolFor(item.iconName))
                     put("sortOrder", item.sortOrder)
                     put("isArchived", item.isArchived)
                     put("createdAt", iso.format(Date(item.createdAt)))

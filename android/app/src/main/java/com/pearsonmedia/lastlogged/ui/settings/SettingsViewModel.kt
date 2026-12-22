@@ -8,6 +8,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.data.repository.ImportReport
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.service.AccountService
 import com.pearsonmedia.lastlogged.service.AuthenticationResult
@@ -27,8 +28,10 @@ import com.pearsonmedia.lastlogged.service.SyncUiState
 import com.pearsonmedia.lastlogged.ui.components.CancellationStats
 import com.pearsonmedia.lastlogged.util.AppLog
 import com.pearsonmedia.lastlogged.util.DataExporter
+import com.pearsonmedia.lastlogged.util.ExportDocument
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +39,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -61,6 +66,11 @@ data class SettingsUiState(
     val isExporting: Boolean = false,
     /** Set when an export file is ready; the screen consumes it to open the share sheet. */
     val exportedFileUri: Uri? = null,
+    val isImporting: Boolean = false,
+    /** Set while the user is asked whether to add a file's contents. */
+    val importPrompt: ImportPrompt? = null,
+    /** Good news to show once, such as what an import added. */
+    val notice: String? = null,
     val isClearing: Boolean = false,
     /** Set while the user is asked whether to clear everything. */
     val clearPrompt: ClearPrompt? = null,
@@ -148,7 +158,13 @@ class SettingsViewModel @Inject constructor(
             remindersEnabled = enabled,
             notificationsBlocked = enabled && !notificationService.canNotify()
         )
+        reminderSettingsChanged()
+    }
+
+    /** This phone's alarm and the server's daily summary both follow these settings. */
+    private fun reminderSettingsChanged() {
         reminderScheduler.requestReschedule()
+        syncService.onLocalChange()
     }
 
     fun setDefaultReminderTime(hour: Int, minute: Int) {
@@ -158,7 +174,7 @@ class SettingsViewModel @Inject constructor(
             defaultReminderHour = hour,
             defaultReminderMinute = minute
         )
-        reminderScheduler.requestReschedule()
+        reminderSettingsChanged()
     }
 
     /** The switch moves only once the user has proved who they are. */
@@ -244,6 +260,98 @@ class SettingsViewModel @Inject constructor(
     /** Call once the share sheet has been launched so it is not shown twice. */
     fun clearExportedFile() {
         _uiState.value = _uiState.value.copy(exportedFileUri = null)
+    }
+
+    /** Reads the chosen file and asks before adding anything. Null means the picker was closed. */
+    fun openImport(uri: Uri?) {
+        if (uri == null || _uiState.value.isImporting) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isImporting = true, error = null, notice = null)
+            _uiState.value = try {
+                val document = withContext(Dispatchers.IO) { ExportDocument.read(readText(uri)) }
+                _uiState.value.copy(
+                    isImporting = false,
+                    importPrompt = ImportPrompt(document, document.trackerItems.size, document.completionLogs.size)
+                )
+            } catch (e: ExportDocument.ReadException) {
+                val message = when (e.problem) {
+                    ExportDocument.Problem.NOT_AN_EXPORT -> R.string.error_import_not_export
+                    ExportDocument.Problem.NEWER_VERSION -> R.string.error_import_newer
+                }
+                _uiState.value.copy(isImporting = false, error = context.getString(message))
+            } catch (e: IOException) {
+                unreadable(e)
+            } catch (e: SecurityException) {
+                unreadable(e)
+            }
+        }
+    }
+
+    private fun unreadable(e: Exception): SettingsUiState {
+        AppLog.w("SettingsViewModel", "Import file couldn't be opened", e)
+        return _uiState.value.copy(isImporting = false, error = context.getString(R.string.error_import_unreadable))
+    }
+
+    private fun readText(uri: Uri): String {
+        val stream = context.contentResolver.openInputStream(uri) ?: throw IOException("No content")
+        val bytes = stream.use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                // Far beyond any real history. A video picked by mistake shouldn't fill the memory.
+                if (output.size() > MAX_IMPORT_BYTES) {
+                    throw ExportDocument.ReadException(ExportDocument.Problem.NOT_AN_EXPORT)
+                }
+            }
+            output.toByteArray()
+        }
+        return bytes.toString(Charsets.UTF_8)
+    }
+
+    /** The phone has no app that can pick a file. */
+    fun importUnavailable() {
+        _uiState.value = _uiState.value.copy(error = context.getString(R.string.error_import_no_picker))
+    }
+
+    fun dismissImport() {
+        _uiState.value = _uiState.value.copy(importPrompt = null)
+    }
+
+    fun confirmImport() {
+        val prompt = _uiState.value.importPrompt ?: return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isImporting = true, importPrompt = null)
+            _uiState.value = try {
+                val report = repository.importData(prompt.document)
+                _uiState.value.copy(isImporting = false, notice = describe(report))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.w("SettingsViewModel", "Data action failed", e)
+                errors.capture(e, "database")
+                _uiState.value.copy(isImporting = false, error = context.getString(R.string.error_import_failed))
+            }
+        }
+    }
+
+    private fun describe(report: ImportReport): String {
+        if (report.trackers + report.logs == 0) return context.getString(R.string.import_nothing_new)
+        val resources = context.resources
+        val added = context.getString(
+            R.string.import_done,
+            resources.getQuantityString(R.plurals.tracker_count, report.trackers, report.trackers),
+            resources.getQuantityString(R.plurals.entry_count, report.logs, report.logs)
+        )
+        if (report.archivedForRoom == 0) return added
+        val count = report.archivedForRoom
+        return added + " " + resources.getQuantityString(R.plurals.import_archived_for_room, count, count)
+    }
+
+    fun dismissNotice() {
+        _uiState.value = _uiState.value.copy(notice = null)
     }
 
     fun toggleWallpaperColors(enabled: Boolean) = secureStorageService.setWallpaperColors(enabled)
@@ -351,5 +459,9 @@ class SettingsViewModel @Inject constructor(
 
     fun dismissError() {
         _uiState.value = _uiState.value.copy(error = null)
+    }
+
+    private companion object {
+        const val MAX_IMPORT_BYTES = 64 * 1024 * 1024
     }
 }

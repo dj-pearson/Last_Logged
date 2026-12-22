@@ -7,6 +7,7 @@ import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.service.WidgetUpdater
+import com.pearsonmedia.lastlogged.util.ExportDocument
 import com.pearsonmedia.lastlogged.util.TemplateChoice
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -403,11 +404,18 @@ class TrackerRepository @Inject constructor(
      * Includes archived items: a data-rights export must be complete.
      */
     suspend fun exportSnapshot(): Triple<List<TrackerCategory>, List<TrackerItem>, List<CompletionLog>> =
-        Triple(
-            trackerCategoryDao.getAllCategoriesOnce(),
-            trackerItemDao.getAllItemsOnce(),
-            completionLogDao.getAllLogsOnce()
-        )
+        db.withTransaction {
+            DefaultCategories.fileUncategorized(db, clock())
+            Triple(
+                trackerCategoryDao.getAllCategoriesOnce(),
+                trackerItemDao.getAllItemsOnce(),
+                completionLogDao.getAllLogsOnce()
+            )
+        }
+
+    /** Adds what an export file has and this phone doesn't, all of it or nothing. */
+    suspend fun importData(document: ExportDocument): ImportReport =
+        write { BackupMerge(db, quota, clock()).merge(document) }
 
     /**
      * Deletes everything the user has. When the data belongs to an account this

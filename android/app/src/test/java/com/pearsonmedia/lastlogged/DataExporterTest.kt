@@ -73,7 +73,7 @@ class DataExporterTest {
 
         assertEquals("cat-1", exported.getString("id"))
         assertEquals("Home", exported.getString("name"))
-        assertEquals("home", exported.getString("iconName"))
+        assertEquals("iOS can't draw Material names", "house.fill", exported.getString("iconName"))
         assertEquals("#4f46e5", exported.getString("colorHex"))
         assertEquals(1, exported.getInt("sortOrder"))
         assertTrue(exported.getBoolean("isDefault"))
