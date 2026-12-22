@@ -1,0 +1,14 @@
+# Used by secret-scan.yml. Add only a made-up value here, quoted in full, never
+# a path or a rule: a real secret in a test file has to keep failing.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up values in tests"
+regexTarget = "secret"
+regexes = [
+  # AUTH_ID in edge-functions/test: a user id nobody has
+  '''^4bedb450-8ef2-41e9-b475-0800200c9a66$''',
+  # TOKEN in website/scripts/check-auth.mjs, sent only to example.test
+  '''^pkce_(0123456789abcdef){3}01234567$''',
+]
