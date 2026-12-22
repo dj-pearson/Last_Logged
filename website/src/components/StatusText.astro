@@ -1,0 +1,22 @@
+---
+/** Elapsed time as the app shows it, with an icon and a spoken status beside the color. */
+import type { IconName } from '../config/icons';
+import Icon from './Icon.astro';
+
+export type Status = 'ok' | 'soon' | 'over';
+interface Props {
+  status: Status;
+  text: string;
+}
+const { status, text } = Astro.props;
+const looks: Record<Status, { icon: IconName; label: string }> = {
+  ok: { icon: 'check', label: 'On schedule' },
+  soon: { icon: 'clock', label: 'Due soon' },
+  over: { icon: 'warning', label: 'Overdue' },
+};
+---
+
+<span class:list={['status-text', status]}>
+  <Icon name={looks[status].icon} weight={status === 'ok' ? 'bold' : 'fill'} />
+  <span class="visually-hidden">{looks[status].label}, </span>{text}
+</span>

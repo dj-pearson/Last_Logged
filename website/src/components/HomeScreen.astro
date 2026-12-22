@@ -1,0 +1,268 @@
+---
+/**
+ * The app's Home screen, rendered in HTML from the layout in HomeView.swift.
+ * The log and undo buttons work, because logging is the thing worth trying.
+ */
+import '../styles/app-ui.css';
+import { demo, status } from '../data/demo';
+import Icon from './Icon.astro';
+import StatusText from './StatusText.astro';
+
+const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
+  name,
+  icon: demo.find((t) => t.category === name)!.categoryIcon,
+  slug: name.split(' ')[0].toLowerCase(),
+  trackers: demo.filter((t) => t.category === name),
+}));
+---
+
+<div class="app-ui home-screen" role="group" aria-label="Interactive example of the Home screen">
+  <div class="statusbar" aria-hidden="true">
+    <span>9:41</span>
+    <span class="signal"><Icon name="cell-signal-full" /><Icon name="wifi-high" weight="bold" /><Icon name="battery-full" /></span>
+  </div>
+  <div class="toolbar" aria-hidden="true"><Icon name="gear" weight="regular" /><Icon name="plus" weight="bold" /></div>
+  <p class="title">Last Logged</p>
+
+  {groups.map((group) => (
+    <div class="group">
+      <p class:list={['group-name', group.slug]}><Icon name={group.icon} />{group.name}</p>
+      <ul role="list">
+        {group.trackers.map((tracker) => (
+          <li data-tracker>
+            <Icon name={tracker.icon} class="row-icon" />
+            <span class="name">{tracker.name}</span>
+            <span data-elapsed><StatusText status={status(tracker)} text={tracker.elapsed} /></span>
+            <button type="button" aria-label={`Log ${tracker.name}`}><Icon name="check-circle" /></button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))}
+
+  <template data-now><StatusText status="ok" text="now" /></template>
+  <div class="toast" hidden data-toast>
+    <span>Logged!</span>
+    <button type="button">Undo</button>
+  </div>
+  <p class="visually-hidden" role="status" data-announce></p>
+</div>
+
+<style>
+  .home-screen {
+    position: absolute;
+    inset: 0;
+    background: var(--app-bg);
+  }
+
+  .statusbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.85rem 1.6rem 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .signal {
+    display: inline-flex;
+    gap: 0.25rem;
+    font-size: 1rem;
+  }
+
+  .toolbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 1rem 1.1rem 0;
+    font-size: 1.35rem;
+    color: var(--app-accent);
+  }
+
+  .title {
+    padding: 0.5rem 1.1rem 0;
+    font-size: 1.875rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .group {
+    padding: 0.8rem 0.9rem 0;
+  }
+
+  .group-name {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0 0.6rem 0.35rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .home {
+    color: #1f6bb8;
+  }
+  .car {
+    color: #8f5600;
+  }
+  .personal {
+    color: #7d3f98;
+  }
+  .pet {
+    color: #0b7461;
+  }
+
+  ul {
+    border-radius: 0.7rem;
+    background: var(--app-card);
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.75rem;
+    padding-left: 0.75rem;
+    padding-right: 0.15rem;
+  }
+
+  li + li {
+    border-top: 1px solid var(--app-line);
+  }
+
+  li :global(.row-icon) {
+    font-size: 1.125rem;
+    color: var(--app-accent);
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.2;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  li button {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.6rem;
+    color: var(--app-log);
+    transition: transform 160ms ease-out;
+  }
+
+  li button:active {
+    transform: scale(0.86);
+  }
+
+  .home-screen :focus-visible {
+    outline-color: var(--app-accent);
+    outline-offset: -3px;
+    border-radius: 0.5rem;
+  }
+
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 1.4rem;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.4rem 0.15rem 1rem;
+    border-radius: 0.75rem;
+    background: var(--app-label);
+    color: var(--app-bg);
+    white-space: nowrap;
+    translate: -50% 0;
+    animation: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .toast[hidden] {
+    display: none;
+  }
+
+  .toast button {
+    min-height: 2.5rem;
+    padding-inline: 0.7rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .home-screen .toast :focus-visible {
+    outline-color: var(--app-bg);
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: -50% 1rem;
+    }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .home {
+      color: #7db4ec;
+    }
+    .car {
+      color: #f5b041;
+    }
+    .personal {
+      color: #cf9be2;
+    }
+    .pet {
+      color: #4fd0b8;
+    }
+  }
+</style>
+
+<script>
+  const screen = document.querySelector<HTMLElement>('.home-screen');
+  const toast = screen?.querySelector<HTMLElement>('[data-toast]');
+  const now = screen?.querySelector<HTMLTemplateElement>('[data-now]');
+  const announce = screen?.querySelector<HTMLElement>('[data-announce]');
+
+  if (screen && toast && now && announce) {
+    let undo: (() => void) | null = null;
+    let timer = 0;
+
+    const hide = () => {
+      window.clearTimeout(timer);
+      toast.hidden = true;
+      undo = null;
+    };
+
+    screen.querySelectorAll<HTMLElement>('[data-tracker]').forEach((row) => {
+      const elapsed = row.querySelector<HTMLElement>('[data-elapsed]')!;
+      const button = row.querySelector('button')!;
+      button.addEventListener('click', () => {
+        const before = [...elapsed.childNodes];
+        elapsed.replaceChildren(now.content.cloneNode(true));
+        announce.textContent = `${button.getAttribute('aria-label')}: completion logged`;
+        hide();
+        undo = () => {
+          elapsed.replaceChildren(...before);
+          announce.textContent = 'Log undone';
+          button.focus({ preventScroll: true });
+        };
+        toast.hidden = false;
+        // The app gives four seconds to undo.
+        timer = window.setTimeout(hide, 4000);
+      });
+    });
+
+    toast.querySelector('button')!.addEventListener('click', () => {
+      undo?.();
+      hide();
+    });
+    // Leave the toast up while someone is on it.
+    toast.addEventListener('focusin', () => window.clearTimeout(timer));
+    toast.addEventListener('focusout', () => (timer = window.setTimeout(hide, 4000)));
+  }
+</script>

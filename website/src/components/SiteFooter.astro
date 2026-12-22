@@ -1,0 +1,74 @@
+---
+import Container from './Container.astro';
+import Logo from './Logo.astro';
+import { COMPANY, SUPPORT_EMAIL } from '../config/site';
+
+const links = [
+  { href: '/use-cases/', label: 'Use cases' },
+  { href: '/privacy/', label: 'Privacy policy' },
+  { href: '/terms/', label: 'Terms of service' },
+  { href: `mailto:${SUPPORT_EMAIL}`, label: 'Email support' },
+];
+const path = Astro.url.pathname.replace(/\/?$/, '/');
+---
+
+<footer class="site-footer">
+  <Container>
+    <div class="row">
+      <div>
+        <Logo />
+        <p>&copy; {new Date().getFullYear()} {COMPANY}</p>
+      </div>
+      <nav aria-label="Footer">
+        <ul role="list">
+          {links.map((link) => (
+            <li>
+              <a href={link.href} aria-current={link.href === path ? 'page' : undefined}>{link.label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  </Container>
+</footer>
+
+<style>
+  .site-footer {
+    border-top: 1px solid var(--line);
+    padding-block: 2.5rem;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem 3rem;
+  }
+
+  p {
+    margin-top: 0.5rem;
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.75rem;
+  }
+
+  a {
+    display: inline-block;
+    padding-block: 0.35rem;
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+    text-decoration: none;
+  }
+
+  a:hover,
+  a[aria-current='page'] {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+</style>

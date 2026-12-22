@@ -7,8 +7,12 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && node scripts/check-dist.mjs",
     "preview": "astro preview",
+    "check": "astro check",
+    "check:plans": "node --experimental-strip-types scripts/check-plans.mjs",
+    "check:browser": "node scripts/check-browser.mjs",
+    "assets": "node scripts/make-assets.mjs",
     "astro": "astro"
   },
   "dependencies": {
@@ -16,5 +20,12 @@
     "@astrojs/sitemap": "^3.7.2",
     "astro": "^6.0.8",
     "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "@fontsource-variable/gabarito": "^5.3.1",
+    "@phosphor-icons/core": "^2.1.1",
+    "playwright": "^1.63.0"
   }
 }

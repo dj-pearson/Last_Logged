@@ -1,234 +1,79 @@
 ---
+import '../styles/global.css';
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import { COMPANY, SITE_NAME, SITE_URL, SUPPORT_EMAIL, smartBannerAppId } from '../config/site';
+
 interface Props {
   title: string;
   description: string;
-  canonicalURL?: string;
-  ogImage?: string;
-  pageType?: 'website' | 'article';
-  breadcrumbs?: Array<{ name: string; url: string }>;
-  faqItems?: Array<{ question: string; answer: string }>;
+  /** Keeps the page out of search results. astro.config.mjs keeps it out of the sitemap. */
+  noindex?: boolean;
+  /** Page-specific structured data, added after the organization. */
+  jsonLd?: object[];
 }
 
-const {
-  title,
-  description,
-  canonicalURL = Astro.url.href,
-  ogImage = '/og-image.png',
-  pageType = 'website',
-  breadcrumbs,
-  faqItems,
-} = Astro.props;
+const { title, description, noindex = false, jsonLd = [] } = Astro.props;
 
-const siteName = 'Last Logged';
-const siteUrl = 'https://lastlogged.com';
+const canonical = new URL(Astro.url.pathname.replace(/\/?$/, '/'), SITE_URL).href;
+const image = `${SITE_URL}/og-image.png`;
+const imageAlt = 'Last Logged: When did I last\u2026? Beside it, the app\u2019s list of trackers and how long each has been.';
 
-// Primary SoftwareApplication schema
-const appJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: siteName,
-  applicationCategory: 'LifestyleApplication',
-  operatingSystem: 'iOS, Android',
-  url: siteUrl,
-  description,
-  aggregateRating: {
-    '@type': 'AggregateRating',
-    ratingValue: '4.8',
-    ratingCount: '150',
-    bestRating: '5',
-  },
-  offers: [
-    {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-      name: 'Free',
-      description: 'Up to 5 trackers with smart reminders',
-    },
-    {
-      '@type': 'Offer',
-      price: '3.99',
-      priceCurrency: 'USD',
-      name: 'Premium Monthly',
-      description: 'Unlimited trackers, cloud sync, and full history',
-    },
-    {
-      '@type': 'Offer',
-      price: '24.99',
-      priceCurrency: 'USD',
-      name: 'Premium Annual',
-      description: 'Best value — save 48% with annual billing',
-    },
-    {
-      '@type': 'Offer',
-      price: '59.99',
-      priceCurrency: 'USD',
-      name: 'Lifetime',
-      description: 'One-time purchase with all future updates',
-    },
-  ],
-};
-
-// Organization schema
-const orgJsonLd = {
+const organization = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
-  name: 'Pearson Media LLC',
-  url: siteUrl,
-  logo: `${siteUrl}/favicon.svg`,
-  contactPoint: {
-    '@type': 'ContactPoint',
-    email: 'support@lastlogged.com',
-    contactType: 'customer support',
-  },
+  name: COMPANY,
+  url: `${SITE_URL}/`,
+  logo: `${SITE_URL}/icon-512.png`,
+  contactPoint: { '@type': 'ContactPoint', email: SUPPORT_EMAIL, contactType: 'customer support' },
 };
-
-// Breadcrumb schema (if provided)
-const breadcrumbJsonLd = breadcrumbs
-  ? {
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      itemListElement: breadcrumbs.map((item, index) => ({
-        '@type': 'ListItem',
-        position: index + 1,
-        name: item.name,
-        item: item.url.startsWith('http') ? item.url : `${siteUrl}${item.url}`,
-      })),
-    }
-  : null;
-
-// FAQ schema (if provided)
-const faqJsonLd = faqItems
-  ? {
-      '@context': 'https://schema.org',
-      '@type': 'FAQPage',
-      mainEntity: faqItems.map((item) => ({
-        '@type': 'Question',
-        name: item.question,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: item.answer,
-        },
-      })),
-    }
-  : null;
+const structured = noindex ? [] : [organization, ...jsonLd];
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="generator" content={Astro.generator} />
-
-    <!-- Primary Meta Tags -->
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
-    <meta name="title" content={title} />
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonicalURL} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
 
-    <!-- Targeted SEO Keywords -->
-    <meta
-      name="keywords"
-      content="task tracker app, recurring task reminder, when did I last, home maintenance tracker, life event logger, habit tracker, HVAC filter reminder, oil change tracker, personal maintenance app, smart reminders app, iOS tracker app, Android tracker app"
-    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f5f9f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1614" media="(prefers-color-scheme: dark)" />
+    {smartBannerAppId && <meta name="apple-itunes-app" content={`app-id=${smartBannerAppId}`} />}
 
-    <!-- Mobile App Smart Banners -->
-    <meta name="apple-itunes-app" content="app-id=0000000000, app-argument=lastlogged://open" />
-    <meta name="google-play-app" content="app-id=com.pearsonmedia.lastlogged" />
-
-    <!-- Theme & Branding -->
-    <meta name="theme-color" content="#4f46e5" />
-    <meta name="msapplication-TileColor" content="#4f46e5" />
-    <meta name="application-name" content="Last Logged" />
-    <meta name="apple-mobile-web-app-title" content="Last Logged" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-
-    <!-- Open Graph / Facebook -->
-    <meta property="og:type" content={pageType} />
-    <meta property="og:url" content={canonicalURL} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:url" content={canonical} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={new URL(ogImage, Astro.site).href} />
+    <meta property="og:image" content={image} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Last Logged — Track recurring life events with one-tap logging" />
-    <meta property="og:site_name" content={siteName} />
-    <meta property="og:locale" content="en_US" />
-
-    <!-- Twitter -->
+    <meta property="og:image:alt" content={imageAlt} />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:url" content={canonicalURL} />
-    <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={new URL(ogImage, Astro.site).href} />
 
-    <!-- JSON-LD Structured Data -->
-    <script type="application/ld+json" set:html={JSON.stringify(appJsonLd)} />
-    <script type="application/ld+json" set:html={JSON.stringify(orgJsonLd)} />
-    {breadcrumbJsonLd && (
-      <script type="application/ld+json" set:html={JSON.stringify(breadcrumbJsonLd)} />
-    )}
-    {faqJsonLd && (
-      <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd)} />
-    )}
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
 
-    <!-- Favicon -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
+    {structured.map((data) => (
+      <script is:inline type="application/ld+json" set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
+    ))}
   </head>
   <body>
-    <slot />
+    <a class="skip-link" href="#main">Skip to content</a>
+    <SiteHeader />
+    <main id="main" tabindex="-1"><slot /></main>
+    <SiteFooter />
   </body>
 </html>
 
-<style is:global>
-  :root {
-    --color-bg: #ffffff;
-    --color-bg-alt: #f8f9fa;
-    --color-text: #1a1a2e;
-    --color-text-muted: #6b7280;
-    --color-primary: #4f46e5;
-    --color-primary-dark: #4338ca;
-    --color-accent: #10b981;
-    --color-border: #e5e7eb;
-    --max-width: 1120px;
-  }
-
-  *,
-  *::before,
-  *::after {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-  }
-
-  html {
-    scroll-behavior: smooth;
-  }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-      'Helvetica Neue', Arial, sans-serif;
-    color: var(--color-text);
-    background: var(--color-bg);
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  a {
-    color: var(--color-primary);
-    text-decoration: none;
-  }
-
-  a:hover {
-    text-decoration: underline;
-  }
-
-  img {
-    max-width: 100%;
-    height: auto;
+<style>
+  main:focus {
+    outline: none;
   }
 </style>

@@ -1,0 +1,36 @@
+---
+/** A short, single-message page body: not found, launch status. */
+import Container from './Container.astro';
+
+interface Props {
+  heading: string;
+}
+---
+
+<Container>
+  <div class="notice">
+    <h1>{Astro.props.heading}</h1>
+    <slot />
+  </div>
+</Container>
+
+<style>
+  .notice {
+    min-height: 60vh;
+    padding-block: clamp(4rem, 12vh, 8rem);
+  }
+
+  h1 {
+    max-width: 15ch;
+    font-size: clamp(2.75rem, 7vw, 5rem);
+    line-height: 1;
+    letter-spacing: -0.025em;
+  }
+
+  .notice :global(p) {
+    margin-top: 1.25rem;
+    max-width: 52ch;
+    color: var(--ink-2);
+    font-size: 1.1875rem;
+  }
+</style>

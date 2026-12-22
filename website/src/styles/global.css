@@ -1,0 +1,260 @@
+@font-face {
+  font-family: 'Gabarito';
+  src: url('@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2')
+    format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --font-display: 'Gabarito', 'Trebuchet MS', sans-serif;
+  --font-text: 'Atkinson Hyperlegible Next', 'Verdana', sans-serif;
+
+  --paper: #f5f9f7;
+  --surface: #ffffff;
+  --tint: #e3f0ec;
+  --ink: #10231f;
+  --ink-2: #43605a;
+  --line: #cfdeda;
+  --teal: #1a8a7a;
+  --teal-text: #0f5f55;
+  --action: #0f5f55;
+  --action-hover: #0b4a42;
+  --on-action: #ffffff;
+
+  /* The full-strength brand area behind the hero and the closing section. */
+  --field: #0f5f55;
+  --on-field: #ffffff;
+  --on-field-2: #cfe8e2;
+
+  /* Status. Always shown with an icon or a word as well. */
+  --ok: #1f7040;
+  --soon: #855300;
+  --over: #b3261e;
+
+  --focus: #0f5f55;
+
+  --max-width: 1120px;
+  --gutter: clamp(1.25rem, 5vw, 2.5rem);
+  --header-height: 4.25rem;
+  --section: clamp(4.5rem, 8vw, 7rem);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0b1614;
+    --surface: #13211e;
+    --tint: #142b27;
+    --ink: #e6f1ee;
+    --ink-2: #a5beb7;
+    --line: #27403b;
+    --teal: #5cc9b8;
+    --teal-text: #5cc9b8;
+    --action: #5cc9b8;
+    --action-hover: #83d8cb;
+    --on-action: #06201c;
+    --field: #0d3f39;
+    --on-field-2: #b9d9d2;
+    --ok: #74cf93;
+    --soon: #efbd55;
+    --over: #ff9a90;
+    --focus: #5cc9b8;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-padding-top: calc(var(--header-height) + 1rem);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-text);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+main {
+  flex: 1;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.5rem, 6vw, 4rem);
+  font-weight: 700;
+}
+
+h2 {
+  font-size: clamp(1.875rem, 4vw, 2.75rem);
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+p,
+dd,
+li {
+  text-wrap: pretty;
+}
+
+p {
+  max-width: 57ch;
+}
+
+ul[role='list'] {
+  list-style: none;
+}
+
+a {
+  color: var(--teal-text);
+  text-underline-offset: 0.18em;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.field {
+  --focus: #ffffff;
+  background: var(--field);
+  color: var(--on-field);
+}
+
+.icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.125em;
+}
+
+.lede {
+  font-size: clamp(1.125rem, 2vw, 1.3125rem);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--gutter);
+  top: -6rem;
+  z-index: 20;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0 0 0.75rem 0.75rem;
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Long-form text: privacy, terms and anything else that is mostly reading. */
+.prose {
+  max-width: 56ch;
+  padding-block: clamp(3rem, 7vw, 5rem);
+}
+
+.prose h1 {
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+}
+
+.prose h2 {
+  margin-top: 3rem;
+  margin-bottom: 0.75rem;
+  font-size: 1.625rem;
+}
+
+.prose h3 {
+  margin-top: 1.75rem;
+  margin-bottom: 0.4rem;
+}
+
+.prose p + p {
+  margin-top: 1rem;
+}
+
+.prose ul {
+  margin-block: 0.75rem 1rem;
+  padding-left: 1.25rem;
+}
+
+.prose li + li {
+  margin-top: 0.4rem;
+}
+
+.prose li::marker {
+  color: var(--teal);
+}
+
+.prose .updated {
+  margin-block: 0.75rem 2rem;
+  color: var(--ink-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
