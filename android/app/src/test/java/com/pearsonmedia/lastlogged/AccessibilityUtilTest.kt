@@ -20,7 +20,7 @@ class AccessibilityUtilTest {
         ApplicationProvider.getApplicationContext<Context>().resources,
         TrackerItem(
             id = "id",
-            name = "HVAC filter",
+            name = "HVAC Filter",
             lastCompletedAt = daysAgo?.let { now - it * 86_400_000L },
             reminderIntervalDays = interval
         ),
@@ -29,10 +29,10 @@ class AccessibilityUtilTest {
 
     @Test
     fun `a row says its name, when it was last done and whether it's due`() {
-        assertEquals("HVAC filter. Last logged: 1 day ago. Due in 29 days.", describe(1, 30))
-        assertEquals("HVAC filter. Last logged: 34 days ago. 4 days overdue.", describe(34, 30))
-        assertEquals("HVAC filter. Last logged: 3 days ago. No reminder.", describe(3, null))
-        assertEquals("HVAC filter. Not logged yet. Due for its first log.", describe(null, 30))
+        assertEquals("HVAC Filter. Last logged: 1 day ago. Due in 29 days.", describe(1, 30))
+        assertEquals("HVAC Filter. Last logged: 34 days ago. 4 days overdue.", describe(34, 30))
+        assertEquals("HVAC Filter. Last logged: 3 days ago. No reminder.", describe(3, null))
+        assertEquals("HVAC Filter. Not logged yet. Due for its first log.", describe(null, 30))
     }
 
     @Test

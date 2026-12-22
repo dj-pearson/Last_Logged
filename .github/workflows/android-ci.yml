@@ -7,16 +7,20 @@ on:
       - 'android/**'
       # The wire-format test reads the migrations.
       - 'supabase/migrations/**'
-      # Cases both apps' statistics must pass.
+      # Read by tests that compare the two apps.
       - 'LastLoggedTests/stats-vectors.json'
+      - 'LastLoggedTests/data-file-sample.json'
+      - 'LastLogged/Utilities/CategoryTemplates.swift'
       - '.github/workflows/android-ci.yml'
   pull_request:
     paths:
       - 'android/**'
       # The wire-format test reads the migrations.
       - 'supabase/migrations/**'
-      # Cases both apps' statistics must pass.
+      # Read by tests that compare the two apps.
       - 'LastLoggedTests/stats-vectors.json'
+      - 'LastLoggedTests/data-file-sample.json'
+      - 'LastLogged/Utilities/CategoryTemplates.swift'
       - '.github/workflows/android-ci.yml'
   workflow_dispatch:
 

@@ -42,10 +42,17 @@ object TimeFormatUtil {
     fun urgencyLevel(item: TrackerItem, now: Long = AppClock.now()): UrgencyLevel =
         urgencyLevel(item.lastCompletedAt, item.reminderIntervalDays, now)
 
+    /** The share of the interval after which a tracker counts as due soon. */
+    const val DUE_SOON_FROM = 0.75
+
+    private const val DAY_MS = 86_400_000.0
+
     /**
-     * Counts calendar days, like [ReminderPlan], so a tracker is due here on the day its
-     * notification arrives. Never logged counts as due at once, as on iOS, though the first
-     * notification waits one interval from the day it was created.
+     * The rule in docs/platform-contract.md, worked out as `DueStatus.swift` does: due once the
+     * whole interval has passed, due soon from three quarters of it. It's also due soon for all
+     * of the calendar day it falls due, because [status] says "Due today" then. Never logged
+     * counts as due at once, though the first notification waits one interval from the day the
+     * tracker was created.
      */
     fun urgencyLevel(
         lastCompletedAt: Long?,
@@ -53,11 +60,13 @@ object TimeFormatUtil {
         now: Long = AppClock.now(),
         zone: ZoneId = ZoneId.systemDefault()
     ): UrgencyLevel {
-        if (reminderIntervalDays == null) return UrgencyLevel.NONE
-        val daysLeft = daysUntilDue(lastCompletedAt, reminderIntervalDays, now, zone) ?: return UrgencyLevel.OVERDUE
+        if (reminderIntervalDays == null || reminderIntervalDays <= 0) return UrgencyLevel.NONE
+        if (lastCompletedAt == null) return UrgencyLevel.OVERDUE
+        val daysLeft = daysUntilDue(lastCompletedAt, reminderIntervalDays, now, zone)
+        val elapsed = (now - lastCompletedAt) / (reminderIntervalDays * DAY_MS)
         return when {
-            daysLeft <= 0 -> UrgencyLevel.OVERDUE
-            reminderIntervalDays - daysLeft >= reminderIntervalDays * 0.8 -> UrgencyLevel.DUE_SOON
+            daysLeft < 0 || elapsed >= 1 -> UrgencyLevel.OVERDUE
+            daysLeft == 0 || elapsed >= DUE_SOON_FROM -> UrgencyLevel.DUE_SOON
             else -> UrgencyLevel.GOOD
         }
     }
@@ -74,8 +83,8 @@ object TimeFormatUtil {
         zone: ZoneId = ZoneId.systemDefault()
     ): String {
         if (reminderIntervalDays == null) return resources.getString(R.string.no_reminder)
+        if (lastCompletedAt == null) return resources.getString(R.string.status_first_log)
         val daysLeft = daysUntilDue(lastCompletedAt, reminderIntervalDays, now, zone)
-            ?: return resources.getString(R.string.status_first_log)
         return when {
             daysLeft < 0 -> resources.getQuantityString(R.plurals.status_overdue, -daysLeft, -daysLeft)
             daysLeft == 0 -> resources.getString(R.string.status_due_today)
@@ -84,9 +93,8 @@ object TimeFormatUtil {
         }
     }
 
-    /** Negative once it's overdue, null if it was never logged. */
-    private fun daysUntilDue(lastCompletedAt: Long?, interval: Int, now: Long, zone: ZoneId): Int? {
-        if (lastCompletedAt == null) return null
+    /** In calendar days, like [ReminderPlan]. Negative once it's overdue. */
+    private fun daysUntilDue(lastCompletedAt: Long, interval: Int, now: Long, zone: ZoneId): Int {
         val daysSince = ChronoUnit.DAYS.between(dateOf(lastCompletedAt, zone), dateOf(now, zone))
         return (interval - daysSince).toInt()
     }

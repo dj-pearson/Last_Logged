@@ -39,14 +39,14 @@ object CategoryTemplates {
         "Home Maintenance" -> listOf(
             TrackerTemplate("HVAC Filter", "fan.fill", 90),
             TrackerTemplate("Smoke Detector Batteries", "flame.fill", 180),
-            TrackerTemplate("Gutter Cleaning", "house.fill", 180),
-            TrackerTemplate("Dryer Vent Cleaning", "wind", 365),
-            TrackerTemplate("Water Heater Flush", "drop.fill", 365)
+            TrackerTemplate("Gutter Cleaning", "drop.fill", 180),
+            TrackerTemplate("Water Heater Flush", "drop.fill", 365),
+            TrackerTemplate("Dryer Vent Cleaning", "wind", 365)
         )
         "Health & Wellness" -> listOf(
-            TrackerTemplate("Dental Checkup", "heart.text.square.fill", 180),
+            TrackerTemplate("Dental Cleaning", "heart.text.square.fill", 180),
+            TrackerTemplate("Annual Physical", "stethoscope", 365),
             TrackerTemplate("Eye Exam", "eye.fill", 365),
-            TrackerTemplate("Physical Exam", "stethoscope", 365),
             TrackerTemplate("Flu Shot", "cross.case.fill", 365)
         )
         "Car Care" -> listOf(
@@ -57,19 +57,19 @@ object CategoryTemplates {
         )
         "Personal Care" -> listOf(
             TrackerTemplate("Haircut", "scissors", 42),
-            TrackerTemplate("Toothbrush Replacement", "sparkles", 90),
-            TrackerTemplate("Contact Lens Replacement", "eye.fill", 30)
+            TrackerTemplate("Deep Clean House", "sparkles", 30),
+            TrackerTemplate("Wash Bedding", "bed.double.fill", 14)
         )
         "Social & Family" -> listOf(
-            TrackerTemplate("Call Parents", "phone.fill", 7),
-            TrackerTemplate("Date Night", "fork.knife", 14),
-            TrackerTemplate("Friend Hangout", "person.2.fill", 30)
+            TrackerTemplate("Call Parents", "phone.fill", 14),
+            TrackerTemplate("Call Close Friend", "phone.fill", 30),
+            TrackerTemplate("Date Night", "heart.fill", 14)
         )
         "Pet Care" -> listOf(
-            TrackerTemplate("Vet Checkup", "stethoscope", 365),
             TrackerTemplate("Flea/Tick Treatment", "pawprint.fill", 30),
-            TrackerTemplate("Nail Trimming", "scissors", 30),
-            TrackerTemplate("Heartworm Prevention", "pills.fill", 30)
+            TrackerTemplate("Heartworm Medication", "pills.fill", 30),
+            TrackerTemplate("Vet Checkup", "stethoscope", 365),
+            TrackerTemplate("Grooming", "scissors", 60)
         )
         else -> emptyList()
     }

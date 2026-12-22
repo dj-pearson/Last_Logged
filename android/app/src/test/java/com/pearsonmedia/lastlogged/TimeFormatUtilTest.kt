@@ -25,8 +25,8 @@ class TimeFormatUtilTest {
     private fun level(ago: Long?, every: Int?, zone: ZoneId = utc) =
         TimeFormatUtil.urgencyLevel(ago?.let { now - it }, every, now, zone)
 
-    private fun status(ago: Long?, every: Int?) =
-        TimeFormatUtil.status(resources, ago?.let { now - it }, every, now, utc)
+    private fun status(ago: Long?, every: Int?, zone: ZoneId = utc) =
+        TimeFormatUtil.status(resources, ago?.let { now - it }, every, now, zone)
 
     @Test
     fun `elapsed time picks the unit people would use`() {
@@ -45,10 +45,12 @@ class TimeFormatUtilTest {
     @Test
     fun `urgency goes from good to due soon to overdue`() {
         assertEquals(UrgencyLevel.GOOD, level(day, 30))
-        assertEquals(UrgencyLevel.GOOD, level(23 * day, 30))
-        assertEquals("80 percent of the interval", UrgencyLevel.DUE_SOON, level(24 * day, 30))
+        val threeQuarters = 22 * day + 12 * hour
+        assertEquals(UrgencyLevel.GOOD, level(threeQuarters - 1, 30))
+        assertEquals("75 percent of the interval", UrgencyLevel.DUE_SOON, level(threeQuarters, 30))
         assertEquals(UrgencyLevel.DUE_SOON, level(29 * day, 30))
-        assertEquals(UrgencyLevel.OVERDUE, level(30 * day, 30))
+        assertEquals(UrgencyLevel.DUE_SOON, level(30 * day - 1, 30))
+        assertEquals("100 percent of the interval", UrgencyLevel.OVERDUE, level(30 * day, 30))
         assertEquals(UrgencyLevel.OVERDUE, level(40 * day, 30))
     }
 
@@ -62,8 +64,22 @@ class TimeFormatUtilTest {
     @Test
     fun `days are counted on the phone's calendar`() {
         // 22 hours ago was yesterday in UTC, and still the same day in Honolulu (23:30 back to 01:30).
-        assertEquals(UrgencyLevel.OVERDUE, level(22 * hour, 1))
-        assertEquals(UrgencyLevel.GOOD, level(22 * hour, 1, ZoneId.of("Pacific/Honolulu")))
+        assertEquals("Due today", status(22 * hour, 1))
+        assertEquals("Due tomorrow", status(22 * hour, 1, ZoneId.of("Pacific/Honolulu")))
+    }
+
+    @Test
+    fun `the color never disagrees with the words`() {
+        // Logged at 23:30 the day before yesterday, so 34 hours of a 2-day interval: 71 percent.
+        assertEquals("Due today", status(34 * hour, 2))
+        assertEquals("the day it falls due", UrgencyLevel.DUE_SOON, level(34 * hour, 2))
+        // Logged at 23:30 three days ago: the due day is over before 48 hours are.
+        val fiveInTheMorning = now - 270 * minute
+        val last = fiveInTheMorning - (2 * day + 5 * hour + 30 * minute)
+        assertEquals("1 day overdue", TimeFormatUtil.status(resources, last, 2, fiveInTheMorning, utc))
+        assertEquals(UrgencyLevel.OVERDUE, TimeFormatUtil.urgencyLevel(last, 2, fiveInTheMorning, utc))
+        assertEquals("Due today", TimeFormatUtil.status(resources, fiveInTheMorning - 6 * hour, 1, fiveInTheMorning, utc))
+        assertEquals(UrgencyLevel.DUE_SOON, TimeFormatUtil.urgencyLevel(fiveInTheMorning - 6 * hour, 1, fiveInTheMorning, utc))
     }
 
     @Test

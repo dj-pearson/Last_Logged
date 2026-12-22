@@ -138,7 +138,7 @@ class AccessibilityTest {
     }
 
     private fun checkDetail() {
-        val viewModel = app.detail(app.seedHousehold().getValue("Oil change").id)
+        val viewModel = app.detail(app.seedHousehold().getValue("Oil Change").id)
         check { TrackerDetailScreen({}, {}, {}, {}, viewModel) }
     }
 
@@ -153,7 +153,7 @@ class AccessibilityTest {
 
     @Test fun iconPicker() = check { IconPicker("scissors", {}) }
 
-    @Test fun logForm() = check { LogForm("Oil change") { _, _ -> } }
+    @Test fun logForm() = check { LogForm("Oil Change") { _, _ -> } }
 
     @Test fun settings() {
         app.signIn("sam@example.com")
@@ -205,7 +205,7 @@ class AccessibilityTest {
         val viewModel = app.home()
         var edited: String? = null
         show { HomeScreen(HomeNavigation(toEdit = { edited = it }), viewModel = viewModel) }
-        val row = compose.onNodeWithContentDescription("Oil change. Last logged: 3 months ago. 4 days overdue.")
+        val row = compose.onNodeWithContentDescription("Oil Change. Last logged: 3 months ago. 4 days overdue.")
         val actions = row.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertEquals(listOf("Log now", "Log with a date or note", "Edit", "Archive"), actions.map { it.label })
         compose.runOnIdle { actions.single { it.label == "Edit" }.action() }
@@ -213,7 +213,7 @@ class AccessibilityTest {
 
         compose.runOnIdle { actions.single { it.label == "Archive" }.action() }
         settle()
-        compose.onNodeWithText("Oil change archived").assertIsDisplayed()
+        compose.onNodeWithText("Oil Change archived").assertIsDisplayed()
         compose.onNodeWithText("Undo").performClick()
         settle()
         row.assertIsDisplayed()
@@ -225,8 +225,8 @@ class AccessibilityTest {
         app.seedHousehold()
         val viewModel = app.home()
         show { HomeScreen(HomeNavigation(), viewModel = viewModel) }
-        compose.onNodeWithContentDescription("Log Oil change now").assertIsDisplayed()
-        compose.onNodeWithContentDescription("More actions for Oil change").performClick()
+        compose.onNodeWithContentDescription("Log Oil Change now").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More actions for Oil Change").performClick()
         for (action in listOf("Log with a date or note", "Edit", "Archive")) {
             compose.onNodeWithText(action).assertIsDisplayed()
         }
@@ -241,7 +241,7 @@ class AccessibilityTest {
         compose.onNodeWithText("Due").performClick()
         compose.onNodeWithText("Due").assertIsSelected()
         compose.onNode(hasContentDescription("Haircut.", substring = true)).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Log Oil change now").performClick()
+        compose.onNodeWithContentDescription("Log Oil Change now").performClick()
         settle()
         // Material's Snackbar is the live region that announces it.
         compose.onNode(hasText("Logged!")).assertExists()
@@ -275,13 +275,13 @@ class AccessibilityTest {
         val trackers = app.seedHousehold()
         app.signIn("sam@example.com")
         val home = app.home()
-        val detail = app.detail(trackers.getValue("Oil change").id)
+        val detail = app.detail(trackers.getValue("Oil Change").id)
         val form = app.form(trackers.getValue("Haircut").id)
         val settings = app.settings()
         val paywall = app.paywall()
         val signIn = app.auth()
         val screens: List<Pair<String, @Composable () -> Unit>> = listOf(
-            "Log Water the ficus now" to { HomeScreen(HomeNavigation(), viewModel = home) },
+            "Log Water the Ficus now" to { HomeScreen(HomeNavigation(), viewModel = home) },
             "Mon, Dec 8" to { TrackerDetailScreen({}, {}, {}, {}, detail) },
             "Months" to { AddTrackerScreen({}, {}, viewModel = form) },
             "Open source licenses" to { SettingsScreen(SettingsNavigation(), settings) },

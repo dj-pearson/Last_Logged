@@ -125,7 +125,7 @@ class AppFixture(val now: Long = Instant.parse("2026-12-14T09:30:00Z").toEpochMi
 
     fun auth() = AuthViewModel(supabase, mockk(relaxed = true), mockk(relaxed = true), context)
 
-    /** What Google Play might answer. The prices are made up. */
+    /** What Google Play answers, at the list prices in docs/platform-contract.md. */
     fun paywall(plans: PlansState = examplePlans): PaywallViewModel {
         val service = mockk<RevenueCatService>(relaxed = true) {
             every { this@mockk.plans } returns MutableStateFlow(plans)
@@ -146,15 +146,15 @@ class AppFixture(val now: Long = Instant.parse("2026-12-14T09:30:00Z").toEpochMi
             return repository.getItemById(item.id)!!
         }
         val items = listOf(
-            add("Oil change", "Car Care", "oilcan.fill", 90, 94, 186, 275, 371),
+            add("Oil Change", "Car Care", "oilcan.fill", 90, 94, 186, 275, 371),
             add("Haircut", "Personal Care", "scissors", 42, 38, 81, 120),
-            add("HVAC filter", "Home Maintenance", "fan.fill", 90, 61, 152),
-            add("Dental checkup", "Health & Wellness", "heart.text.square.fill", 180, 203, 391),
-            add("Call Mom", "Social & Family", "phone.fill", 7, 7, 12, 20, 26),
-            add("Flea treatment", "Pet Care", "pawprint.fill", 30, 11, 42, 71),
-            add("Smoke detector batteries", "Home Maintenance", "flame.fill", 180),
-            add("Water the ficus", "Home Maintenance", "leaf.fill", null, 3, 9, 14, 22),
-            add("Tire rotation", "Car Care", "wrench.fill", 180, 94, 275)
+            add("HVAC Filter", "Home Maintenance", "fan.fill", 90, 61, 152),
+            add("Dental Cleaning", "Health & Wellness", "heart.text.square.fill", 180, 203, 391),
+            add("Call Parents", "Social & Family", "phone.fill", 7, 7, 12, 20, 26),
+            add("Flea/Tick Treatment", "Pet Care", "pawprint.fill", 30, 11, 42, 71),
+            add("Smoke Detector Batteries", "Home Maintenance", "flame.fill", 180),
+            add("Water the Ficus", "Home Maintenance", "leaf.fill", null, 3, 9, 14, 22),
+            add("Tire Rotation", "Car Care", "tire.fill", 180, 94, 275)
         )
         val oil = items.first()
         repository.getLogsForTracker(oil.id).first().let { logs ->
@@ -170,13 +170,18 @@ class AppFixture(val now: Long = Instant.parse("2026-12-14T09:30:00Z").toEpochMi
 
         val examplePlans = PlansState.Ready(
             listOf(
-                PackageInfo(
-                    "a", "premium_annual", PlanPeriod.ANNUAL, "", "$19.99", "", "$1.66",
-                    IntroOffer.FreeTrial(OfferPeriod(7, PeriodUnit.DAY))
-                ),
-                PackageInfo("m", "premium_monthly", PlanPeriod.MONTHLY, "", "$2.99", ""),
-                PackageInfo("l", "lifetime", PlanPeriod.LIFETIME, "", "$49.99", "")
+                PackageInfo("a", "premium_annual", PlanPeriod.ANNUAL, "", "$24.99", "", "$2.08"),
+                PackageInfo("m", "premium_monthly", PlanPeriod.MONTHLY, "", "$3.99", ""),
+                PackageInfo("l", "lifetime", PlanPeriod.LIFETIME, "", "$59.99", "")
             )
+        )
+
+        /** The same with a free trial on the annual plan, which the app only shows when Play offers one. */
+        val trialPlans = PlansState.Ready(
+            examplePlans.plans.map {
+                if (it.period != PlanPeriod.ANNUAL) it
+                else it.copy(intro = IntroOffer.FreeTrial(OfferPeriod(7, PeriodUnit.DAY)))
+            }
         )
     }
 }

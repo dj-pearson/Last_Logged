@@ -28,6 +28,13 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.Assert.assertEquals
+import android.widget.RemoteViews
+import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
+import com.pearsonmedia.lastlogged.ui.theme.LightColors
+import com.pearsonmedia.lastlogged.ui.theme.urgencyColors
+import com.pearsonmedia.lastlogged.util.TimeFormatUtil.UrgencyLevel
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -53,15 +60,47 @@ class WidgetScreenshotTest {
 
     @Test @Config(qualifiers = "+night") fun dark() = compare("widget_dark")
 
-    private fun compare(name: String) {
+    /** The widget's own row, not just the rule it shares with the app. Every size draws this row. */
+    @Test
+    fun `a row turns due soon at three quarters of the interval and due at all of it`() {
+        val interval = 30 * AppFixture.DAY
+        val dueSoon = interval * 3 / 4
+        val expected = listOf(
+            dueSoon - 1 to UrgencyLevel.GOOD,
+            dueSoon to UrgencyLevel.DUE_SOON,
+            interval - 1 to UrgencyLevel.DUE_SOON,
+            interval to UrgencyLevel.OVERDUE
+        )
+        val colors = urgencyColors(LightColors, dark = false)
+        for ((age, level) in expected) {
+            val views = small(WidgetTrackerItem("oil", "Oil Change", now - age, 30))
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    val status = texts(views.apply(activity, FrameLayout(activity))).last()
+                    assertEquals(status.text.toString(), colors.of(level).toArgb(), status.currentTextColor)
+                }
+            }
+        }
+    }
+
+    private fun small(item: WidgetTrackerItem): RemoteViews {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val item = WidgetTrackerItem("oil", "Oil Change", now - 94 * AppFixture.DAY, 90)
         val widget = object : GlanceAppWidget() {
             override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
                 GlanceTheme(WidgetColors) { WidgetContent(context, WidgetLayout.SMALL, false, listOf(item)) }
             }
         }
-        val views = runBlocking { widget.compose(context, size = DpSize(150.dp, 150.dp)) }
+        return runBlocking { widget.compose(context, size = DpSize(150.dp, 150.dp)) }
+    }
+
+    private fun texts(view: View): List<TextView> = when (view) {
+        is TextView -> listOf(view)
+        is ViewGroup -> List(view.childCount) { view.getChildAt(it) }.flatMap(::texts)
+        else -> emptyList()
+    }
+
+    private fun compare(name: String) {
+        val views = small(WidgetTrackerItem("oil", "Oil Change", now - 94 * AppFixture.DAY, 90))
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val side = (150 * activity.resources.displayMetrics.density).toInt()

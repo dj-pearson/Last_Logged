@@ -17,6 +17,11 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.pearsonmedia.lastlogged.AppFixture
+import com.pearsonmedia.lastlogged.repoFile
+import com.pearsonmedia.lastlogged.service.PlansState
+import com.pearsonmedia.lastlogged.ui.settings.ImportDialog
+import com.pearsonmedia.lastlogged.ui.settings.ImportPrompt
+import com.pearsonmedia.lastlogged.util.ExportDocument
 import com.pearsonmedia.lastlogged.ui.archived.ArchivedScreen
 import com.pearsonmedia.lastlogged.ui.auth.AuthScreen
 import com.pearsonmedia.lastlogged.ui.categories.CategoriesScreen
@@ -123,7 +128,7 @@ class ScreenshotTest {
         show { HomeScreen(HomeNavigation(), viewModel = viewModel) }
     }
 
-    private fun showDetail(tracker: String = "Oil change") {
+    private fun showDetail(tracker: String = "Oil Change") {
         val viewModel = app.detail(app.seedHousehold().getValue(tracker).id)
         show { TrackerDetailScreen({}, {}, {}, {}, viewModel) }
     }
@@ -139,8 +144,8 @@ class ScreenshotTest {
         show { SettingsScreen(SettingsNavigation(), viewModel) }
     }
 
-    private fun showPaywall() {
-        val viewModel = app.paywall()
+    private fun showPaywall(plans: PlansState = AppFixture.examplePlans) {
+        val viewModel = app.paywall(plans)
         show { PaywallScreen({}, viewModel = viewModel) }
     }
 
@@ -191,6 +196,8 @@ class ScreenshotTest {
 
     @Test fun paywallLargeText() { largeText(); showPaywall(); shoot("paywall_large_text") }
 
+    @Test fun paywallTrial() { showPaywall(AppFixture.trialPlans); shoot("paywall_trial") }
+
     @Test fun onboarding() { showOnboarding(); shoot("onboarding_light") }
 
     @Test @Config(qualifiers = "+night") fun onboardingDark() { showOnboarding(); shoot("onboarding_dark") }
@@ -217,7 +224,7 @@ class ScreenshotTest {
     }
 
     @Test fun archived() {
-        val item = app.seedHousehold().getValue("Tire rotation")
+        val item = app.seedHousehold().getValue("Tire Rotation")
         kotlinx.coroutines.runBlocking { app.repository.archiveItem(item.id) }
         val viewModel = app.archived()
         show { ArchivedScreen({}, {}, {}, viewModel) }
@@ -251,7 +258,7 @@ class ScreenshotTest {
     @Test fun logForm() {
         show {
             LogForm(
-                "Oil change",
+                "Oil Change",
                 CompletionLog(
                     id = "log", trackerItemId = "oil", completedAt = app.now - 94 * AppFixture.DAY,
                     notes = "5W-30 full synthetic, 48,210 miles"
@@ -265,6 +272,12 @@ class ScreenshotTest {
     @Test fun clearData() {
         show { ClearDataDialog(ClearPrompt(9, 34, syncs = true), {}, {}, {}) }
         shootWindows("clear_data_light")
+    }
+
+    @Test fun importData() {
+        val document = ExportDocument.read(repoFile("LastLoggedTests/data-file-sample.json").readText())
+        show { ImportDialog(ImportPrompt(document, 3, 3), {}, {}) }
+        shootWindows("import_data_light")
     }
 
     @Test @Config(qualifiers = TABLET) fun homeTablet() { showListAndDetail(); shoot("home_tablet") }
@@ -301,7 +314,7 @@ class ScreenshotTest {
                 }
             ) { open, selected -> HomeScreen(HomeNavigation(toDetail = open), selectedId = selected, viewModel = home) }
         }
-        compose.onNodeWithContentDescription("Oil change.", substring = true).performClick()
+        compose.onNodeWithContentDescription("Oil Change.", substring = true).performClick()
         settle()
     }
 
