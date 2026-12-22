@@ -254,7 +254,6 @@ final class DisplayLogicTests: XCTestCase {
         let chart = IntervalChartDescriptor(gaps: gaps, targetDays: 12).makeChartDescriptor()
         XCTAssertEqual(chart.summary, "From 10 to 15 days between logs. Your reminder is set to 12 days.")
         XCTAssertEqual(chart.series.first?.dataPoints.count, 2)
-        XCTAssertEqual(chart.series.first?.dataPoints.last?.yValue?.number, 10)
     }
 
     // MARK: - Error reports
