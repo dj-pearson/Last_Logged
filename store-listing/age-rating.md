@@ -1,59 +1,33 @@
 # Age rating
 
-Last Logged has no user-generated public content, no ads, no in-app chat,
-no violence, and no mature themes. Expected ratings: **4+ (iOS) / Everyone (Android)**.
+Expected result: **4+** on the App Store, **Everyone** on Google Play. The app has no public content, chat, ads or web browser.
 
-## App Store — Age Rating questionnaire
+## App Store
 
-All **None** / **No** for:
+| Section | Answers |
+|---|---|
+| In-app controls: parental controls, age assurance | No |
+| Capabilities: unrestricted web access, user-generated content, messaging and chat, advertising | No. Trackers and notes are visible to their owner only |
+| Mature themes: profanity, horror, alcohol, tobacco or drugs | None |
+| Medical or treatment information; health or wellness topics | None / No. People can name a tracker "Dentist", but the app gives no health information or advice |
+| Sexuality, nudity, suggestive themes | None |
+| Violence, guns or other weapons | None |
+| Simulated gambling, contests, gambling, loot boxes | None / No |
 
-- Cartoon or Fantasy Violence
-- Realistic Violence
-- Prolonged Graphic or Sadistic Realistic Violence
-- Profanity or Crude Humor
-- Mature / Suggestive Themes
-- Horror / Fear Themes
-- Medical / Treatment Information
-- Alcohol, Tobacco, or Drug Use or References
-- Simulated Gambling
-- Sexual Content or Nudity
-- Graphic Sexual Content and Nudity
-- Contests
-- Unrestricted Web Access
-- Gambling
-- User-Generated Content
-- Messaging Features
+Not made for kids: leave the Kids category off.
 
-Answer **Yes / Infrequent** for:
+## Google Play
 
-- **None** — nothing applies
+The IARC questionnaire, category *Utility, productivity, communication or other*:
 
-Expected rating: **4+**
+| Question | Answer |
+|---|---|
+| Violence, sexuality, language, controlled substances, gambling | No |
+| Do users interact or exchange content with each other? | No |
+| Is user-provided content shared with others? | No |
+| Is the user's location shared with others? | No |
+| Can users buy digital goods? | Yes: a subscription and a one-time purchase |
+| Web browser or search engine? | No |
 
-## Play Store — Content rating questionnaire (IARC)
-
-- Violence → No
-- Sex → No
-- Language → No
-- Controlled substances → No
-- Gambling → No
-- Miscellaneous → No
-- Users interact with each other → **No** (the app has no social features)
-- Shares user-provided content → **No** (all data private to the user)
-- Shares user's location → **No**
-- Digital purchases → **Yes** (subscriptions + lifetime)
-
-Expected rating: **Everyone** (matches IARC rating for "Productivity app with IAP, no social, no sensitive content").
-
-## US state privacy / ads declarations
-
-- Ads: **None served inside the app.**
-- Third-party analytics: **TelemetryDeck (privacy-preserving, no device identifiers).**
-- Kids: App is not directed at children under 13. Marketed to adults who want
-  to track home / car / pet / personal maintenance. COPPA does not apply.
-
-## Release notes for reviewers
-
-> Last Logged is a recurring task tracker. There is no user-generated public
-> content, no chat, no social features, and no advertising. Subscriptions are
-> the only monetization, handled through Apple / Google billing via RevenueCat.
+Target audience and children: the app isn't directed at children and isn't designed to appeal to them. The minimum age is in the
+terms of service. If that ever changes, COPPA, the GDPR's rules for minors and Google's Families policy need a fresh look.

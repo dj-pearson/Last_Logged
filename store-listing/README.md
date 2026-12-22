@@ -1,21 +1,44 @@
-# Store listing assets
+# Store listings
 
-Single source of truth for App Store Connect + Play Console metadata.
+What goes into App Store Connect and Play Console, kept here so it's reviewed like code. Change it here first, then upload it.
 
-## Files
+| File | Contents |
+|---|---|
+| [app-store.md](app-store.md) | App Store text, URLs and review answers |
+| [play-store.md](play-store.md) | Play text, graphics and declarations |
+| [claims.md](claims.md) | Each thing the listings claim, and the code that makes it true |
+| [app-privacy.md](app-privacy.md) | App Privacy and Data safety answers |
+| [age-rating.md](age-rating.md) | Age rating answers |
+| [screenshots.md](screenshots.md) | What to capture, and in which sizes |
+| [whats-new.md](whats-new.md) | Release notes |
+| `graphics/` | Play icon and feature graphic, made by `scripts/make-store-graphics.mjs` |
 
-- `app-store.md` — App Store Connect metadata (description, keywords, support URL, etc.)
-- `play-store.md` — Play Console metadata (short + full description, tags)
-- `app-privacy.md` — App Privacy (App Store) + Data Safety (Play) answers, mapped to `PrivacyInfo.xcprivacy`
-- `age-rating.md` — Age-rating questionnaire answers for both stores
-- `whats-new.md` — Release notes templates
-- `screenshots.md` — Screenshot shot list + device matrix
+`scripts/check-store-listing.py` runs in CI. It checks the length limits, the graphics, that each claim's evidence still
+exists, that the plan facts match the table below, and that the privacy answers match `LastLogged/PrivacyInfo.xcprivacy`.
 
-## Principles
+## Plans
 
-- Copy lives here; upload happens in store consoles. When a wording question
-  comes up on review, change it here first and re-upload.
-- Keep App Store + Play text nearly identical so messaging is consistent. Any
-  differences are flagged with `# IOS-ONLY` / `# ANDROID-ONLY` comments.
-- When something here changes, confirm PrivacyInfo.xcprivacy + `AppSecrets` +
-  edge-function env vars are still aligned.
+The source is the *Plans* table in [docs/platform-contract.md](../docs/platform-contract.md). This copy has to match it.
+
+<!-- plans -->
+| | Free | Premium (monthly, annual, lifetime) |
+|---|---|---|
+| Active (non-archived) trackers | 5 | Unlimited |
+| History shown per tracker | Last 10 entries | Everything |
+| Widgets | Small | All sizes |
+| Reminders | Yes | Yes |
+| Cloud sync, with an account | Yes | Yes |
+| Data export | Yes | Yes |
+<!-- /plans -->
+
+List prices: $3.99 a month, $24.99 a year, $59.99 once.
+
+## Before submitting
+
+Only the owner can do these:
+
+- [ ] Screenshots from real builds, in the sizes in [screenshots.md](screenshots.md)
+- [ ] A review account, its password kept in the password manager and typed into the consoles
+- [ ] Legal review of the privacy policy and terms, then of the answers in [app-privacy.md](app-privacy.md)
+- [ ] Paid apps agreements, tax and bank details in both consoles
+- [ ] The support, privacy, terms and account deletion pages live on lastlogged.com

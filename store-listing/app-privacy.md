@@ -1,105 +1,85 @@
-# App Privacy (App Store) + Data Safety (Play) answers
+# Privacy answers
 
-These answers must match `LastLogged/PrivacyInfo.xcprivacy`. If that file
-changes, revisit this document.
+App Privacy (Apple) and Data safety (Google). They have to agree with each other, with `LastLogged/PrivacyInfo.xcprivacy`,
+with the privacy policy, and with what the code does. CI compares the first table with the manifest. The owner should have
+counsel read the policy and these answers before the first submission.
 
-## Data collection summary
+## What leaves the phone
 
-Last Logged collects the minimum data needed to make the app work and to
-process purchases. We don't sell data, we don't share it with advertising
-networks, and we don't fingerprint devices.
+| Data | When | Goes to |
+|---|---|---|
+| Email address, and a name if Apple or Google passes one on | Signing up | Our Supabase server |
+| Trackers, categories, notes and log dates | Signed in | Our Supabase server |
+| Push token and device name | Signed in with notifications allowed | Our Supabase server; Apple or Google delivers the message |
+| Account ID, or a random one without an account | Starting the app | RevenueCat |
+| Purchases | Buying or restoring | Apple or Google, RevenueCat, then only the plan name to our server |
+| IP address | Any request to our server, and sign-in attempts | Our server, for rate limits; see the policy for how long |
+| Which screens and actions were used | Using the app, unless turned off | TelemetryDeck, under a hashed ID |
+| Crashes and timing, with device model and OS version | A crash, and a sample of sessions | Sentry |
 
----
+Without an account, trackers and notes stay on the phone. Tracker names, notes and email addresses never go to TelemetryDeck
+or Sentry. Nothing is sold or used for ads, and nothing is combined with other companies' data, so the answer to *tracking* is no.
 
-## App Store — App Privacy questionnaire
+## Apple App Privacy
 
-### Data Types
+<!-- apple -->
+| Data type | Manifest key | Linked to the person | Purposes |
+|---|---|---|---|
+| Name | `Name` | Yes | App Functionality |
+| Email address | `EmailAddress` | Yes | App Functionality |
+| Other user content | `OtherUserContent` | Yes | App Functionality |
+| User ID | `UserID` | Yes | App Functionality |
+| Device ID | `DeviceID` | Yes | App Functionality |
+| Purchase history | `PurchaseHistory` | Yes | App Functionality |
+| Product interaction | `ProductInteraction` | No | Analytics |
+| Crash data | `CrashData` | No | App Functionality |
+| Performance data | `PerformanceData` | No | App Functionality |
+<!-- /apple -->
 
-**Contact Info → Email Address**
-- Collected: Yes
-- Linked to user: Yes
-- Used for tracking: No
-- Purposes: App Functionality (account creation + authentication)
+Used for tracking: **no** for every row. Tracking domains: none.
 
-**Identifiers → User ID**
-- Collected: Yes (Supabase auth UUID, internal user_id)
-- Linked to user: Yes
-- Used for tracking: No
-- Purposes: App Functionality
+The device ID is the push token. *Other user content* is tracker and category names and notes. Crash data isn't linked because
+the user is removed from every event before it's sent (`CrashReportingService`).
 
-**Purchases → Purchase History**
-- Collected: Yes (via RevenueCat — subscription + lifetime status only)
-- Linked to user: Yes
-- Used for tracking: No
-- Purposes: App Functionality
+## Google Play Data safety
 
-**Usage Data → Product Interaction**
-- Collected: Yes (tracker created, tracker logged, paywall shown/dismissed/converted — via TelemetryDeck, which does not use identifiers)
-- Linked to user: No
-- Used for tracking: No
-- Purposes: Analytics, App Functionality
+- Collects or shares user data: **yes**. All of it encrypted in transit: **yes**.
+- Account creation: email and password, and Google sign-in.
+- Users can ask for deletion: **yes**. Account deletion URL: `https://lastlogged.com/delete-account`.
+- Shared with third parties: **no** for every row. Google doesn't count service providers working for us as sharing.
+- Processed only in memory: **no** for every row.
 
-**Diagnostics → Crash Data**
-- Collected: Yes (Apple crash reports + Sentry)
-- Sentry is configured with `sendDefaultPii = false`, screenshots and view
-  hierarchies disabled, and a `beforeSend` hook that strips the user object,
-  server name, extras, request headers/cookies/bodies, and breadcrumb content.
-  Stack traces and device model only — no tracker names, notes, or emails.
-- Disabled entirely when no `SENTRY_DSN` is configured.
-- Linked to user: No
-- Used for tracking: No
-- Purposes: App Functionality
+*Optional* means people can use the app without giving it. Signing in is optional, and so is everything that depends on it.
 
-**Diagnostics → Performance Data**
-- Collected: Yes (TelemetryDeck aggregate signals only)
-- Linked to user: No
-- Used for tracking: No
-- Purposes: Analytics
+| Google's data type | Collected | Optional? | Purposes |
+|---|---|---|---|
+| Name | Yes | Optional | Account management |
+| Email address | Yes | Optional | App functionality, account management |
+| User IDs | Yes | Required: RevenueCat gets a random ID even without an account | App functionality, analytics |
+| Purchase history | Yes | Optional | App functionality |
+| App interactions | Yes | Optional if Settings has the analytics switch, otherwise required | Analytics |
+| Other user-generated content | Yes | Optional | App functionality |
+| Crash logs | Yes | Required | App functionality |
+| Diagnostics | Yes | Required | App functionality |
+| Device or other IDs | Yes | Required: Firebase gives each installation an ID | App functionality |
 
-### Tracking
+Everything else: **no**. That includes location, contacts, photos, files, messages, health and fitness, calendar, payment details
+(Google handles those) and web history.
 
-- Does this app track users? **No.**
-- Tracking domains: **None.**
+## Service providers
 
----
+| Provider | Gets | For |
+|---|---|---|
+| Our own Supabase server, and its host | Everything in an account | Sign-in and sync |
+| RevenueCat | App user ID, purchase records, device model, OS, country | Knowing who has Premium |
+| TelemetryDeck | Event names, hashed ID, app version, device model | Finding out what gets used |
+| Sentry | Stack traces, device model, OS, app version | Fixing crashes |
+| Apple, Google | Push token and the text of a server reminder | Delivering notifications |
+| Cloudflare | IP address of website visitors | Hosting lastlogged.com |
 
-## Play Store — Data Safety form
+The privacy policy must name each of them.
 
-### Data collection
+## Changing this
 
-| Data type | Collected | Shared | Required | Purpose |
-|-----------|-----------|--------|----------|---------|
-| Email address | Yes | No | Required | Account management |
-| User ID | Yes | No | Required | Account management, app functionality |
-| Purchase history | Yes | No | Required | Account management, app functionality |
-| App interactions (events logged) | Yes | No | Optional | Analytics |
-| Crash logs | Yes | No | Optional | App performance |
-| Diagnostics | Yes | No | Optional | App performance |
-
-Everything else: **No**. Notably:
-- Name, phone, address, photos/videos, audio files, files and docs, calendar, contacts, precise location, approximate location, web browsing history, search history: **not collected**.
-- SMS, contacts, health and fitness, financial info: **not collected**.
-
-### Data sharing
-
-All "shared" answers: **No**.
-
-### Data security
-
-- Data is encrypted in transit (TLS)
-- Users can request data deletion via in-app Settings → Account → Delete Account
-
-### Third-party partners
-
-| Partner | Data | Purpose | SDK disclosure |
-|---------|------|---------|----------------|
-| Supabase | Email, User ID, tracker data | Auth + sync backend | Private cloud backend |
-| RevenueCat | User ID, purchase receipts | Subscription management | Billing SDK |
-| TelemetryDeck | Aggregate signals (SHA-256 hashed user id on Android; no raw id or email) | Analytics | Privacy-preserving analytics |
-| Sentry | Crash stack traces, OS/device model, app version | Diagnostics | Crash reporting; PII scrubbed before send |
-| Firebase Cloud Messaging | Device token | Push notifications | Google service |
-
-### Data deletion
-
-- Account deletion triggered in-app wipes everything (tracker data, logs, auth user) via the `delete-account` edge function.
-- Support email `support@lastlogged.com` handles any out-of-band requests within 30 days.
+Adding an SDK, an event property, a column or a header that carries personal data means updating, in one pull request, this
+file, `PrivacyInfo.xcprivacy`, the privacy policy, and the answers in both consoles.
