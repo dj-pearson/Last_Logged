@@ -15,6 +15,7 @@ import com.pearsonmedia.lastlogged.data.sync.SyncRemote
 import com.pearsonmedia.lastlogged.service.AnalyticsService
 import com.pearsonmedia.lastlogged.service.AuthGateway
 import com.pearsonmedia.lastlogged.service.EdgeFunctionsClient
+import com.pearsonmedia.lastlogged.service.SecureSessionManager
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import com.pearsonmedia.lastlogged.service.SyncService
 import com.pearsonmedia.lastlogged.service.SyncWorkScheduler
@@ -27,7 +28,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.MemoryCodeVerifierCache
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.logging.LogLevel
 import io.github.jan.supabase.postgrest.Postgrest
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
@@ -78,11 +81,18 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideSupabaseClient(): SupabaseClient = createSupabaseClient(
+    fun provideSupabaseClient(@ApplicationContext context: Context): SupabaseClient = createSupabaseClient(
         supabaseUrl = BuildConfig.SUPABASE_URL,
         supabaseKey = BuildConfig.SUPABASE_ANON_KEY
     ) {
-        install(Auth)
+        // supabase-kt logs response bodies.
+        defaultLogLevel = if (BuildConfig.DEBUG) LogLevel.INFO else LogLevel.NONE
+        install(Auth) {
+            sessionManager = SecureSessionManager.create(context)
+            // The default writes to plain preferences. No flow here needs it to
+            // outlive the process.
+            codeVerifierCache = MemoryCodeVerifierCache()
+        }
         install(Postgrest)
     }
 

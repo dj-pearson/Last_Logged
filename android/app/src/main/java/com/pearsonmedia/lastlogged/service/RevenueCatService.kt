@@ -2,9 +2,9 @@ package com.pearsonmedia.lastlogged.service
 
 import android.app.Activity
 import android.content.Context
-import android.util.Log
 import com.pearsonmedia.lastlogged.BuildConfig
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.util.AppLog
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.LogLevel
 import com.revenuecat.purchases.Offering
@@ -102,7 +102,7 @@ class RevenueCatService @Inject constructor(
     fun configure(apiKey: String = BuildConfig.REVENUECAT_API_KEY) {
         loadCachedState()
         if (apiKey.isBlank() || apiKey == PLACEHOLDER_KEY) {
-            Log.w(TAG, "No RevenueCat API key; purchases are off in this build")
+            AppLog.w(TAG, "No RevenueCat API key; purchases are off in this build")
             _plans.value = PlansState.Unavailable
             return
         }
@@ -129,7 +129,7 @@ class RevenueCatService @Inject constructor(
                 applyCustomerInfo(customerInfo)
 
             override fun onError(error: PurchasesError) {
-                Log.w(TAG, "RevenueCat logIn failed: ${error.message}")
+                AppLog.w(TAG, "RevenueCat logIn failed: ${error.code}")
             }
         })
     }
@@ -141,7 +141,7 @@ class RevenueCatService @Inject constructor(
         Purchases.sharedInstance.logOut(object : ReceiveCustomerInfoCallback {
             override fun onReceived(customerInfo: CustomerInfo) = applyCustomerInfo(customerInfo)
             override fun onError(error: PurchasesError) {
-                Log.w(TAG, "RevenueCat logOut failed: ${error.message}")
+                AppLog.w(TAG, "RevenueCat logOut failed: ${error.code}")
             }
         })
     }
@@ -160,7 +160,7 @@ class RevenueCatService @Inject constructor(
         Purchases.sharedInstance.getCustomerInfo(object : ReceiveCustomerInfoCallback {
             override fun onReceived(customerInfo: CustomerInfo) = applyCustomerInfo(customerInfo)
             override fun onError(error: PurchasesError) {
-                Log.w(TAG, "getCustomerInfo failed: ${error.message}")
+                AppLog.w(TAG, "getCustomerInfo failed: ${error.code}")
             }
         })
     }
@@ -195,7 +195,7 @@ class RevenueCatService @Inject constructor(
             }
 
             override fun onError(error: PurchasesError) {
-                Log.w(TAG, "getOfferings failed: ${error.message}")
+                AppLog.w(TAG, "getOfferings failed: ${error.code}")
                 _plans.value = PlansState.Unavailable
             }
         })

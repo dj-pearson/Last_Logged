@@ -2,11 +2,11 @@ package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.pearsonmedia.lastlogged.di.ApplicationScope
+import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -33,7 +33,7 @@ class PushTokenService @Inject constructor(
 
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task: Task<String> ->
             if (!task.isSuccessful) {
-                Log.w(TAG, "Failed to fetch FCM token: ${task.exception?.message}")
+                AppLog.w(TAG, "Failed to fetch FCM token", task.exception)
                 return@addOnCompleteListener
             }
             val token = task.result ?: return@addOnCompleteListener

@@ -10,12 +10,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
+import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -78,7 +78,7 @@ class NotificationService @Inject constructor(
         }
 
         if (!hasNotificationPermission()) {
-            Log.w(TAG, "Notification permission not granted, skipping reschedule")
+            AppLog.w(TAG, "Notification permission not granted, skipping reschedule")
             return
         }
 
@@ -114,7 +114,7 @@ class NotificationService @Inject constructor(
             scheduleOverflowNotification(skippedCount)
         }
 
-        Log.d(TAG, "Scheduled ${itemsToSchedule.size} notifications, skipped $skippedCount")
+        AppLog.d(TAG, "Scheduled ${itemsToSchedule.size} notifications, skipped $skippedCount")
     }
 
     private fun scheduleNotification(
@@ -175,7 +175,7 @@ class NotificationService @Inject constructor(
             )
         } catch (e: SecurityException) {
             // SCHEDULE_EXACT_ALARM permission not granted on Android 12+
-            Log.w(TAG, "Exact alarm permission not available, using inexact: ${e.message}")
+            AppLog.w(TAG, "Exact alarm permission not available, using inexact", e)
             alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
         }
     }
@@ -199,7 +199,7 @@ class NotificationService @Inject constructor(
         try {
             NotificationManagerCompat.from(context).notify(99999, notification)
         } catch (e: SecurityException) {
-            Log.w(TAG, "Failed to show overflow notification: ${e.message}")
+            AppLog.w(TAG, "Failed to show overflow notification", e)
         }
     }
 
@@ -243,7 +243,7 @@ class NotificationReceiver : BroadcastReceiver() {
         try {
             NotificationManagerCompat.from(context).notify(trackerId.hashCode(), notification)
         } catch (e: SecurityException) {
-            Log.w("NotificationReceiver", "Failed to show notification: ${e.message}")
+            AppLog.w("NotificationReceiver", "Failed to show notification", e)
         }
     }
 }

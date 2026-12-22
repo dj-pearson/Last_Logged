@@ -3,7 +3,7 @@ package com.pearsonmedia.lastlogged.service
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
-import android.util.Log
+import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +48,7 @@ class ConnectivityMonitor @Inject constructor(
         } catch (e: RuntimeException) {
             // Some devices refuse once too many callbacks are registered. Assume
             // online: a request that fails is handled anyway.
-            Log.w("ConnectivityMonitor", "Can't watch the network: ${e.message}")
+            AppLog.w("ConnectivityMonitor", "Can't watch the network", e)
             _isConnected.value = true
         }
     }

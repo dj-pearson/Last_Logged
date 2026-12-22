@@ -1,8 +1,8 @@
 package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
-import android.util.Log
 import com.pearsonmedia.lastlogged.BuildConfig
+import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +52,7 @@ class AnalyticsService @Inject constructor(
 
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
-            Log.w(TAG, "Analytics send failed: ${throwable.message}")
+            AppLog.w(TAG, "Analytics send failed", throwable)
         }
     )
 
@@ -62,10 +62,10 @@ class AnalyticsService @Inject constructor(
 
     fun configure() {
         if (!isEnabled) {
-            Log.d(TAG, "TELEMETRYDECK_APP_ID is blank — analytics disabled")
+            AppLog.d(TAG, "TELEMETRYDECK_APP_ID is blank; analytics is off")
             return
         }
-        Log.d(TAG, "Analytics configured")
+        AppLog.d(TAG, "Analytics configured")
     }
 
     /**
@@ -98,7 +98,7 @@ class AnalyticsService @Inject constructor(
     }
 
     fun trackError(name: String, error: String, context: Map<String, String> = emptyMap()) {
-        Log.e(TAG, "Error event: $name - $error")
+        AppLog.w(TAG, "Error event: $name")
         if (!isEnabled) return
         // Mirrors the iOS "app_error" signal shape.
         scope.launch {
@@ -137,11 +137,11 @@ class AnalyticsService @Inject constructor(
 
             val code = connection.responseCode
             if (code !in 200..299) {
-                Log.w(TAG, "Analytics rejected event '$name' with HTTP $code")
+                AppLog.w(TAG, "Analytics rejected event '$name' with HTTP $code")
             }
         } catch (e: Exception) {
             // Offline, DNS failure, ingest outage — none of these concern the user.
-            Log.w(TAG, "Failed to send '$name': ${e.message}")
+            AppLog.w(TAG, "Failed to send '$name'", e)
         } finally {
             connection?.disconnect()
         }

@@ -1,12 +1,12 @@
 package com.pearsonmedia.lastlogged.data.sync
 
-import android.util.Log
 import androidx.room.withTransaction
 import com.pearsonmedia.lastlogged.data.local.AppDatabase
 import com.pearsonmedia.lastlogged.data.local.entity.SyncState
 import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.data.repository.DefaultCategories
+import com.pearsonmedia.lastlogged.util.AppLog
 import com.pearsonmedia.lastlogged.util.CategoryTemplates
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -190,10 +190,10 @@ class SyncEngine(
                             .also { it.toEntityOrThrow() }
                     } catch (e: SerializationException) {
                         // One unreadable row must not hide all the others.
-                        Log.w(TAG, "Skipped an unreadable row in $table")
+                        AppLog.w(TAG, "Skipped an unreadable row in $table")
                         null
                     } catch (e: DateTimeParseException) {
-                        Log.w(TAG, "Skipped a row with a bad date in $table")
+                        AppLog.w(TAG, "Skipped a row with a bad date in $table")
                         null
                     }
                 }
@@ -312,7 +312,7 @@ class SyncEngine(
                             send(table, listOf(row), serializer, toRow, setStatus)
                         } catch (rowError: SyncException) {
                             if (!rowError.isRowError) throw rowError
-                            Log.w(TAG, "The server refused a row in $table: ${rowError.message}")
+                            AppLog.w(TAG, "The server refused a row in $table", rowError)
                             setStatus(row, SyncStatus.REJECTED)
                             rejected++
                         }

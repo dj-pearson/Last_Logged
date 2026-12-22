@@ -1,9 +1,6 @@
 package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
-import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,8 +10,8 @@ class SecureStorageService @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
-        private const val TAG = "SecureStorageService"
         private const val PREFS_NAME = "lastlogged_secure_prefs"
+        private const val PLAIN_PREFS_NAME = "lastlogged_settings"
         private const val KEY_IS_PREMIUM = "is_premium"
         private const val KEY_BIOMETRIC_ENABLED = "biometric_lock_enabled"
         private const val KEY_SUBSCRIPTION_TIER = "subscription_tier"
@@ -25,35 +22,15 @@ class SecureStorageService @Inject constructor(
         private const val KEY_SUCCESS_SOUND_ENABLED = "success_sound_enabled"
     }
 
-    private val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-
-    private fun createEncryptedPrefs() = EncryptedSharedPreferences.create(
-        PREFS_NAME,
-        masterKeyAlias,
-        context,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
-
+    /**
+     * Settings, the last known tier and sync bookmarks. None of it is a credential
+     * (see [SecureSessionManager] for those), so a phone whose keystore is broken
+     * keeps them unencrypted: losing them would repeat onboarding on every start and
+     * switch the app lock off.
+     */
     private val prefs by lazy {
-        try {
-            createEncryptedPrefs()
-        } catch (e: Exception) {
-            // Typically an undecryptable file: the AndroidKeyStore master key is
-            // hardware-bound and does not survive a restore or a keystore reset.
-            // Drop the unreadable file and re-create rather than falling straight
-            // through to PLAINTEXT prefs under the same name — the values here
-            // are auth and subscription state.
-            Log.w(TAG, "EncryptedSharedPreferences unreadable, recreating: ${e.message}")
-            context.deleteSharedPreferences(PREFS_NAME)
-
-            try {
-                createEncryptedPrefs()
-            } catch (retry: Exception) {
-                Log.e(TAG, "Encrypted prefs unavailable on this device: ${retry.message}")
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            }
-        }
+        EncryptedPrefs.openOrNull(context, PREFS_NAME)
+            ?: context.getSharedPreferences(PLAIN_PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     // --- Premium Status ---

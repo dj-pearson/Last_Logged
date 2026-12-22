@@ -3,8 +3,8 @@ package com.pearsonmedia.lastlogged.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +44,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         // Nothing to restore if the user turned reminders off — avoids waking
         // the database on every boot for those users.
         if (!secureStorageService.getRemindersEnabled()) {
-            Log.d(TAG, "Reminders disabled; skipping reschedule")
+            AppLog.d(TAG, "Reminders disabled; skipping reschedule")
             return
         }
 
@@ -56,9 +56,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
             try {
                 val items = repository.getActiveItems().first()
                 notificationService.rescheduleAllNotifications(items)
-                Log.d(TAG, "Rescheduled reminders for ${items.size} trackers after ${intent.action}")
+                AppLog.d(TAG, "Rescheduled reminders for ${items.size} trackers after ${intent.action}")
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to reschedule after ${intent.action}: ${e.message}")
+                AppLog.w(TAG, "Failed to reschedule after ${intent.action}", e)
             } finally {
                 pendingResult.finish()
             }

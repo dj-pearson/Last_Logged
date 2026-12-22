@@ -1,11 +1,11 @@
 package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
-import android.util.Log
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,14 +77,14 @@ class BiometricService @Inject constructor(
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 super.onAuthenticationSucceeded(result)
-                Log.d(TAG, "Authentication succeeded")
+                AppLog.d(TAG, "Authentication succeeded")
                 _isUnlocked.value = true
                 onSuccess()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
-                Log.w(TAG, "Authentication error: $errorCode - $errString")
+                AppLog.w(TAG, "Authentication error $errorCode")
                 when (errorCode) {
                     BiometricPrompt.ERROR_USER_CANCELED,
                     BiometricPrompt.ERROR_NEGATIVE_BUTTON,
@@ -104,7 +104,7 @@ class BiometricService @Inject constructor(
 
             override fun onAuthenticationFailed() {
                 super.onAuthenticationFailed()
-                Log.d(TAG, "Authentication failed (biometric not recognized)")
+                AppLog.d(TAG, "Authentication failed (biometric not recognized)")
                 // Don't dismiss — user can retry
             }
         }

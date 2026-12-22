@@ -1,7 +1,7 @@
 package com.pearsonmedia.lastlogged.service
 
-import android.util.Log
 import com.pearsonmedia.lastlogged.di.ApplicationScope
+import com.pearsonmedia.lastlogged.util.AppLog
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.SignOutScope
@@ -145,7 +145,7 @@ class SupabaseService @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Terms agreement not recorded yet, will try again: ${e.javaClass.simpleName}")
+            AppLog.w(TAG, "Terms agreement not recorded yet, will try again", e)
         }
     }
 
@@ -181,7 +181,7 @@ class SupabaseService @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Server sign-out failed, dropping the session locally: ${e.javaClass.simpleName}")
+            AppLog.w(TAG, "Server sign-out failed, dropping the session locally", e)
             client.auth.clearSession()
         }
         _authState.value = AuthState.SignedOut
@@ -212,7 +212,7 @@ class SupabaseService @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "$function failed: ${e.javaClass.simpleName}")
+            AppLog.w(TAG, "$function failed", e)
             false
         }
     }

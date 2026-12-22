@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Log
 import androidx.browser.customtabs.CustomTabsIntent
 
 /**
@@ -31,7 +30,7 @@ object UrlOpener {
                 .launchUrl(context, uri)
             return
         } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "No Custom Tabs provider for $url: ${e.message}")
+            AppLog.w(TAG, "No Custom Tabs provider", e)
         }
 
         // No Custom Tabs provider (some AOSP builds, work profiles) — fall back
@@ -41,7 +40,7 @@ object UrlOpener {
                 Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "No browser available to open $url: ${e.message}")
+            AppLog.w(TAG, "No browser available to open the link", e)
         }
     }
 

@@ -1,6 +1,5 @@
 package com.pearsonmedia.lastlogged.service
 
-import android.util.Log
 import com.pearsonmedia.lastlogged.data.local.dao.SyncDao
 import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
 import com.pearsonmedia.lastlogged.data.repository.LocalChangeListener
@@ -8,6 +7,7 @@ import com.pearsonmedia.lastlogged.data.sync.SyncEngine
 import com.pearsonmedia.lastlogged.data.sync.SyncException
 import com.pearsonmedia.lastlogged.data.sync.SyncReport
 import com.pearsonmedia.lastlogged.di.ApplicationScope
+import com.pearsonmedia.lastlogged.util.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -173,7 +173,7 @@ class SyncService @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Sync failed", e)
+            AppLog.e(TAG, "Sync failed", e)
             problem.value = SyncProblem.SERVER
             SyncOutcome.Failed(SyncProblem.SERVER, canRetry = false)
         } finally {
@@ -194,7 +194,7 @@ class SyncService @Inject constructor(
     }
 
     private fun fail(e: SyncException): SyncOutcome {
-        Log.w(TAG, "Sync failed: ${e.message}")
+        AppLog.w(TAG, "Sync failed", e)
         if (e.isUnauthorized && auth.authState.value == AuthState.SignedOut) {
             // Shown as "session expired", which says what to do about it.
             problem.value = null
