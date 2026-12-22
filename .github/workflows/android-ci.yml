@@ -230,7 +230,8 @@ jobs:
           chmod +x gradlew
           ./gradlew bundleRelease assembleRelease assembleDebug assembleDebugAndroidTest --stacktrace
           ls -l app/build/outputs/bundle/release/*.aab
-          if jarsigner -verify app/build/outputs/bundle/release/*.aab | grep -q 'jar verified'; then
+          signature="$(jarsigner -verify app/build/outputs/bundle/release/*.aab || true)"
+          if grep -q 'jar verified' <<<"$signature"; then
             echo "::error::The release bundle is signed although no keystore was given."
             exit 1
           fi

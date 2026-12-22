@@ -29,8 +29,8 @@
       "area": "android",
       "needsOwner": "",
       "priority": 1,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BLD-002",
@@ -45,8 +45,8 @@
       "area": "ios",
       "needsOwner": "",
       "priority": 2,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-001",
@@ -64,8 +64,8 @@
       "evidence": "edge-functions/src/index.ts:110,134 call reminderDigest.use(cronAuth()) and cleanup.use(cronAuth()) AFTER the sub-apps registered their handlers at import time (reminder-digest.ts:217, cleanup.ts:89). Hono runs in registration order, so the handler answers first and cronAuth never runs. PROVEN by running the server with CRON_SECRET set: POST /send-reminder-digest and POST /cleanup-old-data with no Authorization header both returned 200 and executed. Anyone on the internet can push notifications to every qualifying user and trigger the permanent-delete job. The unit tests only test cronAuth in isolation, so they pass.",
       "needsOwner": "",
       "priority": 3,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-002",
@@ -82,8 +82,8 @@
       "evidence": "supabase/migrations/20260324000001_initial_schema.sql users_insert_own / users_update_own check only auth_id. PROVEN on Postgres 16 with Supabase default grants: role authenticated upserted subscription_tier='lifetime' on its own row. LastLogged/Services/SupabaseService.swift:300-316 also writes the client's local tier on every sign-in, and that tier is 'free' until RevenueCat answers, so an ordinary sign-in can overwrite the value the webhook stored.",
       "needsOwner": "",
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-003",
@@ -100,8 +100,8 @@
       "evidence": "No migration has a trigger on auth.users. Only iOS createOrUpdateUserProfile inserts public.users, and it swallows errors (SupabaseService.swift:313-319). Android SupabaseService.kt never inserts into users anywhere, so for an Android-only account get_user_id() is NULL and every RLS insert fails. The iOS email-confirmation path (signUpEmail with session nil, line 195) drops agreedToTerms, so consent is never stored for users who must confirm by email. delete-account.ts:81 and export-data.ts:109 then return 404 for these accounts, so they cannot be deleted at all.",
       "needsOwner": "",
       "priority": 5,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-004",
@@ -119,8 +119,8 @@
       "evidence": "edge-functions/src/delete-account.ts:18-58 ignores the {error} result of all six deletes and of auth.admin.deleteUser; supabase-js returns errors instead of throwing, so the catch is dead code. PROVEN: with every DELETE and the admin call returning HTTP 500, the endpoint answered 200 'Account and all data permanently deleted.' iOS then wipes local data. If users is deleted but the auth delete fails, a retry gets 404 'User not found' (line 82) and the auth identity can never be deleted by the user. RevenueCat subscriber data is not removed either.",
       "needsOwner": "RevenueCat secret API key if subscriber deletion is wanted",
       "priority": 6,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-005",
@@ -139,8 +139,8 @@
       "evidence": "edge-functions/src/revenuecat-webhook.ts:57 requires 'X-RevenueCat-Signature' = hex HMAC of the body. RevenueCat sends the dashboard-configured static Authorization header and, optionally, 'X-RevenueCat-Webhook-Signature: t=<unix>,v1=<hex>' over '<t>.<raw body>' (revenuecat.com/docs/integrations/webhooks). PROVEN: a request with the correct static Authorization header gets 401, so every real webhook is rejected and dropped after 5 retries. DEPLOYMENT.md itself says to configure the Authorization header, but against URL /revenuecat-webhook, which does not exist (the route is /webhooks/revenuecat). Event mapping is wrong too (35-51): the default branch returns 'premium', so BILLING_ISSUE, TEST, SUBSCRIPTION_PAUSED and any future event GRANT premium (PROVEN for BILLING_ISSUE). NON_RENEWING_PURCHASE (how the $59.99 lifetime product arrives) stores 'premium' instead of 'lifetime'. CANCELLATION revokes immediately although the user has paid through period end. TRANSFER has no app_user_id and gets 400. A lifetime owner whose old subscription EXPIRES is set to 'free'.",
       "needsOwner": "Set the matching Authorization header (and optional signing secret) in the RevenueCat dashboard",
       "priority": 7,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Table-driven tests; never run against live RevenueCat."
     },
     {
       "id": "BE-006",
@@ -158,8 +158,8 @@
       "evidence": "20260402000001_auth_rate_limits.sql ends with 'No RLS needed'. PROVEN: with Supabase's default public-schema grants, role anon SELECTed other users' IP addresses and UPDATEd locked_until to 2099, so anyone with the public anon key can read sign-in IPs or lock out any IP. 20260401000001 policy audit_log_insert_service is WITH CHECK (true) for all roles; PROVEN: user A inserted an audit row for user B, contradicting its own comment. get_user_id() is SECURITY DEFINER with no search_path (proconfig is null). FKs are not ownership-checked: PROVEN, user B inserted a completion log and a tracker item referencing user A's item and category ids.",
       "needsOwner": "",
       "priority": 8,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-001",
@@ -177,8 +177,8 @@
       "evidence": "LastLogged/Services/SupabaseService.swift:44-53 keeps lastSyncTimestamp in the Keychain, which survives app deletion, while SwiftData does not. Reinstall + sign in pulls only rows changed since the last sync, so the user's old trackers never come back. The key isn't scoped to a user and is never cleared by signOut/deleteAccount/clearAllData, so account B gets the same partial pull. LastLogged/Services/SupabaseService.swift:438-443 advances the cursor to the client's Date() and clears hasPendingSync even when every push and pull failed (errors are swallowed inside each function), so those remote rows are skipped permanently; a device clock ahead of the server skips rows too. Pulls (548-668) are one unpaged select: beyond PostgREST's max-rows the remainder is silently dropped and the cursor still moves on.",
       "needsOwner": "",
       "priority": 9,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-002",
@@ -194,8 +194,8 @@
       "evidence": "LastLogged/Services/SupabaseService.swift:732-776: TrackerItemRow and CompletionLogRow use synthesized Codable, which omits nil optionals (encodeIfPresent). On upsert PostgREST leaves omitted columns unchanged. Turning a reminder off (reminder_interval_days nil) or undoing a tracker's first log (last_completed_at nil) never reaches the server; line 510 marks the row synced, and the pull in the same sync() (621-630) writes the old value back, so the reminder the user just removed reappears.",
       "needsOwner": "",
       "priority": 10,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-003",
@@ -213,8 +213,8 @@
       "evidence": "LastLogged/Utilities/DataSeeder.swift:24-31 seeds six categories with a random UUID on every install, and OnboardingViewModel.swift:56-70 creates up to 23 template trackers (all six categories are pre-selected, line 21) with random UUIDs. SupabaseService.sync pushes before it pulls (430-436) and keys only on id. Sign in on a second device or after reinstall: the account holds 12 categories and duplicate copies of every starter tracker, on all devices.",
       "needsOwner": "",
       "priority": 11,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-004",
@@ -232,8 +232,8 @@
       "evidence": "LastLoggedWidget/LogCompletionIntent.swift:36-39 sets lastCompletedAt without syncStatus=.pending or updatedAt, so a widget tap never uploads the tracker's new date and the next pull of that row overwrites it with the old one. LastLogged/Services/SupabaseService.swift:483-516: push runs first with an unconditional upsert, so a device offline for a week overwrites newer edits from another device (the server trigger then stamps now()); the updatedAt comparison at 616 runs only after the damage. Line 510 sets .synced after an await, so an edit made while the request is in flight is marked synced and then overwritten by the pull. Line 484's predicate on a Codable enum is a construct SwiftData is known not to support at runtime; `guard let ... try?` would turn that into 'no items to push' with no error.",
       "needsOwner": "",
       "priority": 12,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-005",
@@ -251,8 +251,8 @@
       "evidence": "SettingsViewModel.swift:107-118 and SupabaseService.swift:291-296 sign out without touching the store, sync state or device token. Another person signing in on that phone sees user A's trackers, A's still-pending rows upload into B's account, and rows already owned by A fail RLS and retry with backoff on every sync. The push token row stays with A (user_devices, unique device_token, UPDATE policy limited to own rows), so B's registration upsert fails and A's reminder digests keep arriving on B's phone. Registration happens only at launch or permission grant (LastLoggedApp.swift:51-57), so signing in later doesn't register until relaunch. signOut also throws when offline, leaving the user signed in.",
       "needsOwner": "",
       "priority": 13,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-006",
@@ -271,7 +271,7 @@
       "needsOwner": "Enable Sign in with Apple on the App ID, regenerate the provisioning profile, and supply the Apple key for token revocation",
       "priority": 14,
       "passes": false,
-      "notes": ""
+      "notes": "App and server code complete and tested with fakes. Open: Apple sheet and token revocation have never run; needs the App ID capability, a new profile and the APPLE_SIGN_IN_* key."
     },
     {
       "id": "IOS-007",
@@ -289,7 +289,7 @@
       "needsOwner": "Public URL of the deployed edge-functions service",
       "priority": 15,
       "passes": false,
-      "notes": ""
+      "notes": "App side complete and tested. Open: deploy-ios.yml does not write EDGE_FUNCTIONS_URL (that file is replaced by the ios-shared-release branch), and the public host is not set."
     },
     {
       "id": "IOS-008",
@@ -307,8 +307,8 @@
       "evidence": "RevenueCatService.swift:52-57 configures with appUserID nil and no code calls Purchases.logIn/logOut. The webhook updates users where auth_id = app_user_id (edge-functions/src/revenuecat-webhook.ts), which matches nothing for $RCAnonymousID, so server subscription_tier is never updated by a purchase and premium doesn't follow the account. Instead LastLogged/Services/SupabaseService.swift:300-316 upserts subscription_tier from local state on every sign-in, which writes 'free' over a paying user when RevenueCat hasn't loaded yet and lets any client grant itself premium. Purchases.logLevel is .debug in release (line 51).",
       "needsOwner": "RevenueCat sandbox project to confirm the webhook round trip",
       "priority": 16,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Tested with fakes; no live RevenueCat round trip has run."
     },
     {
       "id": "AND-001",
@@ -326,8 +326,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/service/SupabaseService.kt:42-53,298-321 TrackerItemRow has no user_id field; schema 20260324000001 declares tracker_items.user_id and category_id NOT NULL with RLS user_id = get_user_id(). No Android code inserts into users (iOS does in createOrUpdateUserProfile) and no SQL trigger creates it, so get_user_id() is NULL for Android-first accounts. cachedUserId (line 119) is only ever set to null, so registerDeviceToken (248) always returns early. Every upsert is rejected, retried 4 times over 14s, throws, and performSync (287) then skips the pull. Settings meanwhile shows 'Cloud sync enabled'.",
       "needsOwner": "",
       "priority": 17,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-002",
@@ -345,8 +345,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/service/SupabaseService.kt:298-374. CompletionLogRow and TrackerCategoryRow (55-71) are declared and never used; completionLogDao and trackerCategoryDao are injected and never called. The push rows omit lastCompletedAt, createdAt and updatedAt (304-312); pulled inserts and updates drop lastCompletedAt (343-365). A reinstall restores tracker names showing 'Never', with no history and no categories. items reference category UUIDs the server never received, which also violates the category_id foreign key.",
       "needsOwner": "",
       "priority": 18,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-003",
@@ -364,8 +364,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/service/SupabaseService.kt:318-320 writes back the whole pre-request snapshot with SYNCED after the network call, so a tap on Log during the push is overwritten and flagged clean. Line 354-371: no updated_at comparison at all; local always wins and trackSyncConflict has no caller. TrackerItemRow.reminderIntervalDays is a non-null Int (46) while the column is nullable and iOS writes null for 'no reminder' (AddTrackerView.saveTracker), so one such row fails decodeList for the entire pull. Lines 328-336 are the same full-table query in both branches; lastSync is unused.",
       "needsOwner": "",
       "priority": 19,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-004",
@@ -383,8 +383,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/ui/settings/SettingsViewModel.kt:226-235 signOut only calls supabaseService.signOut(). Room data, last_sync_timestamp, the user_devices row and the RevenueCat identity all stay. A second person signing in on the phone sees the first person's trackers, and any PENDING rows are pushed under the wrong account. AuthViewModel.signOut, the only code that calls revenueCatService.onSignOut, has no caller. OnboardingViewModel seeds the 6 default categories with random UUIDs (40), so once categories sync, signing in on a second device gives 12 categories.",
       "needsOwner": "",
       "priority": 20,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-005",
@@ -402,8 +402,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/service/SupabaseService.kt:229-232 calls rpc('delete_user_account'), which exists in no migration; the server feature is POST /delete-account. android/app/src/main/java/com/pearsonmedia/lastlogged/ui/settings/SettingsViewModel.kt:208-210 runs repository.clearAllData() first, so the user loses all local data, the RPC returns 404, and the account still exists. uiState.error is never rendered in SettingsScreen, so the dialog just stops spinning. On success it also clears onboarding_completed and cached premium. Google Play requires working in-app deletion.",
       "needsOwner": "",
       "priority": 21,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-006",
@@ -421,8 +421,8 @@
       "evidence": "NotificationService.rescheduleAllNotifications (android/app/src/main/java/com/pearsonmedia/lastlogged/service/NotificationService.kt:74) has exactly one caller, BootCompletedReceiver. Creating, logging, editing or archiving a tracker, and the Settings toggle (SettingsViewModel.kt:99), never schedule or cancel anything. POST_NOTIFICATIONS is declared but never requested (no RequestPermission anywhere), so on Android 13+ the permission check at line 80 always fails. Outcome: no user on Android 13+ ever gets a reminder, and older devices only get them after a reboot. Logging a tracker does not cancel its alarm.",
       "needsOwner": "",
       "priority": 22,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-007",
@@ -440,8 +440,8 @@
       "evidence": "RevenueCatService.identifyUser (92) has no caller, so purchases stay under $RCAnonymousID while revenuecat-webhook.ts:110 matches users.auth_id = app_user_id; server tier never updates and Premium does not follow the account. PaywallScreen.kt:86 preselects 'premium_annual' while real RevenueCat package identifiers look like '$rc_annual', so pressing Subscribe without tapping a card first shows 'That plan is no longer available'. When offerings fail, seedDefaultPackages (124) shows invented USD prices that cannot be bought. After a successful purchase the paywall does not close, confirm or track paywall_converted; restore gives no result message. SettingsViewModel reads isPremium once at init, so it still says Free after buying.",
       "needsOwner": "Google Play products, RevenueCat offering and license testers for an end-to-end purchase",
       "priority": 23,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Tested with fakes; no real Google Play purchase has run."
     },
     {
       "id": "AND-008",
@@ -459,8 +459,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/ui/home/AddTrackerScreen.kt:62-68 loads only name and interval when editing; selectedCategory stays null and line 181 saves selectedCategory?.id, so renaming any tracker silently strips its category. 'No Category' produces category_id null, which the server rejects (NOT NULL). Fields use remember, so rotation loses input and reloads. The interval field ignores empty input (163), so the last digit cannot be deleted. No 'no reminder' option, no weeks or months, no icon picker; the list draws TaskAlt for everything (HomeScreen.kt:419) although templates store icon names. New items all get sortOrder 0.",
       "needsOwner": "",
       "priority": 24,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-001",
@@ -478,8 +478,8 @@
       "evidence": "website/src/layouts/BaseLayout.astro:36-41 emits aggregateRating 4.8 from 150 ratings on every page (including /privacy and /404) for an app that has never been published. website/src/pages/index.astro:102 says 'Trusted by people who track the small things that matter'. android/app/src/main/res/values/strings.xml:127 'Loved by thousands of trackers', rendered at PaywallScreen.kt:259 beside star icons (:253). store-listing/screenshots.md:36 asks for 'social proof' in the paywall shot. Consequence: Google structured-data manual action, store rejection, FTC exposure for invented reviews.",
       "needsOwner": "",
       "priority": 25,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-002",
@@ -497,8 +497,8 @@
       "evidence": "Free tier is stated four ways: 5 trackers / 10 history on the site (index.astro:231,235; terms.astro:44) and iOS (PaywallView.swift:355-358); 3 trackers / 100 history on Android (RevenueCatService.kt:27-30) and in both store listings (app-store.md, play-store.md) and DEPLOYMENT.md 8.3. Android's canCreateTracker/getHistoryLimit (RevenueCatService.kt:240,244) have no callers, so Android enforces nothing. The site and terms sell cloud sync and data export as Premium (index.astro:246-247, terms.astro:50), but iOS sync() (SupabaseService.swift:409) never checks isPremium and export (SettingsView.swift:282) is open to everyone. The iOS paywall doesn't list sync at all. 'Priority sync' and '100 most-recent entries' in the listings don't exist. A customer can pay for a feature free users already have.",
       "needsOwner": "Decision on the free limit. Default: 5 trackers, 10 history entries, export free for everyone (data portability); sync is either gated in code or advertised as free.",
       "priority": 26,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-003",
@@ -518,7 +518,7 @@
       "needsOwner": "Legal review; hosting region and provider of the production database; postal address if one is to be shown.",
       "priority": 27,
       "passes": false,
-      "notes": ""
+      "notes": "Policy rewritten and matched to code by checks. Open: the database host and country and log retention in website/src/config/owner.ts, and legal review."
     },
     {
       "id": "WEB-004",
@@ -537,7 +537,7 @@
       "needsOwner": "Confirm support@lastlogged.com is monitored and the response time to promise.",
       "priority": 28,
       "passes": false,
-      "notes": ""
+      "notes": "Both pages, listings and Settings links done. Open: the support reply time in website/src/config/owner.ts."
     },
     {
       "id": "WEB-005",
@@ -557,8 +557,8 @@
       "evidence": "iOS SupabaseService.swift:247 and Android SupabaseService.kt:194 call resetPasswordForEmail(email) with no redirect, and neither app parses recovery links: DeepLinkRouter.swift:35-75 and DeepLinks.kt know only tracker, share and open. The website has no /auth or /reset-password page. The email link therefore lands on the Supabase SITE_URL with a token in the URL and nothing to consume it, so a user who forgets a password can never set a new one. Sign-up confirmation has the same dead end, and DEPLOYMENT.md never mentions SITE_URL or redirect allow-lists.",
       "needsOwner": "Public Supabase URL and anon key as Cloudflare build variables; SITE_URL and redirect list on the Supabase host.",
       "priority": 29,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-007",
@@ -576,8 +576,8 @@
       "evidence": "revenuecat-webhook.ts:107-126 has no record of event.id or event_timestamp_ms. RevenueCat delivers at least once and retries for about 80 minutes with the same id, so a retried EXPIRATION arriving after a RENEWAL downgrades a paying user. The update also reports success when zero rows matched, so a webhook arriving before the profile exists is lost. There is no audit entry; audit_log is never written by any code (only deleted, delete-account.ts:46).",
       "needsOwner": "",
       "priority": 30,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-008",
@@ -595,8 +595,8 @@
       "evidence": "supabase/ contains only migrations: no tests, seed or config, and no workflow applies them (grep of .github/workflows finds none). Every RLS hole and the missing RPC above survived because of this. All six migrations do apply cleanly in order on Postgres 16 with a stubbed auth schema (verified in this audit), so the harness is cheap.",
       "needsOwner": "",
       "priority": 31,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-009",
@@ -614,8 +614,8 @@
       "evidence": "Three data-loss paths. (1) Trigger set_updated_at_tracker_items overwrites updated_at with server now() (PROVEN), and iOS sync pushes with an unconditional upsert before pulling (SupabaseService.swift:430-436), so a device that was offline for a week overwrites newer edits from another device and the conflict branch at :616 is unreachable. (2) iOS sets lastSyncTimestamp = device clock at the END of sync and advances it even when pulls failed (438-443; errors are swallowed per method), so rows changed mid-sync, under clock skew, or during a failed pull are skipped forever. (3) Pulls are unpaginated: PostgREST max-rows defaults to 1000 on Supabase, so a new device with more than 1000 logs gets a silent subset and then advances its cursor. Logs are pulled by created_at, so edited notes never propagate.",
       "needsOwner": "",
       "priority": 32,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-010",
@@ -633,8 +633,8 @@
       "evidence": "iOS undoLog hard-deletes the local log (HomeViewModel.swift:159) and Android does the same (TrackerRepository.kt:93); neither tells the server, so an undone log already pushed returns on other devices and after reinstall. deleted_at exists only on completion_logs and no client reads or writes it. If one tried, it would fail: PROVEN, UPDATE completion_logs SET deleted_at = now() as owner raises an RLS error because the SELECT policy hides the resulting row. Consequently cleanup.ts step 1 never has anything to delete. 'Clear all data' leaves the cloud copy, and because lastSyncTimestamp is not reset it neither deletes nor restores.",
       "needsOwner": "",
       "priority": 33,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-011",
@@ -653,8 +653,8 @@
       "evidence": "reminder-digest.ts and index.ts:138. Runs at '0 8 * * *' in container time (UTC on node:20-alpine), which is 2-3 AM in US Eastern/Central and midnight Pacific; no timezone or reminder preference is stored anywhere. Users with 64 or fewer trackers are skipped (145). The digest ignores the in-app reminders switch. 'daysSince > interval' (75) disagrees with the apps, which use >= (TimeFormatUtil.kt:47). Never-logged items are excluded though both apps rank them most overdue. There is no sent marker: each instance runs cron, a redeploy or the external cron that DEPLOYMENT.md 2.4 recommends doubles every push. getActiveDevices is unpaginated, so beyond PostgREST's 1000-row default, devices are never notified. Two sequential queries per user. A database error returns [] and reports success. deploy docs name /reminder-digest at 09:00, which is the wrong path and time.",
       "needsOwner": "Decide whether users with 64 or fewer trackers should get a server digest",
       "priority": 34,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Tested in SQL and with fakes; no real push has been sent."
     },
     {
       "id": "BE-012",
@@ -671,8 +671,8 @@
       "evidence": "cleanup.ts:39-75 hard-deletes any tracker archived for 180 days with no logs newer than the cutoff; ON DELETE CASCADE then removes its entire completion history. Neither app nor website/src/pages/privacy.astro mentions it, and the app has only 'archive', no delete, so users treat archive as safe storage. The archived item count query ignores errors, and items on another device that still hold the row will re-push it. The scan is N+1 and capped at 1000 rows.",
       "needsOwner": "",
       "priority": 35,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-013",
@@ -692,8 +692,8 @@
       "evidence": "middleware.ts:105 and auth-rate-limit.ts:19 trust the leftmost X-Forwarded-For. PROVEN: after 429, sending 'X-Forwarded-For: 9.9.9.9' returned 200, so every limit is bypassed and each fake IP adds a table row. Requests with no header share the key 'unknown'. The global limit of 100 per 15 min (index.ts:68) also applies to /health, /health/live and /webhooks: PROVEN, /health/live returned 429 after 100 calls, so a 5 s probe restarts a healthy container, and RevenueCat's few IPs lose billing events despite the 'generous' 60/min rule. The auth check is a non-atomic read then write, fails open on DB error, is called before the attempt by iOS only (not Android), and an attacker calling GoTrue directly never meets it. auth_rate_limits rows are never pruned although the migration says so.",
       "needsOwner": "Proxy chain in front of the service (Cloudflare, Coolify/Traefik) and GoTrue rate limit settings",
       "priority": 36,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-014",
@@ -714,8 +714,8 @@
       "evidence": "index.ts: no SIGTERM/SIGINT handler, so a deploy cuts in-flight webhooks and a half-sent digest; uncaughtException is swallowed and the process continues in unknown state (171). /health returns raw database error text publicly (92) and runs an exact count over users each probe. bodyLimit only checks Content-Length; PROVEN, a 3 MB chunked body was read in full. Dockerfile runs as root, has no HEALTHCHECK, uses Node 20 (end of life April 2026), and .dockerignore omits certs/ and test/. validate-env.ts requires APNs key id but never the .p8 itself, and CRON_SECRET placeholders pass. DEPLOYMENT.md names APNS_TOPIC and APNS_ENVIRONMENT, which the code does not read (it reads APNS_BUNDLE_ID and APNS_PRODUCTION); following it sends production tokens to sandbox, and BadDeviceToken then DELETES every iOS device row (apns.ts:72). npm audit --omit=dev: 30 vulnerabilities, 4 high (node-forge via @parse/node-apn, ws). FCM fetches have no timeout.",
       "needsOwner": "",
       "priority": 37,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-009",
@@ -733,8 +733,8 @@
       "evidence": "LastLogged/Services/SupabaseService.swift:520-541 re-uploads EVERY completion log, one HTTP request each, on every sync, and categories likewise (454-477). With 500 logs, one tap triggers 500+ sequential requests; each failure retries four times with 14s of sleeps, holding isSyncing. Deletes never propagate: undoLog (HomeViewModel.swift:158) and clearAllData delete locally only. Sync debounce is 2s but Undo is offered for 4s, so an undone log commonly already sits on the server and returns on the next full restore. Pull filters logs on created_at only and ignores existing rows (665-684), so note edits and soft deletes never arrive. The server already has completion_logs.deleted_at; RLS hides deleted rows from the client.",
       "needsOwner": "",
       "priority": 38,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-010",
@@ -752,8 +752,8 @@
       "evidence": "LastLogged/Services/SupabaseService.swift:409-414: sync() calls handleSessionExpiry() whenever there is no session. sync runs on every foreground (LastLoggedApp.swift:60) and after every write, so a new user who never signed in gets an orange 'Session Expired' banner over Home, which then returns after the next log because clearSessionExpiredBanner resets the flag. The check precedes the network check, so a signed-in user who is offline with an expired access token is also flagged and shown as signed out. withRetry (140-145) decides by substring-matching localizedDescription for '401'/'403'. The banner is .combine'd for VoiceOver and covers the navigation bar.",
       "needsOwner": "",
       "priority": 39,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-011",
@@ -771,8 +771,8 @@
       "evidence": "LastLogged/Services/SupabaseService.swift:247-249 calls resetPasswordForEmail with no redirectTo. DeepLinkRouter.parse (DeepLinkRouter.swift:44-76) drops anything but tracker/share/open, no code calls auth.session(from:) or updates a password, and website/src/pages has no reset or callback page. A user who taps the emailed link can never set a new password; confirmation links land nowhere and don't sign them in. AuthView.forgotPasswordView (381-471) never renders viewModel.errorMessage, so a failed request shows nothing.",
       "needsOwner": "Add the redirect URLs to the self-hosted GoTrue allow list; working SMTP",
       "priority": 40,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-012",
@@ -791,8 +791,8 @@
       "evidence": "NotificationService.swift: remindersEnabled is written by SettingsViewModel.swift:33-36 and read by nothing, so the Reminders toggle does nothing. Body text is frozen at scheduling time (158-163): log an oil change today and the reminder 90 days later reads \"It's been 1 day since your last Oil Change\". Line 155 moves the due time to the preferred hour the same day, so something due today at 3pm with a 9am preference is scheduled in the past and never fires. Overdue items get a single alert, never repeated unless the app is opened and data changes. Midnight can't be chosen (hour 0 is read as unset, line 130). If permission is denied, line 73 returns without clearing old requests and Settings shows no hint. Logs from the widget and changes pulled by sync don't reschedule. The system prompt fires unannounced from completeOnboarding or the first save.",
       "needsOwner": "",
       "priority": 41,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-013",
@@ -810,8 +810,8 @@
       "evidence": "HomeViewModel.swift:26-49 copies rows into arrays and refetches only after its own writes. After first sign-in, pulled trackers don't appear until relaunch; logs from the widget or the Log Now action don't show. WidgetCenter.reloadAllTimelines has one caller, the widget's own intent, so after logging in the app the home-screen widget stays wrong for up to 30 minutes, and buying Premium leaves widgets locked. SettingsViewModel.swift:145-158 batch-deletes everything while HomeViewModel still holds those model objects (reading a deleted SwiftData model can trap), and it also deletes the categories, which are only reseeded at launch (LastLoggedApp.swift:45). Until relaunch New Tracker has an empty picker and Save does nothing (AddTrackerView.swift:153). Clear All Data claims permanent deletion but leaves the cloud copy.",
       "needsOwner": "",
       "priority": 42,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-014",
@@ -829,8 +829,8 @@
       "evidence": "LastLogged/Services/SupabaseService.swift: sync() is @MainActor but pushCategories/pushTrackerItems/pushCompletionLogs and the pull functions (454-689) are nonisolated async, so they run on the global executor while using mainContext and its models. That violates SwiftData's threading contract: data races and intermittent crashes while the user is tapping. restoreSession, signInWithApple, signInEmail and signOut mutate @Observable state off-main, as does RevenueCatService.updateTier (90-104). Two foreground syncs can also both pass the isSyncing guard, because awaits separate check and set (411-422).",
       "needsOwner": "",
       "priority": 43,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-015",
@@ -848,8 +848,8 @@
       "evidence": "Notes entered in QuickLogSheet are never displayed anywhere on iOS (only export and sync read log.notes; TrackerDetailView.swift:112-128 shows date only). There's no way to correct or delete an entry, so one accidental tap after the 4-second Undo permanently corrupts the history. Detail has no Log, Archive or Delete action (TrackerDetailViewModel.archiveItem has no caller). Archive is one-way: every fetch filters isArchived and no archived list exists, while the dialog says only 'hidden from your home list'. No permanent delete exists either. Android shows notes and has log/archive in detail.",
       "needsOwner": "",
       "priority": 44,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-016",
@@ -868,8 +868,8 @@
       "evidence": "FreeTierLimits.maxTrackers is 5, but onboarding pre-selects all categories and creates 23 trackers (OnboardingViewModel.swift:21,56-70), so a new free user is at 23/5 and hits a paywall on their first 'New Tracker'. TemplatePickerView.addSelectedTemplates (114-127) never checks the limit: with zero trackers, Select All adds 23. iOS uses 5 trackers/10 history, Android 3/100, app-store.md says 3/100, the website says 5. completeOnboarding() flips onboardingCompleted, which makes ContentView remove OnboardingView in the same update that sets showingPaywall (OnboardingView.swift:219-220), so the paywall sheet has no host. Categories are read once in init; if OnboardingView appears before the seeder in the parent's onAppear, page 2 is empty. Pages 1 and 3 don't scroll, so buttons clip in landscape and at large text sizes.",
       "needsOwner": "Decide the free limits (3 or 5 trackers, 10 or 100 entries)",
       "priority": 45,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-017",
@@ -889,7 +889,7 @@
       "needsOwner": "Confirm trial offers are configured in App Store Connect",
       "priority": 46,
       "passes": false,
-      "notes": ""
+      "notes": "All paywall states built and tested with fakes and the StoreKit file products. Open: no real or sandbox purchase, restore or Ask to Buy has run; the CI simulator refuses the StoreKit configuration."
     },
     {
       "id": "IOS-018",
@@ -907,8 +907,8 @@
       "evidence": "ContentView.swift:9-19 draws the Face ID lock as a ZStack overlay, but sheets (Settings, paywall, quick log, edit) present above it: background the app with Settings open and it returns unlocked-looking, with email and export usable. It locks only on .background, so the app switcher shows content while .inactive, and disabling the lock needs no authentication (BiometricService.swift:96). PrivacyInfo.xcprivacy omits data that is collected: tracker names and notes (OtherUserContent), display name, and the APNs device token/device name (DeviceID); it lacks App Group UserDefaults reason 1C8F.1, and the widget target has no manifest. AnalyticsService.trackError sends raw localizedDescription, which can include server response bodies (LastLogged/Services/SupabaseService.swift:277), to TelemetryDeck. The widget intent calls TelemetryDeck.signal without initialize (LogCompletionIntent.swift:43): in SDK 2.x that asserts in Debug and drops the event in Release.",
       "needsOwner": "",
       "priority": 47,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-019",
@@ -929,8 +929,8 @@
       "evidence": "Colour alone carries urgency (HomeView.swift:453-455, 492-510), and .yellow/.green text on white is far below 4.5:1. The row is a single-line HStack that crushes names at accessibility sizes; large icons use fixed .system(size:). Quick log is reachable only by a 0.4s long press that competes with the row's own contextMenu (255-282), so VoiceOver users can't reach it. Error and session banners are .combine'd, hiding their buttons. The Undo toast disappears in 4s even with VoiceOver. accessibilityReduceMotion is never read. QuickLogSheet interpolates an Int? and shows 'Every Optional(90) days' (and 'Every nil days' with no reminder). The icon row displays raw symbol names such as 'checkmark.circle'. iPad is targeted (family 1,2) but gets a stretched phone list. DateFormatter patterns ignore locale and 24-hour time; plurals are hand-built; widget and notification strings aren't in the 14-key catalog. Reminder value accepts 0, negatives and a number large enough to overflow Int in toDays and crash (AddTrackerView.swift:22-28,96). AppIcon.png is RGBA (alpha channel), which App Store validation rejects, and has no dark or tinted variants.",
       "needsOwner": "",
       "priority": 48,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-009",
@@ -948,8 +948,8 @@
       "evidence": "scheduleDebouncedSync has one caller, the network callback (android/app/src/main/java/com/pearsonmedia/lastlogged/service/SupabaseService.kt:138); no repository write calls it, so a log made before closing the app stays local until the next resume. syncError, sessionExpired, isConnected and isSyncing are exposed but never read by any screen (R.string.session_expired is unused). onLost (141) sets isConnected=false when any one network drops, so losing Wi-Fi while on cellular disables sync. No WorkManager job exists. withRetry matches the substrings 401/403 in messages and retries permanent 4xx errors.",
       "needsOwner": "",
       "priority": 49,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-010",
@@ -967,8 +967,8 @@
       "evidence": "SCHEDULE_EXACT_ALARM is declared (AndroidManifest.xml:8) but is denied by default for new installs on Android 14+, never checked with canScheduleExactAlarms, and restricted by Play policy to alarm-style apps. The fallback (android/app/src/main/java/com/pearsonmedia/lastlogged/service/NotificationService.kt:178) uses set(), which Doze defers. The notification has no contentIntent ('Deep link to tracker detail would go here', 239), so tapping it does nothing. No 'Log now' or snooze action, though iOS has LOG_NOW_ACTION. Small icons are android.R.drawable.ic_popup_reminder and R.mipmap.ic_launcher (LastLoggedMessagingService.kt:44), the latter drawing as a white blob. FCM taps put a tracker_id extra that MainActivity never reads.",
       "needsOwner": "",
       "priority": 50,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-011",
@@ -986,8 +986,8 @@
       "evidence": "RevenueCatService.canCreateTracker and getHistoryLimit (android/app/src/main/java/com/pearsonmedia/lastlogged/service/RevenueCatService.kt:240-246) and MAX_WIDGET_ITEMS have no callers. HomeScreen and AddTrackerViewModel create without limit, and onboarding seeds up to 23 trackers from templates. TrackerDetailViewModel.kt:52 hard-codes 100 logs for everyone, so paying users also lose sight of history past 100, contrary to 'Full completion history'. Nothing gives a user a reason to buy. store-listing/play-store.md also lists JSON export as Premium while the app gives it to all.",
       "needsOwner": "Confirm whether JSON export is free or Premium",
       "priority": 51,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Built to docs/platform-contract.md (5 trackers, last 10 entries), which overrides the numbers in the criteria."
     },
     {
       "id": "AND-012",
@@ -1005,8 +1005,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/ui/components/PaywallScreen.kt:244-262 shows five gold stars and 'Loved by thousands of trackers' for an unreleased app; iOS has no such claim. There is no billing period, renewal or cancellation disclosure next to the CTA, no trial wording, and period text is missing for real offerings (price shows only '$24.99'). CancellationScreen has no caller and Settings has no Manage Subscription entry for premium users. 'Priority notifications' and 'All widget sizes' are sold but neither is gated or implemented. The carousel auto-advances every 5s with no pause control.",
       "needsOwner": "",
       "priority": 52,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-013",
@@ -1024,8 +1024,8 @@
       "evidence": "resetPassword (android/app/src/main/java/com/pearsonmedia/lastlogged/service/SupabaseService.kt:193) sends an email with no redirect; no app deep link, update-password screen or website page exists, so a user who forgot their password can never set a new one. AuthScreen never reacts to uiState.isSignedIn: after a successful sign-in the form just empties its password and stays there. resendConfirmation has no button. install(Auth) sets no scheme or host. Cancelling the Google picker shows 'Google Sign-In failed'. sanitizeAuthError matches the substring 'rate'. The terms text is not a link and TalkBack gets no usable checkbox label.",
       "needsOwner": "Redirect URLs added to the self-hosted Supabase auth config; working SMTP",
       "priority": 53,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Built to docs/platform-contract.md: reset and confirmation finish on the website, not in the app."
     },
     {
       "id": "AND-014",
@@ -1043,8 +1043,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/service/BiometricService.kt:26 initialises _isUnlocked to true and lock() is only called from onStop, so swiping the app away and reopening it (or any process death) shows all data without authentication. No FLAG_SECURE, so the recents thumbnail shows trackers. toggleBiometricLock turns the lock on or off with no authentication. MainActivity.kt:86-109 removes AppNavHost while locked, discarding the back stack and any half-typed form. If the user later removes their screen lock, authentication errors and there is no way back in.",
       "needsOwner": "",
       "priority": 54,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-015",
@@ -1061,8 +1061,8 @@
       "evidence": "TrackerDetailScreen shows a read-only timeline; no path deletes or edits a CompletionLog except the 4-second Home undo. TrackerDetailViewModel.archiveItem (68) has no UI. Swiping a row archives immediately with no undo (HomeScreen.kt:345-351), and no screen lists archived trackers or unarchives them, so a stray swipe makes a tracker and its history unreachable. There is no permanent delete for a single tracker.",
       "needsOwner": "",
       "priority": 55,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-016",
@@ -1080,8 +1080,8 @@
       "evidence": "QuickLogSheet assigns DatePicker's UTC-midnight millis directly (HomeScreen.kt:632), so picking June 5 in New York stores June 4 at 8pm; future dates are allowed. markCompleted (TrackerItemDao.kt:47) overwrites last_completed_at unconditionally, so back-filling an old completion makes the tracker look overdue; iOS guards this. TrackerDetailViewModel loads the item once (42), so after 'Log now' the header, color and 'Last logged' stay stale, with no confirmation or undo, and each reload adds another collector. Stats use the 100-row list, so total logs caps at 100. An unknown id (for example a /share/ link) shows a blank screen. Notes skip InputSanitizer.",
       "needsOwner": "",
       "priority": 56,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-017",
@@ -1098,8 +1098,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/ui/settings/SettingsScreen.kt:206 runs clearAllData on a single tap with no confirmation, irreversibly deleting all history and categories; nothing reseeds categories afterwards, and for signed-in users a pull would bring items back. uiState.error is set in four places and displayed nowhere. Default Reminder Time (161) is not clickable and setDefaultReminderTime has no caller. No Contact Support (iOS has it). The time ignores the 12/24-hour setting.",
       "needsOwner": "",
       "priority": 57,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-018",
@@ -1117,8 +1117,8 @@
       "evidence": "Urgency text uses emerald, amber and red on light cards at about 2.3:1, 2.0:1 and 3.4:1 (Theme.kt:24-28, HomeScreen.kt:442), and the detail FAB puts white on amber at 2.1:1. Archive exists only as a swipe and quick log only as an unlabeled long-press, with no customActions for TalkBack. Undo disappears after 4 seconds regardless of accessibility timeout. Onboarding pages (OnboardingScreen.kt:196,229,291) do not scroll and the paywall carousel is a fixed 110dp, so text clips at 200% font. Section titles are not headings; timeline entries and plan cards do not expose merged labels or selected state; the milestone overlay is not announced.",
       "needsOwner": "",
       "priority": 58,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-019",
@@ -1136,8 +1136,8 @@
       "evidence": "network_security_config.xml:12-17 pins only supabase.co to ISRG Root X1 plus R3, an intermediate Let's Encrypt has retired. The backend is self-hosted, so the pins never apply to its domain; if SUPABASE_URL ever is on supabase.co and its chain does not include X1, all traffic fails. The pin-set expires 2027-01-01, after which it is silently ignored. Cleartext for 10.0.2.2 and localhost ships in release builds. The Supabase Auth plugin is installed with defaults (SupabaseService.kt:97), storing session and refresh tokens in plain default SharedPreferences, a file neither backup_rules.xml nor data_extraction_rules.xml excludes, so tokens go to cloud backup. SecureStorageService.kt:55 falls back to plaintext prefs.",
       "needsOwner": "The production API hostname, and whether pinning is wanted at all",
       "priority": 59,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-020",
@@ -1155,8 +1155,8 @@
       "evidence": "SyncRetryTest re-implements the retry loop inside the test and asserts its own constants; HomeViewModelTest's free-tier test asserts '0 < 3'. Neither touches production code, which is why sync, limits and reminders shipped with no callers. android-ci.yml runs test, lint and assembleDebug only: no minified release build, so R8 breakage appears first in the tagged deploy, and AppDatabaseMigrationTest never runs. When no keystore is present the release type silently signs with the debug key. CrashReportingService.capture has no caller, and analytics item_created, item_logged, paywall_presented, paywall_converted, trial_started, category_selected, account_deleted and widget_tapped are never sent. check-hardcoded-strings.sh passes while literals remain in AuthViewModel, TimeFormatUtil, AccessibilityUtil, StreakUtil, PaywallScreen and SupabaseService.",
       "needsOwner": "",
       "priority": 60,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Emulator job (release build launch and migration tests) passed on GitHub."
     },
     {
       "id": "WEB-006",
@@ -1174,7 +1174,7 @@
       "needsOwner": "State of incorporation or preferred venue; legal review.",
       "priority": 61,
       "passes": false,
-      "notes": ""
+      "notes": "Terms cover both stores. Open: governing state and county in website/src/config/owner.ts, and legal review."
     },
     {
       "id": "WEB-007",
@@ -1191,8 +1191,8 @@
       "evidence": "website/src/config/app-association.ts:22 claims /tracker/*, /open and /share/*, and both apps register them, but the site has no pages for those paths. Anyone opening such a link on a desktop, or a phone without the app, gets the generic 404. On Cloudflare Pages this is a real 404 status.",
       "needsOwner": "",
       "priority": 62,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-008",
@@ -1213,7 +1213,7 @@
       "needsOwner": "App Store id and URL and Play listing URL when approved; approved Apple and Google badge files.",
       "priority": 63,
       "passes": false,
-      "notes": ""
+      "notes": "Pre-launch and launch states work. Open: official badge files and store ids after approval."
     },
     {
       "id": "WEB-009",
@@ -1234,8 +1234,8 @@
       "evidence": "Screenshots at 1440 and 390 show a stock template. The hero 'phone' is an empty white rectangle reading 'Last Logged' (public/screenshots holds only a README); there isn't one picture of the product anywhere on the site. Below it: a pastel purple-to-green gradient, six identical centred emoji-icon cards, three numbered circles, emoji chips, and an indigo gradient footer. Type is the system stack. Brand is split: iOS icon and BrandPrimary are teal (#147F70) while site, favicon (a white letter L on indigo) and Android Theme.kt:14 use #4F46E5. The App Store badge is a hand-drawn SVG with text only, next to a mismatched pill for Google Play. At 390px the logo and 'Use Cases' both wrap to two lines in the header and the use-cases page is over 4,700px of centred bullets.",
       "needsOwner": "Choice of brand colour (recommend the app icon's teal); real device captures once a build runs.",
       "priority": 64,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-010",
@@ -1253,8 +1253,8 @@
       "evidence": "use-cases.astro content is flush against the viewport edge at both 1440 and 390: the section's .container has no max-width or padding, so icons sit at x=0 and paragraphs run about 136 characters (confirmed by screenshot and impeccable line-length and body-text-viewport-edge). Header, footer and their CSS are copied into four pages and have drifted: Use Cases is missing from the privacy and terms nav, FAQ appears only on home, and footer links differ between home and the rest.",
       "needsOwner": "",
       "priority": 65,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-011",
@@ -1273,8 +1273,8 @@
       "evidence": "Measured: trial-badge text #10b981 on white is 2.5:1 (index.astro pricing, three cards); hero tagline #6b7280 on the gradient is 4.3:1. index and use-cases have no <main> landmark; no page has a skip link; no :focus-visible styles exist; both nav elements are unlabelled; html scroll-behavior smooth ignores prefers-reduced-motion; the sticky header covers #features, #pricing and #faq targets because no scroll-margin is set; footer and nav links are under 24px tall; links in legal body text are distinguished by colour alone.",
       "needsOwner": "",
       "priority": 66,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-012",
@@ -1292,8 +1292,8 @@
       "evidence": "website/public/og-image.png is a 0-byte file (git blob e69de29), so every share on iMessage, Slack, X or Facebook shows no image even though BaseLayout declares 1200x630. apple-touch-icon points at an SVG, which iOS ignores. canonicalURL comes from Astro.url.href, so 404.html canonicalises to /404/. SoftwareApplication JSON-LD is emitted on legal and 404 pages with four separate offers. coming-soon is indexable and in the sitemap. Every sitemap lastmod is the build time. The keywords, title and google-play-app metas are obsolete, and robots.txt declares a Crawl-delay.",
       "needsOwner": "",
       "priority": 67,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-013",
@@ -1312,8 +1312,8 @@
       "evidence": "deploy-website.yml and deploy-edge-functions.yml trigger only on push to main and workflow_dispatch; there is no pull_request trigger, so a broken site or server is discovered during deploy. The GitHub run history shows neither has ever run. Migrations in supabase/ have no check at all. ios-ci.yml paths omit LastLoggedTests/** and scripts/**, so a test-only change is never tested. The default branch is ralph/mvp-v1 while every deploy watches main.",
       "needsOwner": "Set the default branch to main and require these checks in branch protection (main is currently unprotected and there are no rulesets).",
       "priority": 68,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "website-ci, repo-checks and backend-ci ran green on GitHub. Owner: make them required checks."
     },
     {
       "id": "WEB-014",
@@ -1333,8 +1333,8 @@
       "evidence": "deploy-android.yml interpolates github.event.inputs.version and version_code directly into bash (Calculate Version step), which is script injection in a job holding the signing key and Play credentials. Third-party actions use mutable tags: r0adkll/upload-google-play@v1 receives the Play service account, plus cloudflare/wrangler-action@v3 and android-actions/setup-android@v3. No top-level permissions in android-ci, ios-ci, deploy-android or deploy-edge-functions; no concurrency on the website or edge deploys. Choosing production goes to 100% of users (status: completed) with no environment approval. A build with missing keystore or empty SUPABASE_URL finishes green. deploy-edge-functions fires a webhook and reports 'Deployed' without checking /health.",
       "needsOwner": "Create production environments with required reviewers; public URL of the edge service.",
       "priority": 69,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Rules checked by scripts/check-workflows.py. No deploy workflow has been run."
     },
     {
       "id": "WEB-015",
@@ -1352,8 +1352,8 @@
       "evidence": "There is no .github/dependabot.yml and no code scanning workflow. The GitHub API reports dependabot_security_updates disabled and the repository is public. website has 25 npm advisories today with nothing raising them. Package.resolved is ignored (.gitignore:16 *.xcworkspace, plus the explicit Package.resolved rule), so iOS builds resolve different SDK versions each run and the SPM cache key in ios-ci.yml hashes a file that's never there.",
       "needsOwner": "Turn on Dependabot alerts and security updates in repository settings.",
       "priority": 70,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Secret scan ran green on GitHub. CodeQL and dependency review first run on a pull request."
     },
     {
       "id": "WEB-016",
@@ -1372,8 +1372,8 @@
       "evidence": "DEPLOYMENT.md gives operators routes that don't exist: /revenuecat-webhook (code: /webhooks/revenuecat, revenuecat-webhook.ts:53), /reminder-digest (code: /send-reminder-digest, reminder-digest.ts:217), and GET /export-data (code: POST). Section 3.3 says to set an Authorization header, but the code requires X-RevenueCat-Signature. Configured as written, purchases never reach the database. Section 2.4 says to add external cron at 09:00 while index.ts:138,151 already schedules 08:00 daily and 03:00 Sunday, so users would get two digests. 8.2 says Android release is manual though deploy-android.yml exists; 8.3 expects a 4th-tracker paywall and an emailed export that doesn't exist. Section 6 lists iOS secret names that match neither the current workflow nor the shared one. Rollback says to dispatch with a target SHA, an input the workflow lacks. No backup or restore, incident or secret rotation steps.",
       "needsOwner": "Actual Coolify, Supabase and backup details; confirm the ios-shared-release branch will merge.",
       "priority": 71,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-017",
@@ -1392,8 +1392,8 @@
       "evidence": "app-store.md promises sync to 'iPhone, iPad, and Mac (via iCloud-equivalent sync)'; there's no Mac target (TARGETED_DEVICE_FAMILY 1,2) and no iCloud. 'Single-tap logging from ... a widget' appears in play-store.md and on the site (index.astro:142), but Android's widget only opens the app (LastLoggedWidget.kt:127,181); only iOS has LogCompletionIntent. 'Live Activities (iOS 16.1+)' while the app needs iOS 17. The iOS privacy answers omit the APNs device token and synced tracker names and notes; the Play form states email is Required though sign-in is optional and omits device IDs and user content. screenshots.md swaps the 6.9 and 6.7 inch sizes. No feature graphic, icon or screenshot files exist. The Play description uses emoji headings.",
       "needsOwner": "Store account access, screenshots from real builds, a review test account password held outside the repo.",
       "priority": 72,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Checks pass. Owner: store-size screenshots and a review account."
     },
     {
       "id": "BE-015",
@@ -1412,8 +1412,8 @@
       "evidence": "export-data.ts:22-47 discards query errors ('data ?? []') and returns 200 with empty arrays when the database fails; results stop at PostgREST's 1000-row default, so a long completion history is silently truncated. The profile, terms timestamp, devices and audit entries are omitted. CSV output concatenates three tables with '#' lines, which is not parseable as CSV, and does not neutralize cells starting with = + - @ (formula injection from tracker names). Keys are snake_case although progress.txt requires the shared camelCase schema with SCHEMA_VERSION. Neither app calls the endpoint. DEPLOYMENT.md describes GET and an emailed attachment; the route is POST and sends no email.",
       "needsOwner": "",
       "priority": 73,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "BE-016",
@@ -1431,8 +1431,8 @@
       "evidence": "The schema has no CHECK constraints. PROVEN: a tracker name of 1,000,000 characters and reminder_interval_days = -5 were accepted. platform is free text, color_hex and notes are unbounded, and there is no row cap per user, so any signed-in caller can fill the disk through the REST API. The free tier's 3-tracker limit is client-side only. Default categories are seeded with random UUIDs on each device (DataSeeder.swift, OnboardingViewModel.kt), so signing in on a second device duplicates all six categories. tracker_items.category_id has no index although it cascades.",
       "needsOwner": "",
       "priority": 74,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-020",
@@ -1450,8 +1450,8 @@
       "evidence": "HomeView.swift:243-292 lists by category only. HomeViewModel.itemsSortedByOverdue (63) and updateSortOrder (192) have no callers. There's no searchable, reordering, due/overdue filter, pull-to-refresh or sync status, so with 23 starter items the user must scroll everything to answer 'what's overdue?'. Rows show elapsed time but never when the item is due. Categories can't be added, renamed or removed although onboarding says 'You can always change these later'. Android already has pull-to-refresh.",
       "needsOwner": "",
       "priority": 75,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-021",
@@ -1468,8 +1468,8 @@
       "evidence": "Android TrackerDetailViewModel.kt computes streak, total logs and average interval with a stats row, and HomeViewModel.kt celebrates milestones at 3/7/14/30/100. iOS TrackerDetailView.swift has a header and a list of dates. The only iOS stats are inside CancellationView, shown when a user tries to cancel.",
       "needsOwner": "",
       "priority": 76,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-022",
@@ -1487,8 +1487,8 @@
       "evidence": "LiveActivityManager.endAllActivities has no caller, and staleDate doesn't end an activity, so despite the '5 minutes' comment each log leaves another Live Activity saying 'Just now' for hours, and Undo leaves one for a log that no longer exists. Medium/large widget rows have no Link, so tapping a tracker just opens the app; the upgrade prompt has no link to the paywall; the small widget has no log button. LastLoggedWidget.swift:46 supports no Lock Screen or StandBy accessory families, offers no choice of tracker or category, and a medium widget puts three 44pt rows plus a header in roughly 155pt, which clips. There are no App Shortcuts, so Siri and Spotlight can't log anything.",
       "needsOwner": "",
       "priority": 77,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "IOS-023",
@@ -1506,8 +1506,8 @@
       "evidence": "The four test files cover validation rules, templates and OverdueItem sorting; nothing covers SupabaseService, HomeViewModel, NotificationService, DeepLinkRouter, SettingsViewModel or the schema, and singletons with private inits block it. No UI tests exist. Export (SettingsView.swift:282-290) shares a plain String, not a file, although the hint says 'as a file'; it refetches the whole database on every Settings render, and lacks the schemaVersion and exportedAt fields Android writes (DataExporter.kt:44-45). There is no import. CrashReportingService.capture and setRelease have no callers, so handled failures never reach Sentry; onboarding saves, widget saves and the seeder swallow errors. A store that fails to open is fatalError at launch (LastLoggedApp.swift:41): a crash loop with no way to recover data.",
       "needsOwner": "",
       "priority": 78,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-021",
@@ -1525,8 +1525,8 @@
       "evidence": "android/app/src/main/java/com/pearsonmedia/lastlogged/ui/onboarding/OnboardingViewModel.kt:35-75 seeds inside viewModelScope while OnboardingScreen navigates away in the same click (140-141), clearing the ViewModel; work still running is cancelled before setOnboardingCompleted, leaving partial seeds and a second onboarding that seeds duplicates. Double-tapping Get Started runs it twice. Each createItem also refreshes the widget separately. AddTrackerViewModel saves with the same save-then-navigate race. There is no notification permission step and no way to pin the widget other than reading instructions. The template picker iOS has after onboarding is missing ('add_from_templates' is unused).",
       "needsOwner": "",
       "priority": 79,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "AND-022",
@@ -1545,8 +1545,8 @@
       "evidence": "OnboardingScreen has no inset handling under enableEdgeToEdge, so its header sits under the status bar with targetSdk 36. Theme.LastLogged extends Material.Light with no values-night, giving a white flash in dark mode; no SplashScreen setup. Adaptive icon has no monochrome layer for themed icons. AuthScreen lacks imePadding. HomeScreen shows EmptyState while Room loads because the initial value is an empty map. Categories are ordered by item grouping, not sort_order. No search, sort, filter or overdue summary. The + button opens a one-item menu. Lists stretch full width on tablets. No category create, rename, recolor, reorder or delete anywhere.",
       "needsOwner": "",
       "priority": 80,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-018",
@@ -1565,8 +1565,8 @@
       "evidence": "public/_headers:8 allows script-src 'unsafe-inline' although the built pages contain no executable inline script (only JSON-LD). It lacks object-src, base-uri, form-action and upgrade-insecure-requests, plus Cross-Origin-Opener-Policy; X-XSS-Protection is obsolete; HSTS declares preload with a one-year max-age. No Cache-Control for hashed /_astro assets. No /.well-known/security.txt. npm audit in website: 25 advisories, 2 critical (astro, vite); most don't affect a static build, but the locked astro is 6.0.8, inside the vulnerable <=7.4.6 range and @astrojs/check and typescript are listed as runtime dependencies.",
       "needsOwner": "Confirm a security contact address and that all subdomains are HTTPS before keeping HSTS preload.",
       "priority": 81,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     },
     {
       "id": "WEB-019",
@@ -1587,7 +1587,7 @@
       "needsOwner": "Decide whether the repo should be public, and the licence. Confirm before removing the PNGs or moving the .docx.",
       "priority": 82,
       "passes": false,
-      "notes": ""
+      "notes": "All files except LICENSE. Open: LICENSE, repo visibility, and the owner go-ahead to remove root PNGs and move the .docx."
     },
     {
       "id": "WEB-020",
@@ -1604,8 +1604,8 @@
       "evidence": "The FAQ is six questions on the home page only, with none about cancelling, refunds, privacy, offline use, switching platforms or data export. There is no changelog, so whats-new.md has no public home. The use-cases page is a list of search phrases in bold ('home maintenance reminder app', 'car maintenance tracker app') and hedges with items the apps don't treat specially. CategoryTemplates.swift already holds real intervals that would be useful content.",
       "needsOwner": "",
       "priority": 83,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented and checked by an independent review on 2026-12-22."
     }
   ],
   "previousStories": [

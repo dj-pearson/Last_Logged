@@ -2,7 +2,7 @@ name: Repository checks
 
 on:
   push:
-    branches: [main, claude/amazing-mendel-x0127b]
+    branches: [main]
   pull_request:
 
 concurrency:

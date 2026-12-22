@@ -4,19 +4,19 @@ Started: 2026-03-24
 ## Codebase Patterns
 
 ### Verification reality (READ FIRST)
-- edge-functions/ and website/ REALLY BUILD AND TEST in the agent sandbox. Always run
-  `npm run typecheck && npm run lint && npm test` (edge-functions) and
-  `npx astro check && npm run build` (website) before committing.
-- iOS and Android DO NOT compile here: no Xcode, and dl.google.com is proxy-blocked so
-  there is no Android SDK. Those changes are code-review-verified only — say so in commit
-  notes rather than claiming "compiles successfully".
-- The Gradle wrapper DOES work (`./gradlew --version` downloads gradle-8.5 fine); only the
-  Android SDK is unavailable.
-- Validate what you can without a compiler: YAML via `yaml.safe_load`, plists via
-  `plistlib.load`, XML via `xml.dom.minidom.parse`, JSON via `json.load`, and pbxproj by
-  diffing `^\t\t<24-hex>` definitions against all 24-hex references (dangling refs = typo).
-- When you cannot run a test, re-derive its expectations independently (e.g. reimplement
-  the sort in Python) before committing.
+- Every component can be verified. Do not mark a story passing without the matching run:
+  - edge-functions: `npm run typecheck && npm run lint && npm test`
+  - database: `supabase/tests/run.sh` (applies every migration, new ones twice, then RLS tests)
+  - website: `npm run check && npm run build && npm run check:plans && npm run check:browser`
+  - Android: `./gradlew :app:verifyRoborazziDebug :app:lintDebug :app:assembleDebug` with an
+    Android SDK. Emulator tests run only in android-ci.yml.
+  - iOS: no Xcode on Linux. Dispatch ios-ci.yml on the branch and wait for green.
+  - repo: `scripts/check-*.py`, `scripts/*.sh`, actionlint.
+- `docs/platform-contract.md` decides every cross-platform rule. Change it first, then every side.
+- Not verifiable here: live Supabase, RevenueCat, store purchases, APNs/FCM, Apple sign-in.
+- New migrations must be safe to run twice. Apply them before deploying the edge service.
+- UI pictures: iOS CI uploads a `screenshots` artifact; Android reference images are in
+  `android/app/src/test/screenshots`.
 
 ### Auditing
 - GREP FOR CALLERS, not just definitions. Three separate production gaps in this batch
@@ -43,7 +43,7 @@ Started: 2026-03-24
 - `Release.xcconfig` uses `#include?` with an example fallback, so a missing
   `Secrets.xcconfig` fails SILENTLY at build time and loudly at runtime. Any archiving
   workflow must write the real file.
-- xcconfig treats `//` as a comment even inside values — escape URLs as `https:$()//host`.
+- xcconfig treats `//` as a comment even inside values — escape URLs as `https:/$()/host` (`https:$()//host` is cut to `https:`).
 - `plistlib.dump()` and `json.dump()` DESTROY comments. Re-add them with a text edit.
 
 ### Localization
@@ -2252,4 +2252,20 @@ implementing others:
   - 11 pre-existing unused string resources remain (`auth_title`, `save`, `confirm`,
     `add_from_templates`, …). They were dead before this change; left in place rather
     than pruned blind.
+---
+
+## 2026-12-22 - Enterprise readiness (BLD, BE, IOS, AND, WEB: 83 stories)
+- Four audits, 83 stories, two build rounds in parallel lanes, each followed by independent review.
+- 75 stories pass. 8 stay open on something only the owner has; see `notes` in prd.json:
+  IOS-006, IOS-007, IOS-017, WEB-003, WEB-004, WEB-006, WEB-008, WEB-019.
+- Files changed: all of LastLogged/, android/, edge-functions/, supabase/, website/, .github/,
+  store-listing/, scripts/, docs/.
+- **Learnings for future iterations:**
+  - Earlier stories were marked passing although neither app compiled. Trust runs, not notes.
+  - The Android release build crashed at launch until Sentry's automatic start was handled; unit
+    tests could not see it, the emulator job did.
+  - Sending a whole row when only a log changed undid edits from another phone. Send only what
+    the user changed.
+  - A signed-in client could store the date `infinity` and stop the digest for everyone. Bound
+    every client-written timestamp in SQL.
 ---

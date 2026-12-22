@@ -7,7 +7,7 @@ on:
       - 'edge-functions/**'
       - '.github/workflows/backend-ci.yml'
   push:
-    branches: [main, claude/amazing-mendel-x0127b]
+    branches: [main]
     paths:
       - 'supabase/**'
       - 'edge-functions/**'
