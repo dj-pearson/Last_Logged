@@ -142,17 +142,17 @@ final class PaywallTests: XCTestCase {
     /// Reads LastLogged.storekit through StoreKit and RevenueCat's own types, so the
     /// mapping is tested on real products and not only on ones made up here.
     func testOffersFromStoreKitProducts() async throws {
-        let session = try SKTestSession(configurationFileNamed: "LastLogged")
-        session.resetToDefaultState()
-        session.clearTransactions()
-        session.disableDialogs = true
-
-        // The simulator's store can take a moment to notice the file.
+        // storekitd drops the file, without an error, while it still thinks the app isn't
+        // a development install. So each try hands it over again.
+        var session: SKTestSession?
         var products: [Product] = []
-        for _ in 0..<20 where products.isEmpty {
+        for _ in 0..<10 where products.isEmpty {
+            session = try SKTestSession(configurationFileNamed: "LastLogged")
+            session?.disableDialogs = true
             products = try await Product.products(for: Plan.allCases.map(\.productId))
-            if products.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+            if products.isEmpty { try await Task.sleep(for: .seconds(2)) }
         }
+        defer { session?.clearTransactions() }
         XCTAssertEqual(products.count, 3)
         func offers(isEligible: Bool) -> [PlanOffer] {
             products.compactMap { PlanOffer(product: StoreProduct(sk2Product: $0), isEligibleForIntro: isEligible) }
