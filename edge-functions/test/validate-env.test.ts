@@ -4,7 +4,7 @@ import { validateRequiredEnv } from '../src/validate-env.js';
 const REQUIRED = [
   'SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
-  'REVENUECAT_WEBHOOK_SECRET',
+  'REVENUECAT_WEBHOOK_AUTH',
   'APNS_KEY_ID',
   'APNS_TEAM_ID',
 ];

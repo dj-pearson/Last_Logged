@@ -20,6 +20,8 @@ export default tseslint.config(
         URL: 'readonly',
         Response: 'readonly',
         URLSearchParams: 'readonly',
+        TextDecoder: 'readonly',
+        Request: 'readonly',
       },
     },
     rules: {

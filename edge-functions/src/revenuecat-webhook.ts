@@ -1,127 +1,121 @@
+import crypto from "node:crypto";
 import { Hono } from "hono";
 import { supabase } from "./supabase.js";
 import { log, logError, logWarn } from "./logger.js";
-import crypto from "node:crypto";
-
-const REVENUECAT_WEBHOOK_SECRET = process.env.REVENUECAT_WEBHOOK_SECRET!;
-// Validated at startup by validate-env.ts — no fallback default
+import { secureCompare } from "./secure-compare.js";
+import { interpretEvent, RevenueCatEvent } from "./revenuecat-events.js";
 
 export const revenuecatWebhook = new Hono();
 
-type SubscriptionTier = "free" | "premium" | "lifetime";
+const SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
 
-interface RevenueCatEvent {
-  type: string;
-  app_user_id: string;
-  product_id?: string;
-}
+/**
+ * Verifies `X-RevenueCat-Webhook-Signature: t=<unix seconds>,v1=<hex hmac>`,
+ * an HMAC-SHA256 over "<t>.<raw body>". It must see the bytes as received:
+ * re-serialized JSON hashes differently. RevenueCat signs every retry afresh,
+ * so the tolerance does not have to cover its 80-minute retry window.
+ */
+export function verifyWebhookSignature(
+  body: Uint8Array,
+  header: string,
+  secret: string,
+  nowMs: number = Date.now()
+): boolean {
+  let timestamp = "";
+  let signature = "";
+  for (const part of header.split(",")) {
+    const separator = part.indexOf("=");
+    const key = part.slice(0, separator).trim();
+    if (key === "t") timestamp = part.slice(separator + 1).trim();
+    if (key === "v1") signature = part.slice(separator + 1).trim();
+  }
+  if (!/^\d+$/.test(timestamp) || signature === "") return false;
 
-interface RevenueCatWebhookPayload {
-  api_version: string;
-  event: RevenueCatEvent;
-}
-
-function verifySignature(body: string, signature: string): boolean {
   const expected = crypto
-    .createHmac("sha256", REVENUECAT_WEBHOOK_SECRET)
+    .createHmac("sha256", secret)
+    .update(`${timestamp}.`)
     .update(body)
     .digest("hex");
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expected)
-  );
+  if (!secureCompare(signature.toLowerCase(), expected)) return false;
+
+  return Math.abs(nowMs / 1000 - Number(timestamp)) <= SIGNATURE_TOLERANCE_SECONDS;
 }
 
-function tierFromEvent(event: RevenueCatEvent): SubscriptionTier {
-  switch (event.type) {
-    case "INITIAL_PURCHASE":
-    case "RENEWAL":
-    case "PRODUCT_CHANGE":
-    case "UNCANCELLATION":
-      return event.product_id === "lifetime" ? "lifetime" : "premium";
-
-    case "CANCELLATION":
-    case "EXPIRATION":
-      return "free";
-
-    default:
-      // Non-subscription events (e.g. SUBSCRIBER_ALIAS) — no tier change
-      return "premium";
-  }
+interface BillingResult {
+  outcome: "applied" | "stale" | "duplicate" | "unknown_user";
+  tier?: string | null;
+  replayed?: number;
 }
 
 revenuecatWebhook.post("/webhooks/revenuecat", async (c) => {
-  const rawBody = await c.req.text();
-
-  // Validate signature
-  const signature = c.req.header("X-RevenueCat-Signature") ?? "";
-  if (!signature) {
-    logWarn("webhook_signature_missing", { ip: c.req.header("x-forwarded-for") ?? "unknown" }, c);
-    return c.json({ error: "Missing webhook signature" }, 401);
+  // The header value set on the webhook in the RevenueCat dashboard, compared
+  // whole. validate-env.ts refuses to start the server without it.
+  const expectedAuth = process.env.REVENUECAT_WEBHOOK_AUTH;
+  if (!expectedAuth) {
+    logError("webhook_not_configured", "REVENUECAT_WEBHOOK_AUTH is not set", {}, c);
+    return c.json({ error: "Webhook not configured" }, 503);
+  }
+  if (!secureCompare(c.req.header("Authorization") ?? "", expectedAuth)) {
+    logWarn("webhook_auth_failed", { reason: "authorization_header" }, c);
+    return c.json({ error: "Unauthorized" }, 401);
   }
 
-  try {
-    if (!verifySignature(rawBody, signature)) {
-      logWarn("webhook_signature_invalid", { ip: c.req.header("x-forwarded-for") ?? "unknown" }, c);
-      return c.json({ error: "Invalid webhook signature" }, 401);
-    }
-  } catch {
-    logWarn("webhook_signature_invalid", { ip: c.req.header("x-forwarded-for") ?? "unknown" }, c);
-    return c.json({ error: "Invalid webhook signature" }, 401);
-  }
+  const rawBody = new Uint8Array(await c.req.arrayBuffer());
 
-  // Validate request freshness (prevent replay attacks)
-  const requestTimestamp = c.req.header("X-RevenueCat-Request-Timestamp");
-  if (requestTimestamp) {
-    const timestampMs = parseInt(requestTimestamp, 10) * 1000;
-    const now = Date.now();
-    const maxAgeMs = 5 * 60 * 1000; // 5 minutes
-
-    if (isNaN(timestampMs) || Math.abs(now - timestampMs) > maxAgeMs) {
-      const ip = c.req.header("x-forwarded-for") ?? "unknown";
-      logWarn("webhook_replay_rejected", {
-        ip,
-        requestTimestamp,
-        serverTime: new Date().toISOString(),
-        ageMs: isNaN(timestampMs) ? "invalid" : Math.abs(now - timestampMs),
-      }, c);
-      return c.json({ error: "Request timestamp too old or invalid" }, 403);
+  const signingSecret = process.env.REVENUECAT_WEBHOOK_SIGNING_SECRET;
+  if (signingSecret) {
+    const header = c.req.header("X-RevenueCat-Webhook-Signature") ?? "";
+    if (!verifyWebhookSignature(rawBody, header, signingSecret)) {
+      logWarn("webhook_auth_failed", { reason: "signature" }, c);
+      return c.json({ error: "Unauthorized" }, 401);
     }
   }
 
-  let payload: RevenueCatWebhookPayload;
+  let event: RevenueCatEvent | null | undefined;
   try {
-    payload = JSON.parse(rawBody) as RevenueCatWebhookPayload;
+    const payload = JSON.parse(new TextDecoder().decode(rawBody)) as {
+      event?: RevenueCatEvent | null;
+    } | null;
+    event = payload?.event;
   } catch {
     return c.json({ error: "Invalid JSON body" }, 400);
   }
-
-  const { event } = payload;
-  if (!event?.type || !event?.app_user_id) {
-    return c.json({ error: "Missing event type or app_user_id" }, 400);
+  if (!event || typeof event !== "object") {
+    return c.json({ error: "Missing event" }, 400);
   }
 
-  const newTier = tierFromEvent(event);
+  const allowSandbox = process.env.REVENUECAT_ALLOW_SANDBOX === "true";
+  const meaning = interpretEvent(event, allowSandbox);
+  const context = { eventId: event.id, eventType: event.type, environment: event.environment };
 
-  // app_user_id from RevenueCat maps to auth_id in our users table
-  const { error } = await supabase
-    .from("users")
-    .update({ subscription_tier: newTier })
-    .eq("auth_id", event.app_user_id);
-
-  if (error) {
-    logError("webhook_tier_update_failed", error.message, {
-      appUserId: event.app_user_id,
-      eventType: event.type,
-      newTier,
-    }, c);
-    return c.json({ error: "Failed to update subscription" }, 500);
+  if (meaning.kind === "invalid") {
+    logError("webhook_event_invalid", meaning.reason, context, c);
+    return c.json({ error: `Invalid event: ${meaning.reason}` }, 400);
+  }
+  if (meaning.kind === "ignore") {
+    // A paid product outside the entitlement means the dashboard is set up wrong.
+    const record = meaning.reason === "not_premium_entitlement" ? logWarn : log;
+    record("webhook_event_ignored", { ...context, reason: meaning.reason, productId: event.product_id }, c);
+    return c.json({ success: true, outcome: "ignored", reason: meaning.reason });
   }
 
-  log("webhook_tier_updated", {
-    appUserId: event.app_user_id,
-    eventType: event.type,
-    newTier,
-  }, c);
-  return c.json({ success: true, tier: newTier });
+  const { data, error } = await supabase.rpc("apply_billing_event", {
+    p_request: meaning.request,
+  });
+  if (error || !data) {
+    // Non-2xx makes RevenueCat retry, which is safe: events apply once.
+    logError("webhook_apply_failed", error?.message ?? "empty result", context, c);
+    return c.json({ error: "Failed to apply event" }, 500);
+  }
+
+  const result = data as BillingResult;
+  if (result.outcome === "unknown_user") {
+    // Kept in billing_events. A retry would not help: the usual cause is a
+    // purchase made before signing in, and the event that links the anonymous
+    // id to the account applies this one too.
+    logWarn("webhook_user_unknown", context, c);
+  } else {
+    log("webhook_event_processed", { ...context, ...result }, c);
+  }
+  return c.json({ success: true, ...result });
 });

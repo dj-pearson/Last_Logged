@@ -10,7 +10,11 @@ export function validateRequiredEnv(): void {
       key: "SUPABASE_SERVICE_ROLE_KEY",
       description: "Supabase service role key",
     },
-    { key: "REVENUECAT_WEBHOOK_SECRET", description: "RevenueCat webhook HMAC secret" },
+    {
+      key: "REVENUECAT_WEBHOOK_AUTH",
+      description:
+        "Authorization header value set on the RevenueCat webhook (was REVENUECAT_WEBHOOK_SECRET)",
+    },
     { key: "APNS_KEY_ID", description: "APNs auth key ID" },
     { key: "APNS_TEAM_ID", description: "Apple Developer Team ID" },
   ];
@@ -50,6 +54,13 @@ function warnOptionalEnv(): void {
     const value = process.env[key];
     return !value || value.startsWith("your-") || value.includes("YOUR_KEY_HERE");
   });
+
+  if (process.env.REVENUECAT_ALLOW_SANDBOX === "true") {
+    console.warn(
+      "[startup] REVENUECAT_ALLOW_SANDBOX is on: free test purchases grant real tiers. " +
+        "Turn it off in production."
+    );
+  }
 
   if (missingFcm.length === fcmKeys.length) {
     console.warn(
