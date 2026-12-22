@@ -3,8 +3,8 @@ import SwiftUI
 /// When a tracker is due, in words, with an icon and a color that say the same.
 struct StatusLabel: View {
     let due: DueStatus
-    /// Takes the color of the text around it, for a row that is itself colored.
-    var isPlain = false
+    /// For a row that is itself colored.
+    var tint: Color?
 
     var body: some View {
         // Not a Label: that lines the icon up with the first line only at some sizes,
@@ -15,7 +15,7 @@ struct StatusLabel: View {
                 .accessibilityHidden(true)
             Text(due.text)
         }
-        .foregroundStyle(isPlain ? AnyShapeStyle(.foreground) : AnyShapeStyle(due.level.color))
+        .foregroundStyle(tint ?? due.level.color)
     }
 }
 

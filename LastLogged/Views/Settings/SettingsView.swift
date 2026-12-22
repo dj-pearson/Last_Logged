@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var viewModel: SettingsViewModel?
     @State private var isManagingSubscription = false
     @State private var isImporting = false
+    @State private var isChoosingExport = false
     @State private var reminders = NotificationService.shared
     @State private var analytics = AnalyticsService.shared
     @State private var lock = BiometricService.shared
@@ -342,13 +343,12 @@ struct SettingsView: View {
 
     private func dataSection(viewModel: SettingsViewModel) -> some View {
         Section {
-            Menu {
-                Button("Everything (JSON)") { viewModel.exportDataLocally(as: .json) }
-                Button("History for Spreadsheets (CSV)") { viewModel.exportDataLocally(as: .csv) }
-            } label: {
-                Label("Export Data", systemImage: "square.and.arrow.up")
-            }
-            .disabled(viewModel.isExporting)
+            Button("Export Data", systemImage: "square.and.arrow.up") { isChoosingExport = true }
+                .disabled(viewModel.isExporting)
+                .confirmationDialog("Export Data", isPresented: $isChoosingExport) {
+                    Button("Everything (JSON)") { viewModel.exportDataLocally(as: .json) }
+                    Button("History for Spreadsheets (CSV)") { viewModel.exportDataLocally(as: .csv) }
+                }
 
             Button("Import Data", systemImage: "square.and.arrow.down") { isImporting = true }
 
@@ -363,6 +363,8 @@ struct SettingsView: View {
                     }
                 }
             }
+            .tint(UrgencyLevel.overdue.color)
+            .foregroundStyle(UrgencyLevel.overdue.color)
             .disabled(viewModel.isClearingData)
             .accessibilityHint("Permanently deletes all trackers and history")
             .confirmationDialog(

@@ -5,6 +5,7 @@ import XCTest
 @MainActor
 final class ScreenshotTests: XCTestCase {
     private var app: XCUIApplication!
+    private var isDark = false
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -13,7 +14,7 @@ final class ScreenshotTests: XCTestCase {
 
     private func launch(_ arguments: [String]) {
         app.terminate()
-        app.launchArguments = arguments
+        app.launchArguments = arguments + (isDark ? ["-demo-dark"] : [])
         app.launch()
     }
 
@@ -43,7 +44,7 @@ final class ScreenshotTests: XCTestCase {
 
     private func tour(_ suffix: String) throws {
         launch(["-demo", "trackers", "-demo-premium"])
-        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 60))
+        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 60), app.debugDescription)
         try save("home\(suffix)")
         tap(row("HVAC Filter"))
         XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
@@ -57,6 +58,9 @@ final class ScreenshotTests: XCTestCase {
         tap(app.buttons["New Tracker"])
         let name = app.descendants(matching: .any)["tracker-name"].firstMatch
         tap(name)
+        // A new simulator explains its keyboard first.
+        let tip = app.buttons["Continue"].firstMatch
+        if tip.waitForExistence(timeout: 3) { tip.tap() }
         name.typeText("Descale Kettle")
         try save("new-tracker\(suffix)")
         tap(app.buttons["Cancel"])
@@ -81,13 +85,11 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testLight() throws {
-        XCUIDevice.shared.appearance = .light
         try tour("")
     }
 
     func testDark() throws {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
+        isDark = true
         try tour("-dark")
     }
 

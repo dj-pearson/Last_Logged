@@ -39,7 +39,6 @@ struct TrackerRowView: View {
                 }
             }
         }
-        .foregroundStyle(isOnTeal ? Color(.systemBackground) : .primary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.name)
@@ -50,6 +49,7 @@ struct TrackerRowView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(item.name)
                 .font(.body.weight(.medium))
+                .foregroundStyle(isOnTeal ? Color(.systemBackground) : .primary)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { details }
                 VStack(alignment: .leading, spacing: 2) { details }
@@ -61,7 +61,7 @@ struct TrackerRowView: View {
     @ViewBuilder
     private var details: some View {
         // Without a reminder there is nothing to be due.
-        if due.level != .neutral { StatusLabel(due: due, isPlain: isOnTeal) }
+        if due.level != .neutral { StatusLabel(due: due, tint: isOnTeal ? Color(.systemBackground) : nil) }
         if item.lastCompletedAt != nil || due.level == .neutral {
             Text(elapsed).foregroundStyle(isOnTeal ? Color(.systemBackground) : Color(.secondaryLabel))
         }

@@ -71,7 +71,7 @@ struct PaywallView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 160)
                 case .ready(let offers):
-                    VStack(spacing: 12) {
+                    VStack(spacing: 10) {
                         ForEach(offers) { planRow($0, saving: PlanOffer.annualSaving(in: offers)) }
                     }
                 }
@@ -114,22 +114,27 @@ struct PaywallView: View {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                     .foregroundStyle(isSelected ? Color.accentColor : .secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(offer.title).font(.headline)
-                    Text(offer.priceLine)
+                    // On one line, so that every plan fits above the button.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            name(of: offer, saving: saving)
+                            Spacer(minLength: 8)
+                            Text(offer.priceLine)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            name(of: offer, saving: saving)
+                            Text(offer.priceLine)
+                        }
+                    }
                     if let intro = offer.introLine {
                         Text(intro)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                 }
-                Spacer(minLength: 8)
-                if offer.plan == .annual, let saving {
-                    Text("Save \(saving)%")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
@@ -143,6 +148,16 @@ struct PaywallView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    @ViewBuilder
+    private func name(of offer: PlanOffer, saving: Int?) -> some View {
+        Text(offer.title).font(.headline)
+        if offer.plan == .annual, let saving {
+            Text("Save \(saving)%")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+        }
+    }
+
     // MARK: - Buying
 
     private var purchaseBar: some View {
@@ -150,7 +165,7 @@ struct PaywallView: View {
             if let message = model.message {
                 Text(message)
                     .font(.subheadline)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(UrgencyLevel.overdue.color)
                     .multilineTextAlignment(.center)
                     .onAppear { UIAccessibility.post(notification: .announcement, argument: message) }
             }

@@ -8,11 +8,13 @@ import SwiftData
 ///     -demo trackers   set up, with a few months of history
 ///     -demo broken     a database that can't be opened
 ///     -demo-premium    as someone who has Premium
+///     -demo-dark       in dark mode, which the simulator is slow to switch to
 struct DemoMode {
     enum Scenario: String { case empty, trackers, broken }
 
     let scenario: Scenario
     let isPremium: Bool
+    let isDark: Bool
 
     static let current = DemoMode(arguments: ProcessInfo.processInfo.arguments)
 
@@ -21,6 +23,7 @@ struct DemoMode {
               let scenario = Scenario(rawValue: arguments[flag + 1]) else { return nil }
         self.scenario = scenario
         isPremium = arguments.contains("-demo-premium")
+        isDark = arguments.contains("-demo-dark")
     }
 
     struct Unreadable: Error {}

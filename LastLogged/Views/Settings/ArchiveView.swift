@@ -85,6 +85,7 @@ struct ArchiveView: View {
         Button("Delete Permanently", role: .destructive) { deleting = item }
             .buttonStyle(.borderless)
             .foregroundStyle(UrgencyLevel.overdue.color)
+            .multilineTextAlignment(.leading)
             .frame(minHeight: 44)
             .accessibilityLabel("Delete \(item.name) permanently")
     }

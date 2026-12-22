@@ -10,9 +10,8 @@ final class IPadTests: XCTestCase {
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
 
-        for appearance in [XCUIDevice.Appearance.light, .dark] {
-            XCUIDevice.shared.appearance = appearance
-            app.launchArguments = ["-demo", "trackers", "-demo-premium"]
+        for isDark in [false, true] {
+            app.launchArguments = ["-demo", "trackers", "-demo-premium"] + (isDark ? ["-demo-dark"] : [])
             app.launch()
             let row = app.descendants(matching: .any).matching(identifier: "tracker-row")
                 .matching(NSPredicate(format: "label == 'HVAC Filter'")).firstMatch
@@ -20,14 +19,13 @@ final class IPadTests: XCTestCase {
             row.tap()
             XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
             XCTAssertTrue(row.isHittable, "the list went away")
-            try save("ipad-split\(appearance == .dark ? "-dark" : "")")
+            try save("ipad-split\(isDark ? "-dark" : "")")
         }
 
         // Command-N opens a new tracker from the keyboard.
         app.typeKey("n", modifierFlags: .command)
         XCTAssertTrue(app.descendants(matching: .any)["tracker-name"].firstMatch.waitForExistence(timeout: 10))
         try save("ipad-new-tracker-dark")
-        XCUIDevice.shared.appearance = .light
     }
 
     private func save(_ name: String) throws {

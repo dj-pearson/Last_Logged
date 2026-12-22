@@ -50,10 +50,15 @@ struct LastLoggedApp: App {
 
     var body: some Scene {
         WindowGroup {
-            switch store.state {
-            case .ready(let container): ContentView().modelContainer(container)
-            case .failed: RecoveryView(store: store)
+            Group {
+                switch store.state {
+                case .ready(let container): ContentView().modelContainer(container)
+                case .failed: RecoveryView(store: store)
+                }
             }
+            #if DEBUG
+            .preferredColorScheme(DemoMode.current?.isDark == true ? .dark : nil)
+            #endif
         }
         .commands { HomeCommands() }
         .onChange(of: scenePhase) { _, newPhase in

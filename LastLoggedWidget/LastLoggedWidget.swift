@@ -17,7 +17,7 @@ struct LastLoggedWidgetEntry: TimelineEntry {
 }
 
 struct LastLoggedWidgetProvider: AppIntentTimelineProvider {
-    static let maxItems = 5
+    static let maxItems = 7
 
     func placeholder(in context: Context) -> LastLoggedWidgetEntry {
         LastLoggedWidgetEntry(date: Date(), content: .items(OverdueItem.sampleItems))
@@ -80,6 +80,13 @@ struct LastLoggedWidgetEntryView: View {
     private var family: WidgetFamily { testFamily ?? environmentFamily }
 
     var body: some View {
+        // The frame doesn't grow with the text, so past these sizes words only get cut off.
+        let isOnHomeScreen = [.systemSmall, .systemMedium, .systemLarge].contains(family)
+        layout.dynamicTypeSize(...(isOnHomeScreen ? DynamicTypeSize.accessibility1 : .xLarge))
+    }
+
+    @ViewBuilder
+    private var layout: some View {
         switch entry.content {
         case .items(let items): content(items)
         case .empty:
@@ -99,7 +106,7 @@ struct LastLoggedWidgetEntryView: View {
             SmallWidgetView(item: items[0], date: entry.date)
                 .widgetURL(DeepLinkRouter.trackerURL(items[0].id))
         case .systemLarge:
-            WidgetListView(items: items, date: entry.date, counts: [5, 4, 3, 2, 1])
+            WidgetListView(items: items, date: entry.date, counts: [7, 6, 5, 4, 3, 2, 1])
         case .accessoryCircular:
             CircularWidgetView(item: items[0], date: entry.date)
                 .widgetURL(DeepLinkRouter.trackerURL(items[0].id))
@@ -158,8 +165,15 @@ struct SmallWidgetView: View {
     let date: Date
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            content(showsElapsed: item.lastCompletedAt != nil)
+            content(showsElapsed: false)
+        }
+    }
+
+    private func content(showsElapsed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top) {
+            HStack {
                 Image(systemName: SymbolName.drawable(item.iconName))
                     .font(.title3)
                     .foregroundStyle(Palette.brand.color)
@@ -174,7 +188,7 @@ struct SmallWidgetView: View {
                 .minimumScaleFactor(0.8)
                 .privacySensitive()
             WidgetStatus(item: item, date: date)
-            if item.lastCompletedAt != nil {
+            if showsElapsed {
                 Text(ElapsedText.string(since: item.lastCompletedAt, now: date))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -221,7 +235,7 @@ struct WidgetRowView: View {
                 HStack(spacing: 10) {
                     Image(systemName: SymbolName.drawable(item.iconName))
                         .foregroundStyle(Palette.brand.color)
-                        .frame(width: 24)
+                        .frame(minWidth: 24)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.name)
@@ -237,7 +251,7 @@ struct WidgetRowView: View {
             }
             LogButton(item: item)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 0.5)
     }
 }
 
@@ -255,7 +269,6 @@ struct WidgetStatus: View {
         .font(.caption)
         .foregroundStyle(item.urgencyLevel(at: date).color)
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
     }
 }
 
@@ -267,7 +280,7 @@ struct LogButton: View {
             Image(systemName: "checkmark.circle")
                 .font(.title2)
                 .foregroundStyle(Palette.brand.color)
-                .frame(width: 40, height: 40)
+                .frame(width: 40, height: 40, alignment: .trailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
