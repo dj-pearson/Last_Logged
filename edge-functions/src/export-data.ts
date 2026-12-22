@@ -25,11 +25,13 @@ async function fetchUserData(userId: string) {
       .from("tracker_categories")
       .select("*")
       .eq("user_id", userId)
+      .is("deleted_at", null)
       .order("sort_order", { ascending: true }),
     supabase
       .from("tracker_items")
       .select("*")
       .eq("user_id", userId)
+      .is("deleted_at", null)
       .order("sort_order", { ascending: true }),
     supabase
       .from("completion_logs")

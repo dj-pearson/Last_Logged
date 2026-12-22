@@ -13,7 +13,12 @@ const db = vi.hoisted(() => {
   query.then = (resolve: (value: unknown) => unknown) => resolve({ data: [], count: 0, error: null });
   return {
     from: vi.fn(() => query),
-    rpc: vi.fn(() => Promise.resolve({ data: 0, error: null })),
+    rpc: vi.fn((name: string) =>
+      Promise.resolve({
+        data: name === 'purge_tombstones' ? [{ logs: 0, trackers: 0, categories: 0 }] : 0,
+        error: null,
+      })
+    ),
   };
 });
 vi.mock('../src/supabase.js', () => ({ supabase: db }));

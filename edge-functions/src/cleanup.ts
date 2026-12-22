@@ -6,36 +6,60 @@ import { log, logError } from "./logger.js";
 export const cleanup = new Hono();
 
 // Retention periods
-const SOFT_DELETE_RETENTION_DAYS = 90;
+// Tombstones must outlive a device's longest time offline: once one is purged, a
+// device that never pulled it keeps showing the deleted row.
+const TOMBSTONE_RETENTION_DAYS = 90;
+const TOMBSTONE_BATCH = 1000;
 const ARCHIVED_ITEM_RETENTION_DAYS = 180;
 
+interface PurgeCounts {
+  logs: number;
+  trackers: number;
+  categories: number;
+}
+
+/** Purges in batches so no single transaction holds locks for long. */
+async function purgeTombstones(): Promise<PurgeCounts> {
+  const total: PurgeCounts = { logs: 0, trackers: 0, categories: 0 };
+
+  for (;;) {
+    const { data, error } = await supabase.rpc("purge_tombstones", {
+      p_retention_days: TOMBSTONE_RETENTION_DAYS,
+      p_batch: TOMBSTONE_BATCH,
+    });
+    if (error) throw new Error(`purge_tombstones: ${error.message}`);
+
+    const batch = (Array.isArray(data) ? data[0] : data) as PurgeCounts | undefined;
+    if (!batch) throw new Error("purge_tombstones returned no row");
+
+    total.logs += batch.logs;
+    total.trackers += batch.trackers;
+    total.categories += batch.categories;
+    if (Math.max(batch.logs, batch.trackers, batch.categories) < TOMBSTONE_BATCH) return total;
+  }
+}
+
 export async function runCleanup(): Promise<{
-  deletedSoftDeletedLogs: number;
+  purgedLogs: number;
+  purgedTrackers: number;
+  purgedCategories: number;
   deletedArchivedItems: number;
   prunedRateLimits: number;
 }> {
   const stats = {
-    deletedSoftDeletedLogs: 0,
+    purgedLogs: 0,
+    purgedTrackers: 0,
+    purgedCategories: 0,
     deletedArchivedItems: 0,
     prunedRateLimits: 0,
   };
 
-  // 1. Permanently delete soft-deleted completion_logs older than 90 days
-  const softDeleteCutoff = new Date();
-  softDeleteCutoff.setDate(softDeleteCutoff.getDate() - SOFT_DELETE_RETENTION_DAYS);
-
-  const { data: deletedLogs, error: logsError } = await supabase
-    .from("completion_logs")
-    .delete()
-    .not("deleted_at", "is", null)
-    .lt("deleted_at", softDeleteCutoff.toISOString())
-    .select("id");
-
-  if (logsError) {
-    logError("cleanup_soft_deleted_logs_failed", logsError.message);
-  } else {
-    stats.deletedSoftDeletedLogs = deletedLogs?.length ?? 0;
-  }
+  // 1. Purge tombstones past retention. A failure fails the job: the callers
+  // log it and the endpoint answers 500.
+  const purged = await purgeTombstones();
+  stats.purgedLogs = purged.logs;
+  stats.purgedTrackers = purged.trackers;
+  stats.purgedCategories = purged.categories;
 
   // 2. Permanently delete archived tracker_items with no recent completion_logs
   const archivedCutoff = new Date();

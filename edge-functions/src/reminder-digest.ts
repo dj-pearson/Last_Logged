@@ -56,6 +56,7 @@ async function getOverdueItemsForUser(userId: string): Promise<OverdueItem[]> {
     .select("id, name, last_completed_at, reminder_interval_days, is_archived")
     .eq("user_id", userId)
     .eq("is_archived", false)
+    .is("deleted_at", null)
     .not("reminder_interval_days", "is", null)
     .not("last_completed_at", "is", null);
 
@@ -93,6 +94,7 @@ async function countUserTrackers(userId: string): Promise<number> {
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("is_archived", false)
+    .is("deleted_at", null)
     .not("reminder_interval_days", "is", null);
 
   if (error) return 0;
