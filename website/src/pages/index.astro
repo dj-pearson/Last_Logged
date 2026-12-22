@@ -1,11 +1,9 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Container from '../components/Container.astro';
-import DetailScreen from '../components/DetailScreen.astro';
 import HomeScreen from '../components/HomeScreen.astro';
 import IntervalChart from '../components/IntervalChart.astro';
 import Phone from '../components/Phone.astro';
-import QuickLog from '../components/QuickLog.astro';
 import StoreButtons from '../components/StoreButtons.astro';
 import Widgets from '../components/Widgets.astro';
 import {
@@ -90,7 +88,7 @@ const starters = categories.map((category) => ({ ...category, pick: category.tem
         <div class="hero-phone">
           <Phone
             capture="home"
-            alt="The Last Logged home screen: trackers grouped by category, each with the time since it was last done and a check button to log it."
+            alt="The Last Logged home screen: a list of trackers, most urgent first, each with when it is due, the time since it was last done and a check button to log it."
             priority
           >
             <HomeScreen />
@@ -122,20 +120,34 @@ const starters = categories.map((category) => ({ ...category, pick: category.tem
 
   <section class="band tinted">
     <Container>
-      <div class="log-intro">
-        <h2>Tap once when it&rsquo;s done</h2>
-        <p class="lede">
-          The check on each row logs it for right now, and undo is there if you caught the wrong one.
-          Did it on Saturday? Press and hold to set the date and leave yourself a note.
-        </p>
-      </div>
-      <div class="screens">
-        <div class="sheet"><QuickLog /></div>
-        <div class="detail"><DetailScreen /></div>
-        <p class="screens-note">
-          Every entry lands in that tracker&rsquo;s history, so &ldquo;how often do I really do
-          this?&rdquo; has an answer with dates on it.
-        </p>
+      <div class="log-split">
+        <div class="log-intro">
+          <h2>Tap once when it&rsquo;s done</h2>
+          <p class="lede">
+            The check on each row logs it for right now, and undo is there if you caught the wrong one.
+            Did it on Saturday? Press and hold to set the date and leave yourself a note.
+          </p>
+          <p class="screens-note">
+            Every entry lands in that tracker&rsquo;s history, so &ldquo;how often do I really do
+            this?&rdquo; has an answer with dates on it.
+          </p>
+        </div>
+        <div class="screens">
+          <figure>
+            <Phone
+              capture="detail-iphone"
+              alt="The HVAC Filter tracker on an iPhone: last logged 2 months ago, due in 12 days, logged 7 times with a usual gap of 92 days, and a bar chart of the days between logs."
+            />
+            <figcaption>On iPhone: how long you really go between filters</figcaption>
+          </figure>
+          <figure>
+            <Phone
+              capture="detail-android"
+              alt="The Oil change tracker on an Android phone: 4 days overdue, logged 4 times with a usual gap of 92 days, and a history with dates and notes such as 5W-30 full synthetic, 48,210 miles."
+            />
+            <figcaption>On Android: the same history, notes included</figcaption>
+          </figure>
+        </div>
       </div>
     </Container>
   </section>
@@ -148,9 +160,10 @@ const starters = categories.map((category) => ({ ...category, pick: category.tem
           <h2>What&rsquo;s most overdue, without opening the app</h2>
           <p>
             Put a widget on your home screen and it shows the trackers that need you first. On
-            iPhone, the medium and large sizes have their own check buttons, so you can log from
-            there as well.
+            iPhone it has its own check buttons, so you can log from there as well. On Android a tap
+            opens the app.
           </p>
+          <p>With Premium, an iPhone can keep the next one on its Lock Screen too.</p>
         </div>
       </div>
     </Container>
@@ -196,7 +209,7 @@ const starters = categories.map((category) => ({ ...category, pick: category.tem
         </div>
         <div>
           <dt>Your data comes with you</dt>
-          <dd>Export the lot to a file from Settings whenever you like, on either plan.</dd>
+          <dd>Export the lot to a file from Settings, on either plan, and import it on your next phone.</dd>
         </div>
       </dl>
     </Container>
@@ -367,9 +380,11 @@ const starters = categories.map((category) => ({ ...category, pick: category.tem
     color: var(--on-field-2);
   }
 
-  /* Logging: two screens of different weight, the note filling the gap between. */
-  .log-intro {
-    max-width: 44rem;
+  .log-split {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 3rem 5rem;
+    align-items: center;
   }
 
   .log-intro .lede {
@@ -378,19 +393,20 @@ const starters = categories.map((category) => ({ ...category, pick: category.tem
 
   .screens {
     display: grid;
-    grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
-    grid-template-rows: auto 1fr;
-    gap: 2.5rem 5rem;
-    margin-top: 3rem;
+    grid-template-columns: repeat(2, minmax(0, 20rem));
+    gap: 2.5rem 2rem;
+    justify-content: end;
   }
 
-  .detail {
-    grid-column: 2;
-    grid-row: 1 / span 2;
+  .screens figcaption {
+    max-width: 30ch;
+    margin: 0.9rem auto 0;
+    text-align: center;
+    color: var(--ink-2);
   }
 
   .screens-note {
-    align-self: end;
+    margin-top: 2.25rem;
     font-family: var(--font-display);
     font-size: 1.5rem;
     line-height: 1.3;
@@ -601,6 +617,7 @@ const starters = categories.map((category) => ({ ...category, pick: category.tem
 
   @media (max-width: 860px) {
     .hero-grid,
+    .log-split,
     .chart-split,
     .starter-split,
     .faq-split,
@@ -608,15 +625,16 @@ const starters = categories.map((category) => ({ ...category, pick: category.tem
       grid-template-columns: minmax(0, 1fr);
     }
     .screens {
-      grid-template-columns: minmax(0, 27rem);
       justify-content: center;
-    }
-    .detail {
-      grid-column: 1;
-      grid-row: auto;
     }
     .facts {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 560px) {
+    .screens {
+      grid-template-columns: minmax(0, 20rem);
     }
   }
 

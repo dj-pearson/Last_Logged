@@ -4,16 +4,11 @@
  * The log and undo buttons work, because logging is the thing worth trying.
  */
 import '../styles/app-ui.css';
-import { demo, status } from '../data/demo';
+import { byUrgency, dueText, status } from '../data/demo';
 import Icon from './Icon.astro';
 import StatusText from './StatusText.astro';
 
-const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
-  name,
-  icon: demo.find((t) => t.category === name)!.categoryIcon,
-  slug: name.split(' ')[0].toLowerCase(),
-  trackers: demo.filter((t) => t.category === name),
-}));
+const due = byUrgency.filter((tracker) => status(tracker) === 'over').length;
 ---
 
 <div class="app-ui home-screen" role="group" aria-label="Interactive example of the Home screen">
@@ -21,29 +16,37 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
     <span>9:41</span>
     <span class="signal"><Icon name="cell-signal-full" /><Icon name="wifi-high" weight="bold" /><Icon name="battery-full" /></span>
   </div>
-  <div class="toolbar" aria-hidden="true"><Icon name="gear" weight="regular" /><Icon name="plus" weight="bold" /></div>
+  <div class="toolbar" aria-hidden="true">
+    <span><Icon name="gear" weight="regular" /></span>
+    <span><Icon name="funnel-simple" weight="bold" /><Icon name="plus" weight="bold" /></span>
+  </div>
   <p class="title">Last Logged</p>
+  <p class="count">{due} {due === 1 ? 'tracker is' : 'trackers are'} due</p>
 
-  {groups.map((group) => (
-    <div class="group">
-      <p class:list={['group-name', group.slug]}><Icon name={group.icon} />{group.name}</p>
-      <ul role="list">
-        {group.trackers.map((tracker) => (
-          <li data-tracker>
-            <Icon name={tracker.icon} class="row-icon" />
-            <span class="name">{tracker.name}</span>
-            <span data-elapsed><StatusText status={status(tracker)} text={tracker.elapsed} /></span>
-            <button type="button" aria-label={`Log ${tracker.name}`}><Icon name="check-circle" /></button>
-            <Icon name="caret-right" weight="bold" class="disclosure" />
-          </li>
-        ))}
-      </ul>
-    </div>
-  ))}
+  <ul role="list">
+    {byUrgency.map((tracker) => (
+      <li data-tracker>
+        <span class:list={['tile', tracker.category.split(' ')[0].toLowerCase()]}><Icon name={tracker.icon} /></span>
+        <div class="text">
+          <span class="name">{tracker.name}</span>
+          <span class="details" data-details>
+            <StatusText status={status(tracker)} text={dueText(tracker)} />
+            <span class="elapsed">{tracker.elapsed}</span>
+          </span>
+        </div>
+        <template data-logged>
+          <StatusText status="ok" text={dueText({ days: 0, every: tracker.every })} />
+          <span class="elapsed">Just now</span>
+        </template>
+        <button type="button" aria-label={`Log ${tracker.name}`}><Icon name="check-circle" weight="regular" /></button>
+        <Icon name="caret-right" weight="bold" class="disclosure" />
+      </li>
+    ))}
+  </ul>
 
-  <template data-now><StatusText status="ok" text="now" /></template>
+  <div class="search" aria-hidden="true"><Icon name="magnifying-glass" weight="bold" />Search trackers</div>
   <div class="toast" hidden data-toast>
-    <span>Logged!</span>
+    <span data-message></span>
     <button type="button">Undo</button>
   </div>
   <p class="visually-hidden" role="status" data-announce></p>
@@ -70,6 +73,11 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
     font-size: 1rem;
   }
 
+  .toolbar span {
+    display: flex;
+    gap: 1rem;
+  }
+
   .toolbar {
     display: flex;
     justify-content: space-between;
@@ -85,53 +93,73 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
     letter-spacing: -0.01em;
   }
 
-  .group {
-    padding: 0.8rem 0.9rem 0;
-  }
-
-  .group-name {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0 0.6rem 0.35rem;
-    font-size: 0.9375rem;
-    font-weight: 600;
-  }
-
-  .home {
-    color: #1f6bb8;
-  }
-  .car {
-    color: #8f5600;
-  }
-  .personal {
-    color: #7d3f98;
-  }
-  .pet {
-    color: #0b7461;
+  .count {
+    padding: 0.35rem 1.1rem 0.7rem;
+    font-size: 0.875rem;
+    color: var(--app-label-2);
   }
 
   ul {
-    border-radius: 0.7rem;
+    margin-inline: 0.9rem;
+    border-radius: 1.25rem;
     background: var(--app-card);
   }
 
   li {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    min-height: 2.75rem;
-    padding-left: 0.75rem;
-    padding-right: 0.7rem;
+    gap: 0.7rem;
+    min-height: 4.1rem;
+    padding: 0.5rem 0.7rem 0.5rem 0.8rem;
+  }
+
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.6rem;
+    font-size: 1.2rem;
+  }
+
+  .home {
+    color: #2b69a5;
+    background: #dcebf9;
+  }
+  .car {
+    color: #8f5600;
+    background: #fdecd2;
+  }
+  .personal {
+    color: #7d3f98;
+    background: #f1e3f7;
+  }
+  .pet {
+    color: #0b7461;
+    background: #d5f1eb;
+  }
+
+  .text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.5rem;
+    margin-top: 0.1rem;
+  }
+
+  .elapsed {
+    font-size: 0.8125rem;
+    color: var(--app-label-2);
   }
 
   li + li {
     border-top: 1px solid var(--app-line);
-  }
-
-  li :global(.row-icon) {
-    font-size: 1.125rem;
-    color: var(--app-accent);
   }
 
   li :global(.disclosure) {
@@ -141,8 +169,8 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
   }
 
   .name {
-    flex: 1;
-    min-width: 0;
+    display: block;
+    font-weight: 500;
     line-height: 1.2;
   }
 
@@ -162,7 +190,7 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
     /* A full-size target whose empty edges don't squeeze the name. */
     margin-inline: -0.5rem;
     font-size: 1.6rem;
-    color: var(--app-log);
+    color: var(--app-accent);
     transition: transform 160ms ease-out;
   }
 
@@ -176,10 +204,23 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
     border-radius: 0.5rem;
   }
 
+  .search {
+    position: absolute;
+    inset: auto 1.1rem 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding-inline: 1rem;
+    border-radius: 2rem;
+    background: var(--app-card);
+    color: var(--app-label-2);
+  }
+
   .toast {
     position: absolute;
     left: 50%;
-    bottom: 1.4rem;
+    bottom: 4.6rem;
     display: flex;
     align-items: center;
     gap: 0.35rem;
@@ -218,15 +259,19 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
   @media (prefers-color-scheme: dark) {
     .home {
       color: #7db4ec;
+      background: #1d2f42;
     }
     .car {
       color: #f5b041;
+      background: #3a2c14;
     }
     .personal {
       color: #cf9be2;
+      background: #35233d;
     }
     .pet {
       color: #4fd0b8;
+      background: #15352f;
     }
   }
 </style>
@@ -234,10 +279,10 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
 <script>
   const screen = document.querySelector<HTMLElement>('.home-screen');
   const toast = screen?.querySelector<HTMLElement>('[data-toast]');
-  const now = screen?.querySelector<HTMLTemplateElement>('[data-now]');
+  const message = toast?.querySelector<HTMLElement>('[data-message]');
   const announce = screen?.querySelector<HTMLElement>('[data-announce]');
 
-  if (screen && toast && now && announce) {
+  if (screen && toast && message && announce) {
     let undo: (() => void) | null = null;
     let timer = 0;
 
@@ -248,15 +293,18 @@ const groups = [...new Set(demo.map((t) => t.category))].map((name) => ({
     };
 
     screen.querySelectorAll<HTMLElement>('[data-tracker]').forEach((row) => {
-      const elapsed = row.querySelector<HTMLElement>('[data-elapsed]')!;
+      const details = row.querySelector<HTMLElement>('[data-details]')!;
+      const logged = row.querySelector<HTMLTemplateElement>('[data-logged]')!;
+      const name = row.querySelector<HTMLElement>('.name')!.textContent;
       const button = row.querySelector('button')!;
       button.addEventListener('click', () => {
-        const before = [...elapsed.childNodes];
-        elapsed.replaceChildren(now.content.cloneNode(true));
-        announce.textContent = `${button.getAttribute('aria-label')}: completion logged`;
+        const before = [...details.childNodes];
+        details.replaceChildren(logged.content.cloneNode(true));
+        message.textContent = `Logged ${name}`;
+        announce.textContent = `Logged ${name}`;
         hide();
         undo = () => {
-          elapsed.replaceChildren(...before);
+          details.replaceChildren(...before);
           announce.textContent = 'Log undone';
           button.focus({ preventScroll: true });
         };

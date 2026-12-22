@@ -1,35 +1,36 @@
 ---
 /** Small and medium home screen widgets, from LastLoggedWidget.swift. */
 import '../styles/app-ui.css';
-import { demo, status } from '../data/demo';
+import { byUrgency, dueText, status } from '../data/demo';
 import Icon from './Icon.astro';
 import StatusText from './StatusText.astro';
 
-const byUrgency = [...demo].sort((a, b) => b.days / b.every - a.days / a.every).slice(0, 3);
 const [first] = byUrgency;
 ---
 
 <div class="app-ui widgets">
   <figure>
     <div class="widget small">
-      <span class="over"><Icon name={first.icon} class="lead" /></span>
+      <div class="top"><Icon name={first.icon} class="lead" /><Icon name="check-circle" weight="regular" class="log" /></div>
       <div>
         <b>{first.name}</b>
-        <StatusText status={status(first)} text={first.elapsed} />
+        <StatusText status={status(first)} text={dueText(first)} />
+        <small>{first.elapsed}</small>
       </div>
     </div>
     <figcaption>Small, on every plan</figcaption>
   </figure>
   <figure class="wide">
     <div class="widget medium">
-      <span class="brand">Last Logged</span>
       <ul role="list">
-        {byUrgency.map((tracker) => (
+        {byUrgency.slice(0, 3).map((tracker) => (
           <li>
-            <span class={status(tracker)}><Icon name={tracker.icon} /></span>
-            <span class="name">{tracker.name}</span>
-            <StatusText status={status(tracker)} text={tracker.elapsed} />
-            <Icon name="check-circle" class="log" />
+            <Icon name={tracker.icon} class="lead" />
+            <div class="text">
+              <span class="name">{tracker.name}</span>
+              <StatusText status={status(tracker)} text={dueText(tracker)} />
+            </div>
+            <Icon name="check-circle" weight="regular" class="log" />
           </li>
         ))}
       </ul>
@@ -60,8 +61,21 @@ const [first] = byUrgency;
     padding: 1.05rem;
   }
 
-  .small :global(.lead) {
-    font-size: 1.6rem;
+  .top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 1.35rem;
+  }
+
+  .widget :global(.lead),
+  .widget :global(.log) {
+    color: var(--app-accent);
+  }
+
+  small {
+    display: block;
+    font-size: 0.8125rem;
+    color: var(--app-label-2);
   }
 
   .small b {
@@ -78,34 +92,38 @@ const [first] = byUrgency;
 
   .medium {
     height: 10.25rem;
-    padding: 0.8rem 1rem 0.5rem;
-  }
-
-  .brand {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--app-label-2);
+    padding: 0.5rem 1rem;
   }
 
   li {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    height: 2.5rem;
+    height: 3.05rem;
   }
 
   li + li {
     border-top: 1px solid var(--app-line);
   }
 
-  .name {
+  li :global(.lead) {
+    font-size: 1.2rem;
+  }
+
+  .text {
     flex: 1;
+    min-width: 0;
+  }
+
+  .name {
+    display: block;
+    font-weight: 500;
+    line-height: 1.2;
     white-space: nowrap;
   }
 
   li :global(.log) {
-    font-size: 1.25rem;
-    color: var(--app-log);
+    font-size: 1.35rem;
   }
 
   figcaption {

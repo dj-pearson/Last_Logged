@@ -44,7 +44,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 2 });
   await page.goto(site.url);
   await page.evaluate(() => document.fonts.ready);
-  const phone = (await page.locator('.phone').screenshot({ omitBackground: true })).toString('base64');
+  const phone = (await page.locator('.hero-phone .phone').screenshot({ omitBackground: true })).toString('base64');
   const font = readFileSync(
     path('../node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2')
   ).toString('base64');

@@ -60,6 +60,12 @@ on a tap, not on load, because mail scanners open links.
 
 ## Real screenshots
 
+`detail-iphone` and `detail-android`, each with a `-dark` version, are captures of the current apps with example data. They come from
+the screenshot tests in `LastLoggedUITests/` and `android/app/src/test/`; replace them when those screens change.
+
+The hero is still an HTML rendering, because every Home capture so far shows more than the five trackers the free plan allows. A
+capture must show something a visitor can have: no more than five trackers, or a caption that says Premium.
+
 Save a capture of the Home screen as `public/screenshots/home.webp` (or `.png`), and optionally
 `home-dark.webp`. The next build puts it in the hero phone in place of the HTML rendering. Use any
 phone size, crop nothing, set the clock to 9:41, and use example data rather than anyone's real trackers.

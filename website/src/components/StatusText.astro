@@ -1,5 +1,5 @@
 ---
-/** Elapsed time as the app shows it, with an icon and a spoken status beside the color. */
+/** When a tracker is due, as the apps say it: an icon and words, with a color that repeats them. */
 import type { IconName } from '../config/icons';
 import Icon from './Icon.astro';
 
@@ -9,14 +9,9 @@ interface Props {
   text: string;
 }
 const { status, text } = Astro.props;
-const looks: Record<Status, { icon: IconName; label: string }> = {
-  ok: { icon: 'check', label: 'On schedule' },
-  soon: { icon: 'clock', label: 'Due soon' },
-  over: { icon: 'warning', label: 'Overdue' },
-};
+const icons: Record<Status, IconName> = { ok: 'check-circle', soon: 'clock', over: 'warning' };
 ---
 
 <span class:list={['status-text', status]}>
-  <Icon name={looks[status].icon} weight={status === 'ok' ? 'bold' : 'fill'} />
-  <span class="visually-hidden">{looks[status].label}, </span>{text}
+  <Icon name={icons[status]} weight={status === 'over' ? 'fill' : 'bold'} />{text}
 </span>
