@@ -34,9 +34,11 @@ object TimeFormatUtil {
         }
     }
 
-    enum class UrgencyLevel { GOOD, DUE_SOON, OVERDUE }
+    /** [NONE] is a tracker without a reminder: it can't be due. */
+    enum class UrgencyLevel { NONE, GOOD, DUE_SOON, OVERDUE }
 
-    fun urgencyLevel(lastCompletedAt: Long?, reminderIntervalDays: Int): UrgencyLevel {
+    fun urgencyLevel(lastCompletedAt: Long?, reminderIntervalDays: Int?): UrgencyLevel {
+        if (reminderIntervalDays == null) return UrgencyLevel.NONE
         if (lastCompletedAt == null) return UrgencyLevel.OVERDUE
 
         val daysSince = TimeUnit.MILLISECONDS.toDays(

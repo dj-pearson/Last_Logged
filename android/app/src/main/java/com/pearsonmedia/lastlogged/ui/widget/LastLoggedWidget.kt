@@ -48,7 +48,7 @@ data class WidgetTrackerItem(
     val id: String,
     val name: String,
     val lastCompletedAt: Long?,
-    val reminderIntervalDays: Int,
+    val reminderIntervalDays: Int?,
     val iconName: String
 )
 
@@ -159,6 +159,7 @@ private fun WidgetContent(context: Context, items: List<WidgetTrackerItem>) {
 private fun WidgetRow(context: Context, item: WidgetTrackerItem) {
     val urgency = TimeFormatUtil.urgencyLevel(item.lastCompletedAt, item.reminderIntervalDays)
     val urgencyColor = when (urgency) {
+        TimeFormatUtil.UrgencyLevel.NONE -> GlanceTheme.colors.onSurfaceVariant
         TimeFormatUtil.UrgencyLevel.GOOD -> ColorProvider(
             day = Color(0xFF10B981),
             night = Color(0xFF6EE7B7)

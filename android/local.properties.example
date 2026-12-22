@@ -7,6 +7,10 @@ sdk.dir=/path/to/android/sdk
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your-anon-key-here
 
+# Edge service base URL (account deletion). A separate host from SUPABASE_URL,
+# no trailing slash. Leave empty to show "not available" instead.
+EDGE_FUNCTIONS_URL=
+
 # RevenueCat Configuration
 REVENUECAT_API_KEY=your-revenuecat-android-api-key
 

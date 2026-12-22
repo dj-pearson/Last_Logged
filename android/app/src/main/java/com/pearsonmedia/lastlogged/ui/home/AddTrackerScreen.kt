@@ -33,13 +33,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
-import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.util.InputSanitizer
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,7 +57,11 @@ fun AddTrackerScreen(
     val isEditing = editingTrackerId != null
 
     var name by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<TrackerCategory?>(null) }
+    var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    // Every tracker has a category, so a new one starts in the first.
+    val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
+        ?: categories.firstOrNull().takeIf { !isEditing }
+    var reminderEnabled by remember { mutableStateOf(true) }
     var reminderDays by remember { mutableIntStateOf(30) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var isSaved by remember { mutableStateOf(false) }
@@ -63,7 +71,9 @@ fun AddTrackerScreen(
         if (editingTrackerId != null) {
             viewModel.loadTracker(editingTrackerId)?.let { item ->
                 name = item.name
-                reminderDays = item.reminderIntervalDays
+                selectedCategoryId = item.categoryId
+                reminderEnabled = item.reminderIntervalDays != null
+                item.reminderIntervalDays?.let { reminderDays = it }
             }
         }
     }
@@ -123,7 +133,7 @@ fun AddTrackerScreen(
                 onExpandedChange = { categoryMenuExpanded = it }
             ) {
                 OutlinedTextField(
-                    value = selectedCategory?.name ?: "No Category",
+                    value = selectedCategory?.name.orEmpty(),
                     onValueChange = {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.category_label)) },
@@ -136,18 +146,11 @@ fun AddTrackerScreen(
                     expanded = categoryMenuExpanded,
                     onDismissRequest = { categoryMenuExpanded = false }
                 ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.no_category)) },
-                        onClick = {
-                            selectedCategory = null
-                            categoryMenuExpanded = false
-                        }
-                    )
                     categories.forEach { category ->
                         DropdownMenuItem(
                             text = { Text(category.name) },
                             onClick = {
-                                selectedCategory = category
+                                selectedCategoryId = category.id
                                 categoryMenuExpanded = false
                             }
                         )
@@ -158,7 +161,21 @@ fun AddTrackerScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Reminder interval
-            OutlinedTextField(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = reminderEnabled,
+                        role = Role.Switch,
+                        onValueChange = { reminderEnabled = it }
+                    )
+                    .padding(vertical = 8.dp)
+            ) {
+                Text(stringResource(R.string.reminder_switch), modifier = Modifier.weight(1f))
+                Switch(checked = reminderEnabled, onCheckedChange = null)
+            }
+            if (reminderEnabled) OutlinedTextField(
                 value = reminderDays.toString(),
                 onValueChange = { input ->
                     input.toIntOrNull()?.let { reminderDays = it.coerceIn(1, 3650) }
@@ -177,10 +194,11 @@ fun AddTrackerScreen(
                     if (!isSaved) {
                         isSaved = true
                         val sanitizedName = InputSanitizer.sanitizeTrackerName(name)
+                        val interval = reminderDays.takeIf { reminderEnabled }
                         if (isEditing && editingTrackerId != null) {
-                            viewModel.updateTracker(editingTrackerId, sanitizedName, selectedCategory?.id, reminderDays)
+                            viewModel.updateTracker(editingTrackerId, sanitizedName, selectedCategory?.id, interval)
                         } else {
-                            viewModel.createTracker(sanitizedName, selectedCategory?.id, reminderDays)
+                            viewModel.createTracker(sanitizedName, selectedCategory?.id, interval)
                         }
                         onNavigateBack()
                     }

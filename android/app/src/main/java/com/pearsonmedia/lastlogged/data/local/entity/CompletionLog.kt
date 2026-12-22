@@ -28,5 +28,19 @@ data class CompletionLog(
     @ColumnInfo(name = "completed_at")
     val completedAt: Long = System.currentTimeMillis(),
 
-    val notes: String? = null
+    val notes: String? = null,
+
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long = System.currentTimeMillis(),
+
+    /** When the user made the edit. `client_updated_at` on the server. */
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long = System.currentTimeMillis(),
+
+    /** Tombstone: a deleted row stays until the server has been told. */
+    @ColumnInfo(name = "deleted_at")
+    val deletedAt: Long? = null,
+
+    @ColumnInfo(name = "sync_status")
+    val syncStatus: SyncStatus = SyncStatus.PENDING
 )

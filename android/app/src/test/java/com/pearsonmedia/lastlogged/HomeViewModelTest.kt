@@ -3,6 +3,7 @@ package com.pearsonmedia.lastlogged
 import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
+import com.pearsonmedia.lastlogged.service.FreeTierLimits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -82,7 +83,7 @@ class HomeViewModelTest {
             if (item.lastCompletedAt == null) Long.MAX_VALUE
             else {
                 val daysSince = (now - item.lastCompletedAt) / 86400000L
-                daysSince - item.reminderIntervalDays
+                daysSince - (item.reminderIntervalDays ?: 0)
             }
         }
 
@@ -136,10 +137,12 @@ class HomeViewModelTest {
 
     @Test
     fun `free tier limit check works`() {
-        val maxTrackers = 3
+        // The contract's free tier is five trackers.
+        val maxTrackers = FreeTierLimits.MAX_TRACKERS
+        assertEquals(5, maxTrackers)
         assertEquals(true, 0 < maxTrackers)   // can create
-        assertEquals(true, 2 < maxTrackers)   // can create
-        assertEquals(false, 3 < maxTrackers)  // at limit
-        assertEquals(false, 5 < maxTrackers)  // over limit
+        assertEquals(true, 4 < maxTrackers)   // can create
+        assertEquals(false, 5 < maxTrackers)  // at limit
+        assertEquals(false, 6 < maxTrackers)  // over limit
     }
 }

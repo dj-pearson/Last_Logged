@@ -24,7 +24,7 @@ class AddTrackerViewModel @Inject constructor(
         return repository.getItemById(id)
     }
 
-    fun createTracker(name: String, categoryId: String?, reminderDays: Int) {
+    fun createTracker(name: String, categoryId: String?, reminderDays: Int?) {
         viewModelScope.launch {
             repository.createItem(
                 name = name,
@@ -35,7 +35,7 @@ class AddTrackerViewModel @Inject constructor(
         }
     }
 
-    fun updateTracker(id: String, name: String, categoryId: String?, reminderDays: Int) {
+    fun updateTracker(id: String, name: String, categoryId: String?, reminderDays: Int?) {
         viewModelScope.launch {
             repository.getItemById(id)?.let { existing ->
                 repository.updateItem(

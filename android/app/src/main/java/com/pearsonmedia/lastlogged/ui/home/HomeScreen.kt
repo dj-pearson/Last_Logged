@@ -5,7 +5,6 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -39,6 +38,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -54,6 +54,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -76,7 +77,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,12 +101,14 @@ fun HomeScreen(
     onNavigateToAddTracker: () -> Unit,
     onNavigateToDetail: (String) -> Unit,
     onNavigateToEditTracker: (String) -> Unit,
+    onNavigateToAuth: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val itemsByCategory by viewModel.itemsByCategory.collectAsState()
     val undoState by viewModel.undoState.collectAsState()
     val error by viewModel.error.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val sessionExpired by viewModel.sessionExpired.collectAsState()
     val milestone by viewModel.milestoneEvent.collectAsState()
     var showAddMenu by remember { mutableStateOf(false) }
     var quickLogItem by remember { mutableStateOf<TrackerItem?>(null) }
@@ -155,112 +160,143 @@ fun HomeScreen(
             )
         }
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = viewModel::refresh,
-            state = pullState,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            indicator = {
-                PullToRefreshDefaults.Indicator(
-                    state = pullState,
-                    isRefreshing = isRefreshing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+                .padding(padding)
         ) {
-            if (itemsByCategory.isEmpty() || itemsByCategory.values.all { it.isEmpty() }) {
-                EmptyState(
-                    onAddTracker = onNavigateToAddTracker,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    itemsByCategory.forEach { (category, items) ->
-                        item(key = "header_${category?.id ?: "uncategorized"}") {
-                            CategoryHeader(category)
-                        }
-                        items(
-                            items = items,
-                            key = { it.id }
-                        ) { trackerItem ->
-                            TrackerRow(
-                                item = trackerItem,
-                                reduceMotion = reduceMotion,
-                                onLog = { viewModel.logCompletion(trackerItem) },
-                                onClick = { onNavigateToDetail(trackerItem.id) },
-                                onLongClick = { quickLogItem = trackerItem },
-                                onArchive = { viewModel.archiveItem(trackerItem) }
-                            )
-                        }
-                    }
-                    item { Spacer(modifier = Modifier.height(80.dp)) }
+            if (sessionExpired) SessionExpiredBanner(onSignIn = onNavigateToAuth)
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = viewModel::refresh,
+                state = pullState,
+                modifier = Modifier.fillMaxSize(),
+                indicator = {
+                    PullToRefreshDefaults.Indicator(
+                        state = pullState,
+                        isRefreshing = isRefreshing,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
-            }
-
-            // Milestone celebration overlay
-            milestone?.let { ev ->
-                MilestoneCelebration(
-                    event = ev,
-                    reduceMotion = reduceMotion,
-                    onDismiss = { viewModel.clearMilestone() }
-                )
-            }
-
-            // Undo Snackbar
-            AnimatedVisibility(
-                visible = undoState != null,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp)
             ) {
-                Snackbar(
-                    action = {
-                        TextButton(onClick = { viewModel.undoLastLog() }) {
-                            Text(stringResource(R.string.undo), color = MaterialTheme.colorScheme.inversePrimary)
+                if (itemsByCategory.isEmpty() || itemsByCategory.values.all { it.isEmpty() }) {
+                    EmptyState(
+                        onAddTracker = onNavigateToAddTracker,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        itemsByCategory.forEach { (category, items) ->
+                            item(key = "header_${category?.id ?: "uncategorized"}") {
+                                CategoryHeader(category)
+                            }
+                            items(
+                                items = items,
+                                key = { it.id }
+                            ) { trackerItem ->
+                                TrackerRow(
+                                    item = trackerItem,
+                                    reduceMotion = reduceMotion,
+                                    onLog = { viewModel.logCompletion(trackerItem) },
+                                    onClick = { onNavigateToDetail(trackerItem.id) },
+                                    onLongClick = { quickLogItem = trackerItem },
+                                    onArchive = { viewModel.archiveItem(trackerItem) }
+                                )
+                            }
                         }
+                        item { Spacer(modifier = Modifier.height(80.dp)) }
                     }
-                ) {
-                    Text(stringResource(R.string.logged_message))
                 }
-            }
 
-            // Quick-log bottom sheet (long-press on a tracker row)
-            quickLogItem?.let { item ->
-                QuickLogSheet(
-                    item = item,
-                    onDismiss = { quickLogItem = null },
-                    onConfirm = { completedAt, notes ->
-                        viewModel.logCompletion(item, completedAt = completedAt, notes = notes)
-                        quickLogItem = null
-                    }
-                )
-            }
+                // Milestone celebration overlay
+                milestone?.let { ev ->
+                    MilestoneCelebration(
+                        event = ev,
+                        reduceMotion = reduceMotion,
+                        onDismiss = { viewModel.clearMilestone() }
+                    )
+                }
 
-            // Error Snackbar
-            error?.let { errorMessage ->
-                Snackbar(
+                // Undo Snackbar
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = undoState != null,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(16.dp),
-                    action = {
-                        TextButton(onClick = { viewModel.dismissError() }) {
-                            Text(stringResource(R.string.dismiss))
-                        }
-                    }
+                        .padding(16.dp)
                 ) {
-                    Text(errorMessage)
+                    Snackbar(
+                        action = {
+                            TextButton(onClick = { viewModel.undoLastLog() }) {
+                                Text(stringResource(R.string.undo), color = MaterialTheme.colorScheme.inversePrimary)
+                            }
+                        }
+                    ) {
+                        Text(stringResource(R.string.logged_message))
+                    }
+                }
+
+                // Quick-log bottom sheet (long-press on a tracker row)
+                quickLogItem?.let { item ->
+                    QuickLogSheet(
+                        item = item,
+                        onDismiss = { quickLogItem = null },
+                        onConfirm = { completedAt, notes ->
+                            viewModel.logCompletion(item, completedAt = completedAt, notes = notes)
+                            quickLogItem = null
+                        }
+                    )
+                }
+
+                // Error Snackbar
+                error?.let { errorMessage ->
+                    Snackbar(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(16.dp),
+                        action = {
+                            TextButton(onClick = { viewModel.dismissError() }) {
+                                Text(stringResource(R.string.dismiss))
+                            }
+                        }
+                    ) {
+                        Text(errorMessage)
+                    }
                 }
             }
+        }
+    }
+}
+
+/** The account's data is still here, but nothing syncs until the user signs in again. */
+@Composable
+private fun SessionExpiredBanner(onSignIn: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+        ) {
+            Icon(Icons.Default.CloudOff, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.session_expired),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onSignIn) { Text(stringResource(R.string.sign_in)) }
         }
     }
 }
@@ -285,9 +321,14 @@ private data class UrgencyPalette(
 @Composable
 private fun urgencyPaletteFor(
     lastCompletedAt: Long?,
-    reminderIntervalDays: Int
+    reminderIntervalDays: Int?
 ): UrgencyPalette {
     return when (TimeFormatUtil.urgencyLevel(lastCompletedAt, reminderIntervalDays)) {
+        TimeFormatUtil.UrgencyLevel.NONE -> UrgencyPalette(
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+            "no reminder"
+        )
         TimeFormatUtil.UrgencyLevel.GOOD -> UrgencyPalette(UrgencyColors.Good, UrgencyColors.GoodSoft, "up to date")
         TimeFormatUtil.UrgencyLevel.DUE_SOON -> UrgencyPalette(UrgencyColors.DueSoon, UrgencyColors.DueSoonSoft, "due soon")
         TimeFormatUtil.UrgencyLevel.OVERDUE -> UrgencyPalette(UrgencyColors.Overdue, UrgencyColors.OverdueSoft, "overdue")

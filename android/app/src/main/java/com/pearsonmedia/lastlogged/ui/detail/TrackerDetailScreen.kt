@@ -77,9 +77,11 @@ fun TrackerDetailScreen(
 
     val urgency = uiState.item?.let {
         TimeFormatUtil.urgencyLevel(it.lastCompletedAt, it.reminderIntervalDays)
-    } ?: TimeFormatUtil.UrgencyLevel.GOOD
+    } ?: TimeFormatUtil.UrgencyLevel.NONE
 
     val (urgencyColor, urgencyTint) = when (urgency) {
+        TimeFormatUtil.UrgencyLevel.NONE ->
+            MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
         TimeFormatUtil.UrgencyLevel.GOOD -> UrgencyColors.Good to UrgencyColors.GoodSoft
         TimeFormatUtil.UrgencyLevel.DUE_SOON -> UrgencyColors.DueSoon to UrgencyColors.DueSoonSoft
         TimeFormatUtil.UrgencyLevel.OVERDUE -> UrgencyColors.Overdue to UrgencyColors.OverdueSoft
@@ -219,7 +221,7 @@ fun TrackerDetailScreen(
 private fun HeroSummary(
     categoryName: String?,
     lastLoggedLabel: String,
-    reminderIntervalDays: Int,
+    reminderIntervalDays: Int?,
     urgencyColor: Color
 ) {
     Column(
@@ -242,7 +244,13 @@ private fun HeroSummary(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
-        if (reminderIntervalDays > 0) {
+        if (reminderIntervalDays == null) {
+            Text(
+                text = stringResource(R.string.no_reminder),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
             Text(
                 text = pluralStringResource(
                     R.plurals.reminder_every_days,

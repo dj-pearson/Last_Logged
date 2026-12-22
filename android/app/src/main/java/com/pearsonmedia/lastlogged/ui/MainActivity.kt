@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +33,7 @@ import androidx.navigation.compose.rememberNavController
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.service.BiometricService
 import com.pearsonmedia.lastlogged.service.SecureStorageService
-import com.pearsonmedia.lastlogged.service.SupabaseService
+import com.pearsonmedia.lastlogged.service.SyncService
 import com.pearsonmedia.lastlogged.ui.navigation.AppNavHost
 import com.pearsonmedia.lastlogged.ui.navigation.NavRoutes
 import com.pearsonmedia.lastlogged.ui.theme.LastLoggedTheme
@@ -44,7 +45,7 @@ import javax.inject.Inject
 class MainActivity : FragmentActivity() {
 
     @Inject lateinit var biometricService: BiometricService
-    @Inject lateinit var supabaseService: SupabaseService
+    @Inject lateinit var syncService: SyncService
     @Inject lateinit var secureStorageService: SecureStorageService
 
     /**
@@ -69,7 +70,7 @@ class MainActivity : FragmentActivity() {
                     // Lock on background, trigger sync on foreground
                     LifecycleHandler(
                         onResume = {
-                            supabaseService.syncOnForeground()
+                            syncService.syncOnForeground()
                             if (biometricService.isEnabled && !biometricService.isUnlocked.value) {
                                 biometricService.authenticate(
                                     activity = this@MainActivity,
@@ -95,10 +96,13 @@ class MainActivity : FragmentActivity() {
                         )
                     } else {
                         val navController = rememberNavController()
-                        val startDest = if (secureStorageService.getOnboardingCompleted()) {
-                            NavRoutes.Home.route
-                        } else {
-                            NavRoutes.Onboarding.route
+                        // Read once: a changed start destination would rebuild the graph.
+                        val startDest = remember {
+                            if (secureStorageService.getOnboardingCompleted()) {
+                                NavRoutes.Home.route
+                            } else {
+                                NavRoutes.Onboarding.route
+                            }
                         }
                         AppNavHost(
                             navController = navController,

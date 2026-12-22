@@ -4,10 +4,9 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.service.AccountService
 import com.pearsonmedia.lastlogged.service.GoogleSignInException
 import com.pearsonmedia.lastlogged.service.GoogleSignInService
-import com.pearsonmedia.lastlogged.service.PushTokenService
-import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,14 +32,18 @@ data class AuthUiState(
     val cooldownSeconds: Int = 0,
     val isSignedIn: Boolean = false,
     val currentUserEmail: String? = null,
-    val successMessage: String? = null
+    val successMessage: String? = null,
+    /**
+     * Changes of a signed-out account still on this phone. Signing in to a
+     * different one removes them.
+     */
+    val unsyncedChangesAtRisk: Int = 0
 )
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val supabaseService: SupabaseService,
-    private val revenueCatService: RevenueCatService,
-    private val pushTokenService: PushTokenService,
+    private val accountService: AccountService,
     private val googleSignInService: GoogleSignInService,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -64,10 +67,15 @@ class AuthViewModel @Inject constructor(
                     isSignedIn = signedIn,
                     currentUserEmail = email ?: _uiState.value.currentUserEmail
                 )
-                if (signedIn) {
-                    pushTokenService.uploadPendingToken()
-                }
             }
+        }
+    }
+
+    /** Called when the screen opens. */
+    fun checkForUnsyncedChanges() {
+        viewModelScope.launch {
+            val count = accountService.unsyncedChangesAtRisk()
+            _uiState.value = _uiState.value.copy(unsyncedChangesAtRisk = count)
         }
     }
 
@@ -218,16 +226,6 @@ class AuthViewModel @Inject constructor(
             } catch (e: Exception) {
                 handleAuthError(e)
             }
-        }
-    }
-
-    fun signOut() {
-        viewModelScope.launch {
-            try {
-                supabaseService.signOut()
-            } catch (_: Exception) { }
-            revenueCatService.onSignOut()
-            _uiState.value = AuthUiState()
         }
     }
 

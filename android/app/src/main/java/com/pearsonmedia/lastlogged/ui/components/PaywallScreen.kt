@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,8 +52,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import android.app.Activity
+import android.widget.Toast
 import android.content.ContextWrapper
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +71,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
-import com.pearsonmedia.lastlogged.service.RevenueCatService
+import com.pearsonmedia.lastlogged.service.PlanPeriod
+import com.pearsonmedia.lastlogged.service.PlansState
+import com.pearsonmedia.lastlogged.service.PurchaseOutcome
 import com.pearsonmedia.lastlogged.util.AccessibilityUtil
 import com.pearsonmedia.lastlogged.util.UrlOpener
 import kotlinx.coroutines.delay
@@ -80,13 +85,49 @@ fun PaywallScreen(
     onDismiss: () -> Unit,
     viewModel: PaywallViewModel = hiltViewModel()
 ) {
-    val packages by viewModel.packages.collectAsState()
+    val plans by viewModel.plans.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
-    var selectedPackageId by remember { mutableStateOf(RevenueCatService.PRODUCT_ANNUAL) }
+    val outcome by viewModel.outcome.collectAsState()
+    var chosenPackageId by rememberSaveable { mutableStateOf<String?>(null) }
+    val ready = plans as? PlansState.Ready
+    // Falls back to the preselected plan until the user picks one that exists.
+    val selectedPackageId = ready?.let { state ->
+        state.plans.firstOrNull { it.identifier == chosenPackageId }?.identifier
+            ?: state.preselected.identifier
+    }
     val reduceMotion = AccessibilityUtil.rememberReduceMotion()
     val context = LocalContext.current
     val activity = context.findActivity()
+
+    LaunchedEffect(outcome) {
+        val message = when (outcome) {
+            PurchaseOutcome.PURCHASED -> R.string.purchase_success
+            PurchaseOutcome.RESTORED -> R.string.restore_success
+            else -> return@LaunchedEffect
+        }
+        viewModel.consumeOutcome()
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        onDismiss()
+    }
+
+    val notice = when (outcome) {
+        PurchaseOutcome.PENDING ->
+            stringResource(R.string.purchase_pending_title) to stringResource(R.string.purchase_pending_body)
+        PurchaseOutcome.NOTHING_TO_RESTORE ->
+            stringResource(R.string.restore_nothing_title) to stringResource(R.string.restore_nothing_body)
+        else -> null
+    }
+    notice?.let { (title, body) ->
+        AlertDialog(
+            onDismissRequest = viewModel::consumeOutcome,
+            title = { Text(title) },
+            text = { Text(body) },
+            confirmButton = {
+                TextButton(onClick = viewModel::consumeOutcome) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -141,19 +182,20 @@ fun PaywallScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             // Package cards
-            packages.forEach { pkg ->
-                val isSelected = selectedPackageId == pkg.identifier
-                val isRecommended = pkg.productId == RevenueCatService.PRODUCT_ANNUAL ||
-                    pkg.identifier.equals("$" + "rc_annual", ignoreCase = true)
-                PackageCard(
-                    title = pkg.title,
-                    description = pkg.description,
-                    price = pkg.price,
-                    isSelected = isSelected,
-                    isRecommended = isRecommended,
-                    reduceMotion = reduceMotion,
-                    onClick = { selectedPackageId = pkg.identifier }
-                )
+            when (val state = plans) {
+                PlansState.Loading -> CircularProgressIndicator(modifier = Modifier.padding(24.dp))
+                PlansState.Unavailable -> PlansUnavailable(onRetry = viewModel::retryPlans)
+                is PlansState.Ready -> state.plans.forEach { pkg ->
+                    PackageCard(
+                        title = pkg.title,
+                        description = pkg.description,
+                        price = pkg.price,
+                        isSelected = selectedPackageId == pkg.identifier,
+                        isRecommended = pkg.period == PlanPeriod.ANNUAL,
+                        reduceMotion = reduceMotion,
+                        onClick = { chosenPackageId = pkg.identifier }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -171,9 +213,11 @@ fun PaywallScreen(
             Button(
                 onClick = {
                     ctaPressed = true
-                    activity?.let { viewModel.purchase(it, selectedPackageId) }
+                    if (activity != null && selectedPackageId != null) {
+                        viewModel.purchase(activity, selectedPackageId)
+                    }
                 },
-                enabled = !isLoading && activity != null,
+                enabled = !isLoading && activity != null && selectedPackageId != null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
@@ -197,7 +241,7 @@ fun PaywallScreen(
             }
 
             // Restore purchases
-            TextButton(onClick = { viewModel.restorePurchases() }) {
+            TextButton(onClick = { viewModel.restorePurchases() }, enabled = !isLoading) {
                 Text(stringResource(R.string.restore_purchases))
             }
 
@@ -241,6 +285,22 @@ fun PaywallScreen(
 }
 
 @Composable
+private fun PlansUnavailable(onRetry: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(vertical = 16.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.plans_unavailable),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+    }
+}
+
+@Composable
 private fun SocialProofRow() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -270,7 +330,7 @@ private data class PaywallFeature(val title: String, val subtitle: String)
 private fun FeatureCarousel(reduceMotion: Boolean) {
     val features = remember {
         listOf(
-            PaywallFeature("Unlimited trackers", "No 3-tracker limit — track everything."),
+            PaywallFeature("Unlimited trackers", "No 5-tracker limit. Track everything."),
             PaywallFeature("Full completion history", "Every log preserved, forever."),
             PaywallFeature("All widget sizes", "Small, medium, and large home-screen widgets."),
             PaywallFeature("Cloud sync", "Seamless across all your devices."),

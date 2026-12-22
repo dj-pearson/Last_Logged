@@ -74,7 +74,8 @@ object DataExporter {
                     put("isArchived", item.isArchived)
                     put("createdAt", iso.format(Date(item.createdAt)))
                     put("updatedAt", iso.format(Date(item.updatedAt)))
-                    put("reminderIntervalDays", item.reminderIntervalDays)
+                    // Explicit null: "no reminder" is a choice, not missing data.
+                    put("reminderIntervalDays", item.reminderIntervalDays ?: JSONObject.NULL)
                     item.lastCompletedAt?.let { put("lastCompletedAt", iso.format(Date(it))) }
                 }
             )

@@ -6,9 +6,11 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import com.pearsonmedia.lastlogged.data.local.converter.Converters
 import com.pearsonmedia.lastlogged.data.local.dao.CompletionLogDao
+import com.pearsonmedia.lastlogged.data.local.dao.SyncDao
 import com.pearsonmedia.lastlogged.data.local.dao.TrackerCategoryDao
 import com.pearsonmedia.lastlogged.data.local.dao.TrackerItemDao
 import com.pearsonmedia.lastlogged.data.local.entity.CompletionLog
+import com.pearsonmedia.lastlogged.data.local.entity.SyncState
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 
@@ -16,9 +18,10 @@ import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
     entities = [
         TrackerItem::class,
         CompletionLog::class,
-        TrackerCategory::class
+        TrackerCategory::class,
+        SyncState::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -26,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun trackerItemDao(): TrackerItemDao
     abstract fun completionLogDao(): CompletionLogDao
     abstract fun trackerCategoryDao(): TrackerCategoryDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         const val NAME = "lastlogged.db"
@@ -42,6 +46,6 @@ abstract class AppDatabase : RoomDatabase() {
          * so Room re-exports `app/schemas/…/<version>.json`, commit that JSON, and
          * add a case to `AppDatabaseMigrationTest`.
          */
-        val MIGRATIONS: Array<Migration> = emptyArray()
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
     }
 }

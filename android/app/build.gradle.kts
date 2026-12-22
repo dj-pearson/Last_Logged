@@ -51,6 +51,10 @@ android {
             "\"${localProperties.getProperty("SUPABASE_URL", "https://placeholder.supabase.co")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY",
             "\"${localProperties.getProperty("SUPABASE_ANON_KEY", "placeholder-key")}\"")
+        // The edge service is hosted apart from Supabase. Blank turns account
+        // deletion into a clear "not available" message.
+        buildConfigField("String", "EDGE_FUNCTIONS_URL",
+            "\"${localProperties.getProperty("EDGE_FUNCTIONS_URL", "")}\"")
         buildConfigField("String", "REVENUECAT_API_KEY",
             "\"${localProperties.getProperty("REVENUECAT_API_KEY", "placeholder-key")}\"")
         buildConfigField("String", "TELEMETRYDECK_APP_ID",
@@ -121,6 +125,8 @@ android {
     // android.util.Log and friends throw in plain JVM tests unless stubbed.
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric needs the merged manifest and resources.
+        unitTests.isIncludeAndroidResources = true
     }
 
     // Room's exported schema JSON must be readable by MigrationTestHelper at
@@ -130,6 +136,20 @@ android {
             assets.srcDir("$projectDir/schemas")
         }
     }
+}
+
+// Robolectric downloads its Android jar during the tests. Gradle fetches it instead,
+// so it is cached with every other dependency and the tests run offline. The version
+// belongs to the SDK named in src/test/resources/robolectric.properties.
+val robolectricRuntime by configurations.creating
+val robolectricJars by tasks.registering(Sync::class) {
+    from(robolectricRuntime)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(robolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
 }
 
 dependencies {
@@ -204,6 +224,9 @@ dependencies {
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
+    // Background sync
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
+
     // Core
     implementation("androidx.core:core-ktx:1.17.0")
 
@@ -218,6 +241,16 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("io.mockk:mockk:1.14.6")
     testImplementation("androidx.room:room-testing:2.8.4")
+    testImplementation("org.robolectric:robolectric:4.16")
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-13954326-i7") {
+        isTransitive = false
+    }
+    testImplementation("androidx.test:core-ktx:1.7.0")
+    testImplementation("androidx.test.ext:junit:1.3.0")
+    testImplementation("androidx.work:work-testing:2.11.2")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("io.ktor:ktor-client-mock:3.3.3")
     testImplementation("app.cash.turbine:turbine:1.2.1")
     // The android.jar stub throws on every org.json call in unit tests; this
     // puts a real implementation ahead of it on the test classpath.

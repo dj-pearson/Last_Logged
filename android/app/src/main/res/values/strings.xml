@@ -26,6 +26,7 @@
     <string name="reset_password_title">Reset Password</string>
     <string name="send_reset_link">Send Reset Link</string>
     <string name="google_sign_in">Sign in with Google</string>
+    <string name="google_terms_notice">By continuing with Google you agree to our Terms of Service and Privacy Policy.</string>
     <string name="email_invalid">Enter a valid email address</string>
     <string name="password_requirements">Password must be 8+ characters with uppercase, lowercase, and a number</string>
     <string name="terms_agreement">I agree to the Terms of Service and Privacy Policy</string>
@@ -67,7 +68,7 @@
     <!-- Add / Edit tracker -->
     <string name="tracker_name_label">Tracker Name</string>
     <string name="category_label">Category</string>
-    <string name="no_category">No Category</string>
+    <string name="reminder_switch">Remind me</string>
     <string name="reminder_interval_label">Reminder Interval (days)</string>
     <string name="save_changes">Save Changes</string>
     <string name="create_tracker">Create Tracker</string>
@@ -84,6 +85,7 @@
     <string name="stat_streak">Streak</string>
     <string name="stat_total_logs">Total logs</string>
     <string name="stat_avg_interval">Avg interval</string>
+    <string name="no_reminder">No reminder</string>
     <plurals name="reminder_every_days">
         <item quantity="one">Reminder every %1$d day</item>
         <item quantity="other">Reminder every %1$d days</item>
@@ -98,7 +100,36 @@
     <string name="legal_section">Legal</string>
     <string name="about_section">About</string>
     <string name="signed_in">Signed In</string>
-    <string name="cloud_sync_enabled">Cloud sync enabled</string>
+    <string name="sync_syncing">Syncing\u2026</string>
+    <string name="sync_offline">Offline. Changes are saved on this phone.</string>
+    <string name="sync_up_to_date">Everything is synced</string>
+    <string name="sync_error_no_response">Couldn\'t reach the server</string>
+    <string name="sync_error_server">Sync failed on the server\'s side</string>
+    <!-- %1$s is a relative time, e.g. "5 minutes ago" -->
+    <string name="sync_last_synced">Last synced %1$s</string>
+    <string name="sync_never">Not synced yet</string>
+    <string name="sync_now">Sync now</string>
+    <string name="retry">Retry</string>
+    <plurals name="sync_pending">
+        <item quantity="one">%1$d change waiting to upload</item>
+        <item quantity="other">%1$d changes waiting to upload</item>
+    </plurals>
+    <plurals name="sync_rejected">
+        <item quantity="one">%1$d change couldn\'t be saved to your account</item>
+        <item quantity="other">%1$d changes couldn\'t be saved to your account</item>
+    </plurals>
+    <string name="sign_out_confirm_title">Sign out?</string>
+    <string name="sign_out_confirm_body">Your trackers stay in your account. They\'re removed from this phone until you sign in again.</string>
+    <string name="sign_out_unsynced_title">Some changes aren\'t uploaded</string>
+    <plurals name="sign_out_unsynced_body">
+        <item quantity="one">%1$d change exists only on this phone. Signing out now deletes it for good. Check your connection and try again to keep it.</item>
+        <item quantity="other">%1$d changes exist only on this phone. Signing out now deletes them for good. Check your connection and try again to keep them.</item>
+    </plurals>
+    <string name="sign_out_anyway">Sign out anyway</string>
+    <plurals name="unsynced_from_previous_account">
+        <item quantity="one">%1$d change from the account you used before hasn\'t been uploaded. Sign in to that account to keep it. Signing in to a different one removes it from this phone.</item>
+        <item quantity="other">%1$d changes from the account you used before haven\'t been uploaded. Sign in to that account to keep them. Signing in to a different one removes them from this phone.</item>
+    </plurals>
     <string name="sign_in_prompt">Enable cloud sync across devices</string>
     <string name="current_plan">Current Plan</string>
     <string name="upgrade_to_premium">Upgrade to Premium</string>
@@ -109,7 +140,13 @@
     <string name="version_value">%1$s (%2$d)</string>
     <string name="delete_account">Delete Account</string>
     <string name="delete_account_warning">This will permanently delete your account and all data. This cannot be undone.</string>
-    <string name="delete_account_confirm">Type DELETE to confirm:</string>
+    <string name="delete_account_subscription">This doesn\'t cancel a Google Play subscription. If you have one, cancel it in Google Play or you\'ll keep being charged.</string>
+    <string name="manage_subscription">Manage in Google Play</string>
+    <string name="delete_error_not_available">Account deletion isn\'t available in this version of the app. Nothing was deleted.</string>
+    <string name="delete_error_session">Your session has expired. Sign out, sign in again and retry. Nothing was deleted on this phone.</string>
+    <string name="delete_error_server">The server couldn\'t delete your account. Your data on this phone is untouched. Please try again.</string>
+    <string name="delete_error_no_response">Couldn\'t reach the server. Your data on this phone is untouched. Check your connection and try again.</string>
+    <string name="delete_account_confirm">Type DELETE to confirm</string>
     <string name="delete">Delete</string>
     <string name="export_data">Export Data</string>
     <string name="export_share_title">Export data</string>
@@ -126,6 +163,18 @@
     <string name="paywall_subtitle">Track everything, worry about nothing</string>
     <string name="paywall_social_proof">Loved by thousands of trackers</string>
     <string name="subscribe">Subscribe</string>
+    <string name="tier_free">Free</string>
+    <string name="tier_premium">Premium</string>
+    <string name="tier_lifetime">Lifetime</string>
+    <string name="plans_unavailable">We couldn\'t load the plans from Google Play. Check your connection and try again.</string>
+    <string name="purchases_unavailable">Purchases aren\'t available right now.</string>
+    <string name="plan_unavailable">That plan is no longer available. Please try again.</string>
+    <string name="purchase_success">You\'re on Premium. Thank you!</string>
+    <string name="purchase_pending_title">Payment is still processing</string>
+    <string name="purchase_pending_body">Google Play hasn\'t confirmed your payment yet. Premium turns on by itself as soon as it does.</string>
+    <string name="restore_success">Your Premium purchase is restored.</string>
+    <string name="restore_nothing_title">Nothing to restore</string>
+    <string name="restore_nothing_body">We found no Premium purchase for this Google account. Check that you\'re using the account you bought it with.</string>
     <string name="restore_purchases">Restore Purchases</string>
     <string name="continue_with_free">Continue with Free</string>
     <string name="terms_short">Terms</string>
@@ -186,8 +235,6 @@
     <string name="error_archive_failed">Failed to archive: %1$s</string>
     <string name="error_export_failed">Export failed: %1$s</string>
     <string name="error_clear_data_failed">Clear data failed: %1$s</string>
-    <string name="error_delete_account_failed">Account deletion failed: %1$s</string>
-    <string name="error_sign_out_failed">Sign out failed: %1$s</string>
     <string name="biometric_too_many_attempts">Too many failed attempts. Please try again later.</string>
 
     <!-- Biometric -->

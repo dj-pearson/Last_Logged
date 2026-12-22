@@ -81,7 +81,8 @@ fun AppNavHost(
                 },
                 onNavigateToEditTracker = { trackerId ->
                     navController.navigate(NavRoutes.EditTracker.createRoute(trackerId))
-                }
+                },
+                onNavigateToAuth = { navController.navigate(NavRoutes.Auth.route) }
             )
         }
 
@@ -89,7 +90,12 @@ fun AppNavHost(
             SettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToAuth = { navController.navigate(NavRoutes.Auth.route) },
-                onNavigateToPaywall = { navController.navigate(NavRoutes.Paywall.route) }
+                onNavigateToPaywall = { navController.navigate(NavRoutes.Paywall.route) },
+                onAccountDeleted = {
+                    navController.navigate(NavRoutes.Onboarding.route) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                }
             )
         }
 

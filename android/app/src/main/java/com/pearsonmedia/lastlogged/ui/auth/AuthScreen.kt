@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.pearsonmedia.lastlogged.util.UrlOpener
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +63,7 @@ fun AuthScreen(
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    LaunchedEffect(Unit) { viewModel.checkForUnsyncedChanges() }
 
     Scaffold(
         topBar = {
@@ -96,6 +99,18 @@ fun AuthScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (uiState.unsyncedChangesAtRisk > 0) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.unsynced_from_previous_account,
+                        uiState.unsyncedChangesAtRisk,
+                        uiState.unsyncedChangesAtRisk
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
             when (uiState.mode) {
                 AuthMode.EMAIL_CONFIRMATION -> EmailConfirmationContent(
                     email = uiState.email,
@@ -298,6 +313,22 @@ private fun AuthFormContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(id = com.pearsonmedia.lastlogged.R.string.google_sign_in))
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        // Google creates the account on first use, so the agreement is stated here.
+        Text(
+            text = stringResource(R.string.google_terms_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Row {
+            TextButton(onClick = { UrlOpener.openTerms(context) }) {
+                Text(stringResource(R.string.terms_of_service))
+            }
+            TextButton(onClick = { UrlOpener.openPrivacy(context) }) {
+                Text(stringResource(R.string.privacy_policy))
+            }
         }
     }
 

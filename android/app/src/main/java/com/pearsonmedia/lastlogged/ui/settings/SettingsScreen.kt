@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,11 +21,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.util.UrlOpener
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,22 +45,29 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToAuth: () -> Unit,
     onNavigateToPaywall: () -> Unit = {},
+    onAccountDeleted: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
+    LaunchedEffect(uiState.accountDeleted) {
+        if (uiState.accountDeleted) onAccountDeleted()
+    }
+
     // Launch the share sheet once the export file is on disk. Done here rather
     // than in the ViewModel because starting an Activity needs a UI context.
+    val exportSubject = stringResource(R.string.export_subject)
+    val exportShareTitle = stringResource(R.string.export_share_title)
     LaunchedEffect(uiState.exportedFileUri) {
         val uri = uiState.exportedFileUri ?: return@LaunchedEffect
         val share = Intent(Intent.ACTION_SEND).apply {
             type = "application/json"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.export_subject))
+            putExtra(Intent.EXTRA_SUBJECT, exportSubject)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(share, context.getString(R.string.export_share_title)))
+        context.startActivity(Intent.createChooser(share, exportShareTitle))
         viewModel.clearExportedFile()
     }
 
@@ -91,19 +96,26 @@ fun SettingsScreen(
             SectionHeader(stringResource(R.string.account_section))
             if (uiState.isSignedIn) {
                 ListItem(
-                    headlineContent = { Text(uiState.userEmail ?: stringResource(R.string.signed_in)) },
-                    supportingContent = { Text(stringResource(R.string.cloud_sync_enabled)) }
+                    headlineContent = { Text(uiState.userEmail ?: stringResource(R.string.signed_in)) }
                 )
+                SyncStatusRow(sync = uiState.sync, onRetry = viewModel::retrySync)
                 ListItem(
                     headlineContent = {
                         Text(stringResource(R.string.sign_out), color = MaterialTheme.colorScheme.error)
                     },
-                    modifier = Modifier.clickable { viewModel.signOut() }
+                    modifier = Modifier.clickable { viewModel.askToSignOut() }
                 )
             } else {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.sign_in)) },
-                    supportingContent = { Text(stringResource(R.string.sign_in_prompt)) },
+                    supportingContent = {
+                        Text(
+                            stringResource(
+                                if (uiState.sync.sessionExpired) R.string.session_expired
+                                else R.string.sign_in_prompt
+                            )
+                        )
+                    },
                     modifier = Modifier.clickable { onNavigateToAuth() }
                 )
             }
@@ -114,7 +126,15 @@ fun SettingsScreen(
             SectionHeader(stringResource(R.string.subscription_section))
             ListItem(
                 headlineContent = { Text(stringResource(R.string.current_plan)) },
-                trailingContent = { Text(uiState.subscriptionTier) }
+                trailingContent = { Text(
+                        stringResource(
+                            when (uiState.subscriptionTier) {
+                                SubscriptionTier.FREE -> R.string.tier_free
+                                SubscriptionTier.PREMIUM -> R.string.tier_premium
+                                SubscriptionTier.LIFETIME -> R.string.tier_lifetime
+                            }
+                        )
+                    ) }
             )
             if (!uiState.isPremium) {
                 ListItem(
@@ -253,40 +273,23 @@ fun SettingsScreen(
 
         // Delete Account Confirmation Dialog
         if (uiState.showDeleteConfirmation) {
-            AlertDialog(
-                onDismissRequest = { viewModel.hideDeleteConfirmation() },
-                title = { Text(stringResource(R.string.delete_account)) },
-                text = {
-                    Column {
-                        Text(stringResource(R.string.delete_account_warning))
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(stringResource(R.string.delete_account_confirm))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = uiState.deleteConfirmText,
-                            onValueChange = { viewModel.updateDeleteConfirmText(it) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = { viewModel.deleteAccount() },
-                        enabled = uiState.deleteConfirmText == "DELETE" && !uiState.isDeletingAccount
-                    ) {
-                        if (uiState.isDeletingAccount) {
-                            CircularProgressIndicator()
-                        } else {
-                            Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { viewModel.hideDeleteConfirmation() }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                }
+            DeleteAccountDialog(
+                confirmText = uiState.deleteConfirmText,
+                isDeleting = uiState.isDeletingAccount,
+                error = uiState.deleteError,
+                onConfirmTextChange = viewModel::updateDeleteConfirmText,
+                onManageSubscription = { UrlOpener.openSubscriptions(context) },
+                onDelete = viewModel::deleteAccount,
+                onDismiss = viewModel::hideDeleteConfirmation
+            )
+        }
+
+        uiState.signOutPrompt?.let { prompt ->
+            SignOutDialog(
+                prompt = prompt,
+                isBusy = uiState.isSigningOut,
+                onConfirm = viewModel::confirmSignOut,
+                onDismiss = viewModel::dismissSignOut
             )
         }
     }

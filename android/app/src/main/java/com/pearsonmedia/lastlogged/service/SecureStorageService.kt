@@ -16,7 +16,6 @@ class SecureStorageService @Inject constructor(
         private const val TAG = "SecureStorageService"
         private const val PREFS_NAME = "lastlogged_secure_prefs"
         private const val KEY_IS_PREMIUM = "is_premium"
-        private const val KEY_LAST_SYNC_TIMESTAMP = "last_sync_timestamp"
         private const val KEY_BIOMETRIC_ENABLED = "biometric_lock_enabled"
         private const val KEY_SUBSCRIPTION_TIER = "subscription_tier"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
@@ -71,14 +70,6 @@ class SecureStorageService @Inject constructor(
 
     fun setSubscriptionTier(tier: String) {
         prefs.edit().putString(KEY_SUBSCRIPTION_TIER, tier).apply()
-    }
-
-    // --- Sync Timestamp ---
-
-    fun getLastSyncTimestamp(): Long = prefs.getLong(KEY_LAST_SYNC_TIMESTAMP, 0)
-
-    fun setLastSyncTimestamp(timestamp: Long) {
-        prefs.edit().putLong(KEY_LAST_SYNC_TIMESTAMP, timestamp).apply()
     }
 
     // --- Biometric Lock ---

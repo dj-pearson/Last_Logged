@@ -2,7 +2,6 @@ package com.pearsonmedia.lastlogged.ui.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.service.AnalyticsService
@@ -13,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
@@ -34,24 +32,8 @@ class OnboardingViewModel @Inject constructor(
 
     fun completeOnboarding() {
         viewModelScope.launch {
-            // Seed default categories
-            val categoryMap = mutableMapOf<String, String>()
-            CategoryTemplates.defaultCategories.forEachIndexed { index, template ->
-                val id = UUID.randomUUID().toString()
-                categoryMap[template.name] = id
-                repository.insertCategories(
-                    listOf(
-                        TrackerCategory(
-                            id = id,
-                            name = template.name,
-                            iconName = template.iconName,
-                            colorHex = template.colorHex,
-                            sortOrder = index,
-                            isDefault = true
-                        )
-                    )
-                )
-            }
+            // Reuses any that exist, e.g. when an account was deleted and setup runs again.
+            val categoryMap = repository.seedDefaultCategories()
 
             // Seed template items for selected categories
             var sortOrder = 0

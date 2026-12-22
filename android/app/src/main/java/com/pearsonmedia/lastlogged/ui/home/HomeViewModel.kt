@@ -9,7 +9,7 @@ import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
 import com.pearsonmedia.lastlogged.service.SuccessSoundService
-import com.pearsonmedia.lastlogged.service.SupabaseService
+import com.pearsonmedia.lastlogged.service.SyncService
 import com.pearsonmedia.lastlogged.util.StreakUtil
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,15 +19,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class UndoState(
     val logId: String,
-    val trackerItemId: String,
-    val previousCompletedAt: Long?
+    val trackerItemId: String
 )
 
 data class MilestoneEvent(
@@ -39,7 +38,7 @@ data class MilestoneEvent(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: TrackerRepository,
-    private val supabaseService: SupabaseService,
+    private val syncService: SyncService,
     private val successSoundService: SuccessSoundService,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -59,6 +58,10 @@ class HomeViewModel @Inject constructor(
      */
     private val _milestoneEvent = MutableStateFlow<MilestoneEvent?>(null)
     val milestoneEvent: StateFlow<MilestoneEvent?> = _milestoneEvent.asStateFlow()
+
+    val sessionExpired: StateFlow<Boolean> = syncService.uiState
+        .map { it.sessionExpired }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     fun clearMilestone() { _milestoneEvent.value = null }
 
@@ -84,8 +87,7 @@ class HomeViewModel @Inject constructor(
                 }
                 _undoState.value = UndoState(
                     logId = log.id,
-                    trackerItemId = item.id,
-                    previousCompletedAt = item.lastCompletedAt
+                    trackerItemId = item.id
                 )
 
                 // Optional opt-in success chime (off by default, respects silent mode).
@@ -116,7 +118,7 @@ class HomeViewModel @Inject constructor(
         val state = _undoState.value ?: return
         viewModelScope.launch {
             try {
-                repository.undoLog(state.logId, state.trackerItemId, state.previousCompletedAt)
+                repository.deleteLog(state.logId)
                 _undoState.value = null
             } catch (e: Exception) {
                 _error.value = context.getString(R.string.error_undo_failed, e.message.orEmpty())
@@ -138,21 +140,13 @@ class HomeViewModel @Inject constructor(
         _error.value = null
     }
 
-    /**
-     * Pull-to-refresh: kicks off a sync and holds isRefreshing=true until
-     * SupabaseService reports isSyncing=false (or a safety timeout).
-     */
+    /** Pull-to-refresh: spins until the pass ends. Problems show in Settings. */
     fun refresh() {
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                supabaseService.syncOnForeground()
-                // Wait briefly for sync to begin, then wait for it to finish.
-                delay(200)
-                runCatching {
-                    supabaseService.isSyncing.first { syncing -> !syncing }
-                }
+                syncService.syncNow()
             } finally {
                 _isRefreshing.value = false
             }

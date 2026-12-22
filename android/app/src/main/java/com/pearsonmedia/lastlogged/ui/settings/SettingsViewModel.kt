@@ -3,13 +3,21 @@ package com.pearsonmedia.lastlogged.ui.settings
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.R
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.service.AccountService
 import com.pearsonmedia.lastlogged.service.BiometricService
+import com.pearsonmedia.lastlogged.service.DeleteAccountResult
+import com.pearsonmedia.lastlogged.service.RevenueCatService
 import com.pearsonmedia.lastlogged.service.SecureStorageService
+import com.pearsonmedia.lastlogged.service.SignOutResult
+import com.pearsonmedia.lastlogged.service.SubscriptionTier
 import com.pearsonmedia.lastlogged.service.SupabaseService
+import com.pearsonmedia.lastlogged.service.SyncService
+import com.pearsonmedia.lastlogged.service.SyncUiState
 import com.pearsonmedia.lastlogged.util.DataExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -25,8 +34,10 @@ import javax.inject.Inject
 data class SettingsUiState(
     val isSignedIn: Boolean = false,
     val userEmail: String? = null,
-    val subscriptionTier: String = "Free",
-    val isPremium: Boolean = false,
+    val subscriptionTier: SubscriptionTier = SubscriptionTier.FREE,
+    val sync: SyncUiState = SyncUiState(),
+    val signOutPrompt: SignOutPrompt? = null,
+    val isSigningOut: Boolean = false,
     val remindersEnabled: Boolean = true,
     val defaultReminderHour: Int = 9,
     val defaultReminderMinute: Int = 0,
@@ -42,13 +53,21 @@ data class SettingsUiState(
     val isDeletingAccount: Boolean = false,
     val error: String? = null,
     val showDeleteConfirmation: Boolean = false,
-    val deleteConfirmText: String = ""
-)
+    val deleteConfirmText: String = "",
+    val deleteError: String? = null,
+    /** The screen leaves for onboarding once this is set. */
+    val accountDeleted: Boolean = false
+) {
+    val isPremium: Boolean get() = subscriptionTier != SubscriptionTier.FREE
+}
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: TrackerRepository,
     private val supabaseService: SupabaseService,
+    private val accountService: AccountService,
+    private val syncService: SyncService,
+    private val revenueCatService: RevenueCatService,
     private val secureStorageService: SecureStorageService,
     private val biometricService: BiometricService,
     @ApplicationContext private val context: Context
@@ -64,6 +83,12 @@ class SettingsViewModel @Inject constructor(
     init {
         loadSettings()
         observeAuthState()
+        viewModelScope.launch {
+            revenueCatService.tier.collect { _uiState.value = _uiState.value.copy(subscriptionTier = it) }
+        }
+        viewModelScope.launch {
+            syncService.uiState.collect { _uiState.value = _uiState.value.copy(sync = it) }
+        }
     }
 
     private fun loadSettings() {
@@ -71,28 +96,23 @@ class SettingsViewModel @Inject constructor(
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             _uiState.value = _uiState.value.copy(
                 appVersion = packageInfo.versionName ?: "1.0.0",
-                appBuildNumber = packageInfo.longVersionCode.toInt(),
+                appBuildNumber = PackageInfoCompat.getLongVersionCode(packageInfo).toInt(),
                 remindersEnabled = secureStorageService.getRemindersEnabled(),
                 defaultReminderHour = secureStorageService.getDefaultReminderHour(),
                 defaultReminderMinute = secureStorageService.getDefaultReminderMinute(),
                 biometricLockEnabled = biometricService.isEnabled,
                 biometricAvailable = biometricService.canUseBiometricOrDeviceCredential,
-                successSoundEnabled = secureStorageService.getSuccessSoundEnabled(),
-                isPremium = secureStorageService.getIsPremium(),
-                subscriptionTier = secureStorageService.getSubscriptionTier()
-                    .replaceFirstChar { it.uppercase() }
+                successSoundEnabled = secureStorageService.getSuccessSoundEnabled()
             )
         } catch (_: Exception) { }
     }
 
     private fun observeAuthState() {
         viewModelScope.launch {
-            supabaseService.isSignedIn.collect { signedIn ->
-                _uiState.value = _uiState.value.copy(
-                    isSignedIn = signedIn,
-                    userEmail = supabaseService.currentUserEmail.value
-                )
-            }
+            combine(supabaseService.isSignedIn, supabaseService.currentUserEmail, ::Pair)
+                .collect { (signedIn, email) ->
+                    _uiState.value = _uiState.value.copy(isSignedIn = signedIn, userEmail = email)
+                }
         }
     }
 
@@ -189,48 +209,70 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun showDeleteConfirmation() {
-        _uiState.value = _uiState.value.copy(showDeleteConfirmation = true, deleteConfirmText = "")
+        _uiState.value = _uiState.value.copy(showDeleteConfirmation = true, deleteConfirmText = "", deleteError = null)
     }
 
     fun hideDeleteConfirmation() {
-        _uiState.value = _uiState.value.copy(showDeleteConfirmation = false, deleteConfirmText = "")
+        _uiState.value = _uiState.value.copy(showDeleteConfirmation = false, deleteConfirmText = "", deleteError = null)
     }
 
     fun updateDeleteConfirmText(text: String) {
         _uiState.value = _uiState.value.copy(deleteConfirmText = text)
     }
 
+    /** Local data goes only after the server says the account is gone. */
     fun deleteAccount() {
-        if (_uiState.value.deleteConfirmText != "DELETE") return
+        val state = _uiState.value
+        if (state.deleteConfirmText.trim() != DELETE_CONFIRMATION || state.isDeletingAccount) return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isDeletingAccount = true)
-            try {
-                repository.clearAllData()
-                supabaseService.deleteAccount()
-                secureStorageService.clearAll()
-                _uiState.value = _uiState.value.copy(
-                    isDeletingAccount = false,
-                    showDeleteConfirmation = false,
-                    isSignedIn = false,
-                    userEmail = null
-                )
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isDeletingAccount = false,
-                    error = context.getString(R.string.error_delete_account_failed, e.message.orEmpty())
-                )
+            _uiState.value = _uiState.value.copy(isDeletingAccount = true, deleteError = null)
+            val message = when (accountService.deleteAccount()) {
+                DeleteAccountResult.DELETED -> {
+                    _uiState.value = _uiState.value.copy(
+                        isDeletingAccount = false,
+                        showDeleteConfirmation = false,
+                        accountDeleted = true
+                    )
+                    return@launch
+                }
+                DeleteAccountResult.NOT_CONFIGURED -> R.string.delete_error_not_available
+                DeleteAccountResult.UNAUTHORIZED -> R.string.delete_error_session
+                DeleteAccountResult.SERVER_ERROR -> R.string.delete_error_server
+                DeleteAccountResult.NO_RESPONSE -> R.string.delete_error_no_response
             }
+            _uiState.value = _uiState.value.copy(
+                isDeletingAccount = false,
+                deleteError = context.getString(message)
+            )
         }
     }
 
-    fun signOut() {
+    fun retrySync() {
+        viewModelScope.launch { syncService.retry() }
+    }
+
+    fun askToSignOut() {
+        _uiState.value = _uiState.value.copy(signOutPrompt = SignOutPrompt.Confirm)
+    }
+
+    fun dismissSignOut() {
+        _uiState.value = _uiState.value.copy(signOutPrompt = null)
+    }
+
+    /** Confirms whichever prompt is showing. The second one gives up unsynced changes. */
+    fun confirmSignOut() {
+        val prompt = _uiState.value.signOutPrompt ?: return
+        if (_uiState.value.isSigningOut) return
         viewModelScope.launch {
-            try {
-                supabaseService.signOut()
-                _uiState.value = _uiState.value.copy(isSignedIn = false, userEmail = null)
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = context.getString(R.string.error_sign_out_failed, e.message.orEmpty()))
-            }
+            _uiState.value = _uiState.value.copy(isSigningOut = true)
+            val result = accountService.signOut(discardUnsynced = prompt is SignOutPrompt.LoseChanges)
+            _uiState.value = _uiState.value.copy(
+                isSigningOut = false,
+                signOutPrompt = when (result) {
+                    SignOutResult.SignedOut -> null
+                    is SignOutResult.UnsyncedChanges -> SignOutPrompt.LoseChanges(result.count)
+                }
+            )
         }
     }
 

@@ -4,16 +4,22 @@ import android.app.Activity
 import android.content.Context
 import android.util.Log
 import com.pearsonmedia.lastlogged.BuildConfig
+import com.pearsonmedia.lastlogged.R
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.LogLevel
 import com.revenuecat.purchases.Offering
-import com.revenuecat.purchases.Package
+import com.revenuecat.purchases.Offerings
+import com.revenuecat.purchases.PackageType
+import com.revenuecat.purchases.PurchaseParams
+import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesConfiguration
 import com.revenuecat.purchases.PurchasesError
-import com.revenuecat.purchases.Purchases
+import com.revenuecat.purchases.PurchasesErrorCode
+import com.revenuecat.purchases.interfaces.LogInCallback
 import com.revenuecat.purchases.interfaces.PurchaseCallback
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
+import com.revenuecat.purchases.interfaces.UpdatedCustomerInfoListener
 import com.revenuecat.purchases.models.StoreTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,11 +30,39 @@ import javax.inject.Singleton
 
 enum class SubscriptionTier { FREE, PREMIUM, LIFETIME }
 
+/** The Free column of docs/platform-contract.md. */
 object FreeTierLimits {
-    const val MAX_TRACKERS = 3
-    const val MAX_HISTORY_PER_ITEM = 100
+    const val MAX_TRACKERS = 5
+    const val MAX_HISTORY_PER_ITEM = 10
     const val MAX_WIDGET_ITEMS = 1
 }
+
+enum class PlanPeriod { MONTHLY, ANNUAL, LIFETIME, OTHER }
+
+data class PackageInfo(
+    val identifier: String,
+    val productId: String,
+    val period: PlanPeriod,
+    val title: String,
+    val price: String,
+    val description: String
+)
+
+sealed interface PlansState {
+    data object Loading : PlansState
+
+    /** The store couldn't be reached or has nothing to sell. No prices are shown. */
+    data object Unavailable : PlansState
+
+    data class Ready(val plans: List<PackageInfo>) : PlansState {
+        /** The annual plan if there is one, whatever its package happens to be called. */
+        val preselected: PackageInfo
+            get() = plans.firstOrNull { it.period == PlanPeriod.ANNUAL } ?: plans.first()
+    }
+}
+
+/** How a purchase or restore ended. Cancelling is not reported. */
+enum class PurchaseOutcome { PURCHASED, PENDING, RESTORED, NOTHING_TO_RESTORE }
 
 @Singleton
 class RevenueCatService @Inject constructor(
@@ -37,6 +71,7 @@ class RevenueCatService @Inject constructor(
 ) {
     companion object {
         private const val TAG = "RevenueCatService"
+        private const val PLACEHOLDER_KEY = "placeholder-key"
         const val PRODUCT_MONTHLY = "premium_monthly"
         const val PRODUCT_ANNUAL = "premium_annual"
         const val PRODUCT_LIFETIME = "lifetime"
@@ -49,8 +84,8 @@ class RevenueCatService @Inject constructor(
     private val _isPremium = MutableStateFlow(false)
     val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
 
-    private val _availablePackages = MutableStateFlow<List<PackageInfo>>(emptyList())
-    val availablePackages: StateFlow<List<PackageInfo>> = _availablePackages.asStateFlow()
+    private val _plans = MutableStateFlow<PlansState>(PlansState.Loading)
+    val plans: StateFlow<PlansState> = _plans.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -58,51 +93,51 @@ class RevenueCatService @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _outcome = MutableStateFlow<PurchaseOutcome?>(null)
+    val outcome: StateFlow<PurchaseOutcome?> = _outcome.asStateFlow()
+
     private var configured = false
     private var currentOffering: Offering? = null
 
-    data class PackageInfo(
-        val identifier: String,
-        val productId: String,
-        val title: String,
-        val price: String,
-        val description: String
-    )
-
-    fun configure() {
-        val apiKey = BuildConfig.REVENUECAT_API_KEY
-        if (apiKey.isBlank() || apiKey == "placeholder-key") {
-            Log.w(TAG, "RevenueCat API key is placeholder — skipping SDK configuration")
-            loadCachedState()
-            seedDefaultPackages()
+    fun configure(apiKey: String = BuildConfig.REVENUECAT_API_KEY) {
+        loadCachedState()
+        if (apiKey.isBlank() || apiKey == PLACEHOLDER_KEY) {
+            Log.w(TAG, "No RevenueCat API key; purchases are off in this build")
+            _plans.value = PlansState.Unavailable
             return
         }
+        if (configured) return
 
-        if (!configured) {
-            Purchases.logLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.WARN
-            Purchases.configure(PurchasesConfiguration.Builder(context, apiKey).build())
-            configured = true
-        }
+        Purchases.logLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.WARN
+        Purchases.configure(PurchasesConfiguration.Builder(context, apiKey).build())
+        configured = true
+        // Renewals, refunds and purchases on other devices arrive here.
+        Purchases.sharedInstance.updatedCustomerInfoListener =
+            UpdatedCustomerInfoListener { applyCustomerInfo(it) }
 
-        loadCachedState()
         refreshSubscriptionStatus()
-        fetchOfferings()
+        loadPlans()
     }
 
-    fun identifyUser(userId: String) {
+    /** Ties purchases to the account. Safe to call again for the same user. */
+    fun identifyUser(authId: String) {
         if (!configured) return
-        Purchases.sharedInstance.logIn(userId, object : com.revenuecat.purchases.interfaces.LogInCallback {
-            override fun onReceived(customerInfo: CustomerInfo, created: Boolean) {
+        val appUserId = authId.lowercase()
+        if (Purchases.sharedInstance.appUserID == appUserId) return
+        Purchases.sharedInstance.logIn(appUserId, object : LogInCallback {
+            override fun onReceived(customerInfo: CustomerInfo, created: Boolean) =
                 applyCustomerInfo(customerInfo)
-            }
+
             override fun onError(error: PurchasesError) {
                 Log.w(TAG, "RevenueCat logIn failed: ${error.message}")
             }
         })
     }
 
+    /** Premium belongs to the account, so it leaves this phone with it. */
     fun onSignOut() {
-        if (!configured) return
+        updateTier(SubscriptionTier.FREE)
+        if (!configured || Purchases.sharedInstance.isAnonymous) return
         Purchases.sharedInstance.logOut(object : ReceiveCustomerInfoCallback {
             override fun onReceived(customerInfo: CustomerInfo) = applyCustomerInfo(customerInfo)
             override fun onError(error: PurchasesError) {
@@ -112,21 +147,12 @@ class RevenueCatService @Inject constructor(
     }
 
     private fun loadCachedState() {
-        val cached = secureStorageService.getIsPremium()
-        _isPremium.value = cached
         _tier.value = when (secureStorageService.getSubscriptionTier()) {
             "premium" -> SubscriptionTier.PREMIUM
             "lifetime" -> SubscriptionTier.LIFETIME
             else -> SubscriptionTier.FREE
         }
-    }
-
-    private fun seedDefaultPackages() {
-        _availablePackages.value = listOf(
-            PackageInfo(PRODUCT_MONTHLY, PRODUCT_MONTHLY, "Monthly", "$3.99/mo", "Billed monthly"),
-            PackageInfo(PRODUCT_ANNUAL, PRODUCT_ANNUAL, "Annual", "$24.99/yr", "Save 48%"),
-            PackageInfo(PRODUCT_LIFETIME, PRODUCT_LIFETIME, "Lifetime", "$59.99", "One-time purchase")
-        )
+        _isPremium.value = _tier.value != SubscriptionTier.FREE
     }
 
     fun refreshSubscriptionStatus() {
@@ -139,89 +165,127 @@ class RevenueCatService @Inject constructor(
         })
     }
 
-    private fun fetchOfferings() {
-        if (!configured) return
+    /** Also the paywall's Retry. */
+    fun loadPlans() {
+        if (!configured) {
+            _plans.value = PlansState.Unavailable
+            return
+        }
+        _plans.value = PlansState.Loading
         Purchases.sharedInstance.getOfferings(object : ReceiveOfferingsCallback {
-            override fun onReceived(offerings: com.revenuecat.purchases.Offerings) {
-                val offering = offerings.current ?: run {
-                    seedDefaultPackages()
-                    return
-                }
-                currentOffering = offering
-                _availablePackages.value = offering.availablePackages.map { pkg ->
-                    val product = pkg.product
-                    PackageInfo(
-                        identifier = pkg.identifier,
-                        productId = product.id,
-                        title = product.title,
-                        price = product.price.formatted,
-                        description = product.description
+            override fun onReceived(offerings: Offerings) {
+                val packages = offerings.current?.availablePackages.orEmpty()
+                currentOffering = offerings.current
+                _plans.value = if (packages.isEmpty()) {
+                    PlansState.Unavailable
+                } else {
+                    PlansState.Ready(
+                        packages.map { pkg ->
+                            PackageInfo(
+                                identifier = pkg.identifier,
+                                productId = pkg.product.id,
+                                period = periodOf(pkg.packageType, pkg.product.id),
+                                title = pkg.product.title,
+                                price = pkg.product.price.formatted,
+                                description = pkg.product.description
+                            )
+                        }
                     )
                 }
             }
+
             override fun onError(error: PurchasesError) {
                 Log.w(TAG, "getOfferings failed: ${error.message}")
-                seedDefaultPackages()
+                _plans.value = PlansState.Unavailable
             }
         })
     }
 
+    /** Custom packages have no type, so fall back to the product. Play appends ":base-plan". */
+    private fun periodOf(type: PackageType, productId: String): PlanPeriod = when (type) {
+        PackageType.MONTHLY -> PlanPeriod.MONTHLY
+        PackageType.ANNUAL -> PlanPeriod.ANNUAL
+        PackageType.LIFETIME -> PlanPeriod.LIFETIME
+        else -> when (productId.substringBefore(':')) {
+            PRODUCT_MONTHLY -> PlanPeriod.MONTHLY
+            PRODUCT_ANNUAL -> PlanPeriod.ANNUAL
+            PRODUCT_LIFETIME -> PlanPeriod.LIFETIME
+            else -> PlanPeriod.OTHER
+        }
+    }
+
     fun purchase(activity: Activity, packageIdentifier: String) {
+        if (_isLoading.value) return
         if (!configured) {
-            _error.value = "Purchases are not available right now."
+            _error.value = context.getString(R.string.purchases_unavailable)
             return
         }
         val pkg = currentOffering?.availablePackages?.firstOrNull { it.identifier == packageIdentifier }
         if (pkg == null) {
-            _error.value = "That plan is no longer available. Please try again."
+            _error.value = context.getString(R.string.plan_unavailable)
             return
         }
-        _isLoading.value = true
-        _error.value = null
+        begin()
         Purchases.sharedInstance.purchase(
-            com.revenuecat.purchases.PurchaseParams.Builder(activity, pkg).build(),
+            PurchaseParams.Builder(activity, pkg).build(),
             object : PurchaseCallback {
                 override fun onCompleted(storeTransaction: StoreTransaction, customerInfo: CustomerInfo) {
-                    _isLoading.value = false
                     applyCustomerInfo(customerInfo)
+                    // Paid but not entitled yet means the store is still confirming it.
+                    finish(if (_isPremium.value) PurchaseOutcome.PURCHASED else PurchaseOutcome.PENDING)
                 }
-                override fun onError(error: PurchasesError, userCancelled: Boolean) {
-                    _isLoading.value = false
-                    if (!userCancelled) _error.value = error.message
+
+                override fun onError(error: PurchasesError, userCancelled: Boolean) = when {
+                    userCancelled -> finish(null)
+                    error.code == PurchasesErrorCode.PaymentPendingError -> finish(PurchaseOutcome.PENDING)
+                    else -> fail(error)
                 }
             }
         )
     }
 
     fun restorePurchases() {
+        if (_isLoading.value) return
         if (!configured) {
-            _error.value = "Purchases are not available right now."
+            _error.value = context.getString(R.string.purchases_unavailable)
             return
         }
-        _isLoading.value = true
-        _error.value = null
+        begin()
         Purchases.sharedInstance.restorePurchases(object : ReceiveCustomerInfoCallback {
             override fun onReceived(customerInfo: CustomerInfo) {
-                _isLoading.value = false
                 applyCustomerInfo(customerInfo)
+                finish(if (_isPremium.value) PurchaseOutcome.RESTORED else PurchaseOutcome.NOTHING_TO_RESTORE)
             }
-            override fun onError(error: PurchasesError) {
-                _isLoading.value = false
-                _error.value = error.message
-            }
+
+            override fun onError(error: PurchasesError) = fail(error)
         })
     }
 
+    private fun begin() {
+        _isLoading.value = true
+        _error.value = null
+        _outcome.value = null
+    }
+
+    private fun finish(outcome: PurchaseOutcome?) {
+        _isLoading.value = false
+        _outcome.value = outcome
+    }
+
+    private fun fail(error: PurchasesError) {
+        _isLoading.value = false
+        _error.value = error.message
+    }
+
     private fun applyCustomerInfo(info: CustomerInfo) {
-        val premiumEntitlement = info.entitlements.active[ENTITLEMENT_ID]
-        val isPremium = premiumEntitlement != null
-        val productId = premiumEntitlement?.productIdentifier
-        val newTier = when {
-            !isPremium -> SubscriptionTier.FREE
-            productId == PRODUCT_LIFETIME -> SubscriptionTier.LIFETIME
-            else -> SubscriptionTier.PREMIUM
-        }
-        updateTier(newTier)
+        val entitlement = info.entitlements.active[ENTITLEMENT_ID]
+        updateTier(
+            when {
+                entitlement == null -> SubscriptionTier.FREE
+                entitlement.productIdentifier == PRODUCT_LIFETIME -> SubscriptionTier.LIFETIME
+                else -> SubscriptionTier.PREMIUM
+            }
+        )
     }
 
     fun updateTier(newTier: SubscriptionTier) {
@@ -247,5 +311,9 @@ class RevenueCatService @Inject constructor(
 
     fun dismissError() {
         _error.value = null
+    }
+
+    fun consumeOutcome() {
+        _outcome.value = null
     }
 }

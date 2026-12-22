@@ -22,6 +22,7 @@ object AccessibilityUtil {
         val elapsed = TimeFormatUtil.elapsedTimeString(item.lastCompletedAt)
         val urgency = TimeFormatUtil.urgencyLevel(item.lastCompletedAt, item.reminderIntervalDays)
         val urgencyText = when (urgency) {
+            TimeFormatUtil.UrgencyLevel.NONE -> "no reminder"
             TimeFormatUtil.UrgencyLevel.GOOD -> "up to date"
             TimeFormatUtil.UrgencyLevel.DUE_SOON -> "due soon"
             TimeFormatUtil.UrgencyLevel.OVERDUE -> "overdue"

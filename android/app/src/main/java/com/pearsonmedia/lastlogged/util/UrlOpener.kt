@@ -45,6 +45,10 @@ object UrlOpener {
         }
     }
 
+    /** Play's subscription page. The Play app handles this link when it's installed. */
+    fun openSubscriptions(context: Context) =
+        open(context, "https://play.google.com/store/account/subscriptions?package=${context.packageName}")
+
     fun openTerms(context: Context) = open(context, TERMS_URL)
 
     fun openPrivacy(context: Context) = open(context, PRIVACY_URL)

@@ -90,7 +90,7 @@ class NotificationService @Inject constructor(
 
         // Sort by overdue priority (most overdue first)
         val sortedItems = trackerItems
-            .filter { !it.isArchived }
+            .filter { !it.isArchived && it.reminderIntervalDays != null }
             .sortedByDescending { item ->
                 if (item.lastCompletedAt == null) {
                     Long.MAX_VALUE
@@ -98,7 +98,7 @@ class NotificationService @Inject constructor(
                     val daysSince = TimeUnit.MILLISECONDS.toDays(
                         System.currentTimeMillis() - item.lastCompletedAt
                     )
-                    daysSince - item.reminderIntervalDays
+                    daysSince - (item.reminderIntervalDays ?: 0)
                 }
             }
 
@@ -123,7 +123,8 @@ class NotificationService @Inject constructor(
         hour: Int,
         minute: Int
     ) {
-        val dueDate = calculateDueDate(item, hour, minute)
+        val intervalDays = item.reminderIntervalDays ?: return
+        val dueDate = calculateDueDate(item, intervalDays, hour, minute)
         if (dueDate <= System.currentTimeMillis()) {
             // Already overdue — schedule for tomorrow at the default time
             val calendar = Calendar.getInstance().apply {
@@ -139,11 +140,11 @@ class NotificationService @Inject constructor(
         }
     }
 
-    private fun calculateDueDate(item: TrackerItem, hour: Int, minute: Int): Long {
+    private fun calculateDueDate(item: TrackerItem, intervalDays: Int, hour: Int, minute: Int): Long {
         val lastCompleted = item.lastCompletedAt ?: item.createdAt
         val calendar = Calendar.getInstance().apply {
             timeInMillis = lastCompleted
-            add(Calendar.DAY_OF_YEAR, item.reminderIntervalDays)
+            add(Calendar.DAY_OF_YEAR, intervalDays)
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)

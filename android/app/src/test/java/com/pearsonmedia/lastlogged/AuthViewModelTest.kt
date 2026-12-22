@@ -1,8 +1,7 @@
 package com.pearsonmedia.lastlogged
 
 import com.pearsonmedia.lastlogged.service.GoogleSignInService
-import com.pearsonmedia.lastlogged.service.PushTokenService
-import com.pearsonmedia.lastlogged.service.RevenueCatService
+import com.pearsonmedia.lastlogged.service.AccountService
 import com.pearsonmedia.lastlogged.service.SupabaseService
 import com.pearsonmedia.lastlogged.ui.auth.AuthMode
 import com.pearsonmedia.lastlogged.ui.auth.AuthViewModel
@@ -24,14 +23,13 @@ class AuthViewModelTest {
             io.mockk.every { isSignedIn } returns MutableStateFlow(false)
             io.mockk.every { currentUserEmail } returns MutableStateFlow<String?>(null)
         }
-        val revenueCat = mockk<RevenueCatService>(relaxed = true)
-        val pushTokens = mockk<PushTokenService>(relaxed = true)
+        val account = mockk<AccountService>(relaxed = true)
         val googleSignIn = mockk<GoogleSignInService>(relaxed = true)
         // AuthViewModel takes an @ApplicationContext to resolve localized
         // messages; relaxed mock is enough since these tests assert on state,
         // not on the message text.
         val context = mockk<android.content.Context>(relaxed = true)
-        viewModel = AuthViewModel(supabase, revenueCat, pushTokens, googleSignIn, context)
+        viewModel = AuthViewModel(supabase, account, googleSignIn, context)
     }
 
     @Test
