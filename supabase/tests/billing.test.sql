@@ -73,8 +73,65 @@ SELECT tests.eq(public.replay_unmatched_billing_events(), 1, 'the replay applies
 SELECT tests.eq(pg_temp.tier(3), 'premium', 'and the customer gets the tier');
 SELECT tests.eq(pg_temp.event('u1', 3, 'grant', 1) ->> 'outcome', 'duplicate', 'a later retry is a duplicate');
 
+-- ---- transfers to somebody we don't know yet ----
+RESET ROLE;
+SELECT tests.make_user(n) FROM generate_series(10, 15) n;
+SELECT tests.become('service_role');
+CREATE FUNCTION pg_temp.anon(p TEXT) RETURNS TEXT[] LANGUAGE sql AS $$ SELECT ARRAY['$RCAnonymousID:' || p] $$;
+CREATE FUNCTION pg_temp.both(p_n INTEGER, p TEXT) RETURNS TEXT[] LANGUAGE sql AS $$
+    SELECT ARRAY[tests.uid('auth', p_n)::TEXT] || pg_temp.anon(p)
+$$;
+
+SELECT pg_temp.event('x1', 10, 'grant', 1, 'x-life', true);
+SELECT pg_temp.event('x2', NULL, 'transfer', 2, NULL, NULL, pg_temp.anon('X'), ARRAY[tests.uid('auth', 10)::TEXT]);
+SELECT tests.eq(pg_temp.tier(10), 'free', 'a transfer to an anonymous id takes the purchase from the old owner');
+SELECT tests.eq((SELECT count(*) FROM public.billing_events WHERE outcome = 'unknown_user' AND app_user_ids = ARRAY['$rcanonymousid:x']),
+    1::BIGINT, 'and leaves it waiting for the new one');
+SELECT tests.eq(pg_temp.event('x2', NULL, 'transfer', 2, NULL, NULL, pg_temp.anon('X'), ARRAY[tests.uid('auth', 10)::TEXT]) ->> 'outcome',
+    'duplicate', 'a retry of the transfer changes nothing');
+SELECT tests.eq(public.replay_unmatched_billing_events(), 0, 'the hourly replay has nobody to give it to yet');
+SELECT tests.eq(pg_temp.event('x3', NULL, 'transfer', 3, NULL, NULL, ARRAY[tests.uid('auth', 11)::TEXT], pg_temp.anon('X')) ->> 'tier',
+    'lifetime', 'signing in transfers it to the account');
+SELECT tests.eq((SELECT count(*) FROM public.billing_purchases WHERE purchase_key = 'x-life' AND is_active), 1::BIGINT, 'exactly one account owns it');
+SELECT tests.eq(public.replay_unmatched_billing_events(), 0, 'and it is not credited again');
+SELECT pg_temp.event('x4', NULL, 'transfer', 4, NULL, NULL, ARRAY[tests.uid('auth', 10)::TEXT], ARRAY[tests.uid('auth', 11)::TEXT]);
+SELECT tests.eq(pg_temp.tier(10) || '/' || pg_temp.tier(11), 'lifetime/free', 'a purchase can come back to its first owner');
+
+-- Linked by a later purchase event instead, after it had expired and renewed.
+SELECT pg_temp.event('y1', 10, 'grant', 5, 'y-sub');
+SELECT pg_temp.event('y2', NULL, 'transfer', 6, NULL, NULL, pg_temp.anon('Y'), ARRAY[tests.uid('auth', 10)::TEXT]);
+SELECT pg_temp.event('y3', NULL, 'revoke', 7, 'y-sub', false, pg_temp.anon('Y'));
+SELECT tests.eq(pg_temp.event('y4', NULL, 'grant', 8, 'other', false, pg_temp.both(12, 'Y')) ->> 'replayed', '3',
+    'a later event brings the waiting ones along: both purchases and the expiry');
+SELECT tests.eq((SELECT is_active FROM public.billing_purchases p JOIN public.users u ON u.id = p.user_id
+    WHERE u.auth_id = tests.uid('auth', 12) AND purchase_key = 'y-sub'), false, 'in order, so an expired purchase stays expired');
+
+-- From one unknown id to another, with the purchase itself arriving late.
+SELECT pg_temp.event('z1', NULL, 'grant', 1, 'z-life', true, pg_temp.anon('Z1'));
+SELECT pg_temp.event('z2', NULL, 'transfer', 3, NULL, NULL, pg_temp.anon('Z2'), pg_temp.anon('Z1'));
+SELECT pg_temp.event('z3', NULL, 'grant', 2, 'z-late', true, pg_temp.anon('Z1'));
+SELECT public.replay_unmatched_billing_events();
+SELECT pg_temp.event('z4', NULL, 'grant', 9, 'z-own', false, pg_temp.both(13, 'Z1'));
+SELECT tests.eq(pg_temp.tier(13), 'premium', 'the losing id does not get it back');
+SELECT tests.eq(pg_temp.event('z5', NULL, 'grant', 10, 'z-sub', false, pg_temp.both(14, 'Z2')) ->> 'tier', 'lifetime', 'the receiving id does');
+SELECT tests.eq((SELECT count(*) FROM public.billing_purchases WHERE purchase_key IN ('z-life', 'z-late')), 2::BIGINT, 'each purchase once');
+SELECT tests.eq(pg_temp.event('z1', NULL, 'grant', 1, 'z-life', true, pg_temp.anon('Z1')) ->> 'outcome', 'duplicate', 'a retry of the first event is a duplicate');
+
+-- An event under an id that an earlier event tied to an account.
+SELECT pg_temp.event('w1', NULL, 'grant', 1, 'w-sub', false, pg_temp.both(15, 'W'));
+SELECT tests.eq(pg_temp.event('w2', NULL, 'grant', 2, 'w-life', true, pg_temp.anon('W')) ->> 'tier', 'lifetime', 'a known anonymous id finds its account');
+
+-- A transfer to an account whose profile does not exist yet.
+SELECT pg_temp.event('v1', 15, 'transfer', 3, NULL, NULL, ARRAY[tests.uid('auth', 16)::TEXT], ARRAY[tests.uid('auth', 15)::TEXT]);
+RESET ROLE;
+SELECT tests.make_user(16);
+SELECT tests.become('service_role');
+SELECT tests.eq(public.replay_unmatched_billing_events(), 2, 'the hourly replay hands both purchases over once the profile exists');
+SELECT tests.eq(pg_temp.tier(15) || '/' || pg_temp.tier(16), 'free/lifetime', 'to the new account only');
+
 SELECT tests.fails($$SELECT public.apply_billing_event('{"event_id": "x"}')$$, '22023', 'an incomplete event raises, so the webhook answers 500');
 
 SELECT tests.login(tests.uid('auth', 1));
 SELECT tests.fails($$SELECT public.apply_billing_event('{}')$$, '42501', 'a client cannot submit billing events');
 SELECT tests.fails($$SELECT public.replay_unmatched_billing_events()$$, '42501', 'or replay them');
+SELECT tests.fails($$SELECT public.billing_request_ids('{}', 'app_user_ids')$$, '42501', 'or call the helpers');
