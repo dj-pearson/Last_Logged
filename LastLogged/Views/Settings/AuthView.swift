@@ -309,7 +309,7 @@ struct AuthView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(!viewModel.isFormValid || viewModel.isLoading || viewModel.isLockedOut)
             .padding(.horizontal)
             .accessibilityLabel(viewModel.isSignUp ? "Create account" : "Sign in")
@@ -432,7 +432,7 @@ struct AuthView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .padding(.horizontal)
 
                 Button {
@@ -488,7 +488,7 @@ struct AuthView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .disabled(!viewModel.isEmailValid || viewModel.isLoading || viewModel.isLockedOut)
                 .padding(.horizontal)
                 .accessibilityLabel("Send reset link")

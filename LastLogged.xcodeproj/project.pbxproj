@@ -124,6 +124,7 @@
 		B072AF0F7F0E3A5D03F0F8ED /* AppLockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B522D5D4E5FD955FAEC1A93B /* AppLockTests.swift */; };
 		B316D567759DA9B56F0663D9 /* DeepLinkRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF4739DB2A4B79A2F0DC3DD /* DeepLinkRouterTests.swift */; };
 		B18657A71881735AE8A829B0 /* ScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A46F5C0D8182E43892AD38 /* ScreenTests.swift */; };
+		BF162DE89A9C8210E10E7D7D /* PrimaryButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE730A0B56358DAB6D1971D2 /* PrimaryButtonStyle.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -260,6 +261,7 @@
 		B522D5D4E5FD955FAEC1A93B /* AppLockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockTests.swift; sourceTree = "<group>"; };
 		BAF4739DB2A4B79A2F0DC3DD /* DeepLinkRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkRouterTests.swift; sourceTree = "<group>"; };
 		B3A46F5C0D8182E43892AD38 /* ScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTests.swift; sourceTree = "<group>"; };
+		BE730A0B56358DAB6D1971D2 /* PrimaryButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimaryButtonStyle.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -438,6 +440,7 @@
 		A3000000000000000000000A /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				BE730A0B56358DAB6D1971D2 /* PrimaryButtonStyle.swift */,
 				B15FDBE3EA380B6E5317BCC4 /* ReminderOfferView.swift */,
 				BD76E8A1E5DCA13C4D1972F4 /* AppLockWindow.swift */,
 				BFB0F5C941BF22EEE66B03F5 /* AccountNoticeBar.swift */,
@@ -731,6 +734,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BF162DE89A9C8210E10E7D7D /* PrimaryButtonStyle.swift in Sources */,
 				B9BCF081C8B8BF1952E95F59 /* ReminderOfferView.swift in Sources */,
 				B1BC2E618B42380BA77B9AB1 /* AppLockWindow.swift in Sources */,
 				BB2127FD0DCA4D0CDC2549EB /* AppLockState.swift in Sources */,

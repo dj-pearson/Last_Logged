@@ -132,7 +132,7 @@ extension PlanOffer {
     var introLine: String? {
         guard let intro else { return nil }
         switch intro.kind {
-        case .freeTrial: return String(localized: "First \(intro.totalLength.text) free")
+        case .freeTrial: return String(localized: "\(intro.totalLength.text) free to start")
         case .payUpFront: return String(localized: "\(intro.priceText) for the first \(intro.totalLength.text)")
         case .payAsYouGo:
             return String(localized: "\(intro.priceText) every \(intro.period.text) for the first \(intro.totalLength.text)")

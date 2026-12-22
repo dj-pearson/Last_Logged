@@ -33,7 +33,7 @@ struct WidgetPromptView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .accessibilityHint("Dismiss this prompt")
 
             Spacer().frame(height: 8)

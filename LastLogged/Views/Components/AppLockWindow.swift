@@ -106,8 +106,7 @@ private struct AppLockView: View {
                         .font(.title2.bold())
                         .multilineTextAlignment(.center)
                     Button("Unlock") { Task { await lock.unlock() } }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                        .buttonStyle(.primary)
                 }
                 .padding(24)
             }

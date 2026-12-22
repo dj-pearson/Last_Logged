@@ -113,6 +113,8 @@ jobs:
 
       # build-for-testing compiles both the app and LastLoggedTests, so a
       # separate build step would just duplicate the work.
+      # Signed to run locally: without a signature the simulator drops the entitlements
+      # (so no app group) and StoreKit doesn't know which app is asking.
       - name: Build & Run Tests
         env:
           # xcodebuild hands this to the tests as SCREENSHOT_DIR.
@@ -127,9 +129,8 @@ jobs:
             -configuration Debug \
             -enableThreadSanitizer YES \
             -resultBundlePath "$RUNNER_TEMP/LastLogged.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions || exit $?
 
       # Strict concurrency reports data races as warnings in Swift 5 mode.

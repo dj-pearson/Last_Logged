@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var model: PaywallModel
 
     init(model: PaywallModel = PaywallModel()) {
@@ -73,6 +74,12 @@ struct PaywallView: View {
                     VStack(spacing: 12) {
                         ForEach(offers) { planRow($0, saving: PlanOffer.annualSaving(in: offers)) }
                     }
+                }
+
+                // At the largest sizes the fine print would push the plans off screen.
+                if textSize.isAccessibilitySize {
+                    terms.frame(maxWidth: .infinity)
+                    footerLinks.frame(maxWidth: .infinity)
                 }
             }
             .frame(maxWidth: 560)
@@ -149,11 +156,12 @@ struct PaywallView: View {
             }
 
             if let offer = model.selectedOffer {
-                Text(offer.terms)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                if textSize.isAccessibilitySize {
+                    // The price stays next to the button whatever the text size.
+                    Text(offer.priceLine).font(.footnote)
+                } else {
+                    terms
+                }
 
                 Button {
                     Task { await model.buy() }
@@ -168,22 +176,37 @@ struct PaywallView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .disabled(model.isBusy)
                 .accessibilityLabel(offer.buttonTitle)
             }
 
-            ViewThatFits {
-                HStack(spacing: 20) { links }
-                VStack(spacing: 0) { links }
-            }
-            .font(.footnote)
+            if !textSize.isAccessibilitySize { footerLinks }
         }
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
-        .padding(.top, 12)
+        .padding(.vertical, 12)
         .background(.background)
+    }
+
+    @ViewBuilder
+    private var terms: some View {
+        if let offer = model.selectedOffer {
+            Text(offer.terms)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var footerLinks: some View {
+        ViewThatFits {
+            HStack(spacing: 20) { links }
+            VStack(spacing: 0) { links }
+        }
+        .font(.footnote)
     }
 
     @ViewBuilder
@@ -225,7 +248,7 @@ struct PaywallView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
         }
         .frame(maxWidth: 560)
         .padding(24)

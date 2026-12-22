@@ -41,7 +41,7 @@ final class PaywallTests: XCTestCase {
         XCTAssertTrue(without.terms.contains("Renews automatically"))
 
         let with = offer(.annual, 25, intro: trial)
-        XCTAssertEqual(with.introLine, "First 1 week free")
+        XCTAssertEqual(with.introLine, "1 week free to start")
         XCTAssertEqual(with.buttonTitle, "Start Free Trial")
         XCTAssertTrue(with.terms.hasPrefix("Free for 1 week, then 25 EUR per year."), with.terms)
     }

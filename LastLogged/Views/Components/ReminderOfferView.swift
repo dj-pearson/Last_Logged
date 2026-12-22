@@ -38,7 +38,7 @@ struct ReminderOfferView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .disabled(isAsking)
 
                 Button("Not Now") { dismiss() }
