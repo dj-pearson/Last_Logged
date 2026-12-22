@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'website/**'
+      # The build reads both: release notes, and the list of service providers.
+      - 'store-listing/whats-new.md'
+      - 'store-listing/app-privacy.md'
   workflow_dispatch:
 
 concurrency:

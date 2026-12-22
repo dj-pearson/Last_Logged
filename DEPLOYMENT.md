@@ -24,7 +24,9 @@ Release in that order. The apps assume the newest schema and routes; the server 
 
 ### Apply migrations
 
-Files in `supabase/migrations/` run in name order. Take a [backup](#database-backup) first.
+Files in `supabase/migrations/` run in name order. Take a [backup](#database-backup) first. Apply them **before** the edge service that
+goes with them is deployed: its jobs call functions the migrations create, and a push to `main` deploys the service by itself. So
+migrate from the branch, then merge.
 
 ```bash
 supabase db push --db-url "$DATABASE_URL" --dry-run   # lists what would run
@@ -136,11 +138,19 @@ Set these on the Coolify application. The service refuses to start when a requir
 | `APP_VERSION` | yes | `$SOURCE_COMMIT`, which Coolify expands to the deployed commit. The deploy waits for it |
 | `APP_ENV` | no | `production` |
 | `SENTRY_DSN` | no | Blank turns crash reporting off |
-| `TRUSTED_PROXY_COUNT` | no | Proxies of ours in front of the service. Defaults to 1, Coolify's. Too low and everyone shares one rate limit; too high and callers can fake their address |
+| `TRUSTED_PROXY_COUNT` | no | Proxies of ours in front of the service. Defaults to 1, Coolify's. Too low and everyone shares one rate limit; too high and callers can fake their address. [How to check](#client-address) |
 | `TRUST_CF_CONNECTING_IP` | no | `true` only if Cloudflare is in front and the service can't be reached around it |
 | `RATE_LIMIT_STORE` | no | Leave unset in production. `memory` is for local work without a database |
 | `PORT` | no | Defaults to 3000 |
 <!-- /env -->
+
+### Client address
+
+The rate limits count per address, so the service has to know which entry of `X-Forwarded-For` to believe. Set `TRUSTED_PROXY_COUNT` to
+the number of our own proxies in front of it: 1 for Coolify alone, 2 with Cloudflare in front of Coolify. To check, send four
+`POST /delete-account` calls within a minute, the first three with the header `X-Forwarded-For: 9.9.9.9` and the fourth with
+`8.8.8.8`. The fourth must answer 429. If it answers 401, the number is too high. A number that's too low passes this test:
+compare the masked address in the service's `rate_limit` log line with your own network.
 
 ### Apple token revocation
 
@@ -296,6 +306,14 @@ support pages (hosting country, postal address, governing law and so on) go in `
 
 The `IOS_` names belong to the shared Pearson Media release workflow on the `ios-shared-release` branch. Until that branch
 merges, `deploy-ios.yml` still reads its older names.
+
+**Fix two defects on `ios-shared-release` before the first iOS release.** Both are in the step that writes `Secrets.xcconfig`, in the
+workflow on `main` and in the one on that branch:
+
+1. `escape_url` turns `https://host` into `https:$()//host`. An xcconfig file treats `//` as the start of a comment, so the app gets
+   `https:`, which isn't an address, and sign-in and sync never reach the server. The slashes have to be split, as in `https:/$()/host`: `sed 's|//|/$()/|g'`.
+2. `EDGE_FUNCTIONS_URL` is never written, so account deletion and the sign-in limit say they aren't available. Pass the repository
+   variable `EDGE_FUNCTIONS_URL` to the step and write it, escaped the same way.
 
 ### Repository settings
 
