@@ -63,6 +63,13 @@ final class SupabaseGateway: AccountGateway {
                 .eq("auth_id", value: session.user.id.uuidString.lowercased())
                 .execute()
         }
+        // Apple passes no metadata on, so the agreement stated under the button is recorded
+        // here. An earlier one stands.
+        _ = try? await client.from("users")
+            .update(["agreed_to_terms_at": SyncDate.string(from: Date())])
+            .eq("auth_id", value: session.user.id.uuidString.lowercased())
+            .is("agreed_to_terms_at", value: nil)
+            .execute()
         return AuthUser(id: session.user.id, email: session.user.email)
     }
 
