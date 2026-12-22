@@ -43,6 +43,13 @@ class ReleaseConfigTest {
     }
 
     @Test
+    fun `Sentry waits for the app to start it`() {
+        val autoInit = xml("src/main/AndroidManifest.xml").all("meta-data")
+            .single { it.getAttribute("android:name") == "io.sentry.auto-init" }
+        assertEquals("false", autoInit.getAttribute("android:value"))
+    }
+
+    @Test
     fun `the release build allows no plain HTTP and pins nothing`() {
         val config = xml("src/main/res/xml/network_security_config.xml")
         val permitted = (config.all("base-config") + config.all("domain-config"))

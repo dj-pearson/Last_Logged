@@ -23,6 +23,12 @@
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="34">
 
+        <!-- CrashReportingService starts Sentry, and only with a DSN. Left on, Sentry's own
+             provider starts it first, finds no DSN here and crashes the app at launch. -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
