@@ -1,0 +1,112 @@
+import XCTest
+
+/// Photographs the running app with realistic data, in both appearances. CI keeps the
+/// pictures; on an iPad simulator they show the two-column layout.
+final class ScreenshotTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    @MainActor
+    private func launch(_ arguments: [String]) {
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+    }
+
+    @MainActor
+    private func save(_ name: String) throws {
+        // Let sheets and pushes settle.
+        Thread.sleep(forTimeInterval: 1.2)
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let picture = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: picture)
+        attachment.name = "\(device)-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
+            try picture.pngRepresentation.write(to: URL(filePath: directory).appending(path: "app-\(device)-\(name).png"))
+        }
+    }
+
+    @MainActor
+    private func tap(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) isn't there")
+        element.tap()
+    }
+
+    @MainActor
+    private func row(_ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "tracker-row")
+            .matching(NSPredicate(format: "label == %@", name)).firstMatch
+    }
+
+    @MainActor
+    private func tour(_ suffix: String) throws {
+        launch(["-demo", "trackers", "-demo-premium"])
+        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 20))
+        try save("home\(suffix)")
+        tap(row("HVAC Filter"))
+        XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
+        try save("detail\(suffix)")
+        app.buttons["Log Now"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 10))
+        try save("detail-logged\(suffix)")
+
+        launch(["-demo", "trackers", "-demo-premium"])
+        tap(app.buttons["Add Tracker"])
+        tap(app.buttons["New Tracker"])
+        let name = app.textFields["Name"]
+        tap(name)
+        name.typeText("Descale Kettle")
+        try save("new-tracker\(suffix)")
+        tap(app.buttons["Cancel"])
+        tap(app.buttons["Settings"])
+        try save("settings\(suffix)")
+        app.swipeUp()
+        try save("settings-end\(suffix)")
+
+        launch(["-demo", "trackers"])
+        tap(app.buttons["Settings"])
+        let premium = app.buttons["See Premium"]
+        for _ in 0..<4 where !premium.isHittable { app.swipeUp() }
+        tap(premium)
+        try save("paywall\(suffix)")
+
+        launch(["-demo", "empty"])
+        XCTAssertTrue(app.buttons["Get Started"].waitForExistence(timeout: 20))
+        try save("onboarding-1\(suffix)")
+        tap(app.buttons["Get Started"])
+        tap(app.buttons["HVAC Filter"])
+        try save("onboarding-2\(suffix)")
+    }
+
+    @MainActor
+    func testLight() throws {
+        XCUIDevice.shared.appearance = .light
+        try tour("")
+    }
+
+    @MainActor
+    func testDark() throws {
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        try tour("-dark")
+    }
+
+    /// The largest size there is.
+    @MainActor
+    func testLargestText() throws {
+        launch([
+            "-demo", "trackers", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ])
+        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 20))
+        try save("home-xxxl")
+        tap(row("HVAC Filter"))
+        XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
+        try save("detail-xxxl")
+    }
+}

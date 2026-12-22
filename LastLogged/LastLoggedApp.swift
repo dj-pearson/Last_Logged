@@ -5,7 +5,7 @@ import SwiftData
 struct LastLoggedApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-    let modelContainer: ModelContainer
+    @State private var store: AppStore
 
     init() {
         AppSecrets.validate()
@@ -22,32 +22,43 @@ struct LastLoggedApp: App {
         AnalyticsService.shared.configure()
         RevenueCatService.shared.configure()
 
-        do {
-            modelContainer = try LocalStore.makeContainer()
-        } catch {
-            fatalError("Failed to initialize ModelContainer: \(error)")
-        }
+        ReminderPreferences.shared.importSettings(from: .standard)
+        _store = State(initialValue: AppStore(
+            url: LocalStore.sharedURL, open: Self.openStore, onOpen: Self.start
+        ))
+    }
 
+    private static func openStore() throws -> ModelContainer {
+        #if DEBUG
+        if let demo = DemoMode.current { return try demo.makeContainer() }
+        #endif
+        return try LocalStore.makeContainer()
+    }
+
+    private static func start(with container: ModelContainer) {
         do {
-            try TrackerStore.tidyAtLaunch(in: modelContainer.mainContext)
-            try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: modelContainer.mainContext)
+            try TrackerStore.tidyAtLaunch(in: container.mainContext)
+            try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: container.mainContext)
         } catch {
             AnalyticsService.shared.trackError("launch_tidy", error: error)
         }
-        ReminderPreferences.shared.importSettings(from: .standard)
-        SupabaseService.shared.start(container: modelContainer)
-        NotificationService.shared.start(container: modelContainer) {
+        SupabaseService.shared.start(container: container)
+        NotificationService.shared.start(container: container) {
             SupabaseService.shared.scheduleSync()
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            switch store.state {
+            case .ready(let container): ContentView().modelContainer(container)
+            case .failed: RecoveryView(store: store)
+            }
         }
-        .modelContainer(modelContainer)
         .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background { LiveActivityManager.shared.appDidEnterBackground() }
             if newPhase == .active {
+                LiveActivityManager.shared.appDidBecomeActive()
                 // The widget may have logged something while the app was away.
                 NotificationCenter.default.post(name: .localDataDidChange, object: nil)
                 SupabaseService.shared.syncNow()

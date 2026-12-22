@@ -2,6 +2,7 @@ import StoreKit
 import SwiftUI
 import SwiftData
 import UIKit
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
@@ -9,6 +10,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var viewModel: SettingsViewModel?
     @State private var isManagingSubscription = false
+    @State private var isImporting = false
     @State private var reminders = NotificationService.shared
     @State private var analytics = AnalyticsService.shared
     @State private var lock = BiometricService.shared
@@ -48,6 +50,15 @@ struct SettingsView: View {
             PaywallView()
         }
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
+        .sheet(item: Binding(
+            get: { viewModel?.exportedFile },
+            set: { viewModel?.exportedFile = $0 }
+        )) { file in
+            ShareSheet(urls: [file.url]).presentationDetents([.medium, .large])
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { result in
+            viewModel?.importFile(result)
+        }
         .alert("Delete Account", isPresented: Binding(
             get: { viewModel?.showDeleteAccountConfirmation ?? false },
             set: { viewModel?.showDeleteAccountConfirmation = $0 }
@@ -99,27 +110,12 @@ struct SettingsView: View {
     private func settingsForm(viewModel: SettingsViewModel) -> some View {
         Form {
             if let error = viewModel.lastError {
-                Section {
-                    HStack {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                        Text(error)
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                        Spacer()
-                        Button {
-                            viewModel.lastError = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                Section { ErrorNotice(message: error) { viewModel.lastError = nil } }
             }
 
             accountSection(viewModel: viewModel)
             subscriptionSection(viewModel: viewModel)
+            organizeSection
             remindersSection
             lockSection
             dataSection(viewModel: viewModel)
@@ -336,16 +332,24 @@ struct SettingsView: View {
 
     // MARK: - Data Section
 
+    private var organizeSection: some View {
+        Section("Trackers") {
+            NavigationLink { CategoriesView() } label: { Label("Categories", systemImage: "tag") }
+            NavigationLink { ArchiveView() } label: { Label("Archived Trackers", systemImage: "archivebox") }
+        }
+    }
+
     private func dataSection(viewModel: SettingsViewModel) -> some View {
-        Section("Data") {
-            ShareLink(
-                item: viewModel.exportDataLocally(),
-                subject: Text("Last Logged Export"),
-                message: Text("My Last Logged data export")
-            ) {
+        Section {
+            Menu {
+                Button("Everything (JSON)") { viewModel.exportDataLocally(as: .json) }
+                Button("History for Spreadsheets (CSV)") { viewModel.exportDataLocally(as: .csv) }
+            } label: {
                 Label("Export Data", systemImage: "square.and.arrow.up")
             }
-            .accessibilityHint("Share your tracker data as a file")
+            .disabled(viewModel.isExporting)
+
+            Button("Import Data", systemImage: "square.and.arrow.down") { isImporting = true }
 
             Button(role: .destructive) {
                 viewModel.showClearDataConfirmation = true
@@ -374,6 +378,10 @@ struct SettingsView: View {
             } message: {
                 Text("This permanently deletes all your trackers and history. If you are signed in, it deletes them from your account and your other devices too.")
             }
+        } header: {
+            Text("Data")
+        } footer: {
+            Text("The JSON file holds everything and can be imported again, here or on another phone. Importing adds what's missing and never deletes.")
         }
     }
 

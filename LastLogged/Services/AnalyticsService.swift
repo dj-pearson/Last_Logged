@@ -79,7 +79,10 @@ final class AnalyticsService {
 
     // MARK: - Error Tracking
 
+    /// Every error the app handles comes through here. Crash reports have nothing to do
+    /// with the usage statistics switch, so Sentry hears about it either way.
     func trackError(_ context: String, error: any Error) {
+        CrashReportingService.capture(error, context: context)
         signal("app_error", Self.parameters(context: context, error: error))
     }
 

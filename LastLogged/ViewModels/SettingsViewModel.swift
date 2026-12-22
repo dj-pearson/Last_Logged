@@ -20,28 +20,8 @@ final class SettingsViewModel {
         SupabaseService.shared.session.isExpired
     }
 
-    /// One line about the state of cloud backup.
-    var syncStatusText: String {
-        let service = SupabaseService.shared
-        if service.isSyncing { return String(localized: "sync.status.syncing") }
-        if !service.isNetworkAvailable || service.lastFailure == .offline {
-            return service.unsentCount == 0
-                ? String(localized: "sync.status.offline")
-                : String(localized: "sync.status.offlinePending \(service.unsentCount)")
-        }
-        if service.lastFailure != nil { return String(localized: "sync.status.failed") }
-        if service.unsentCount > 0 { return String(localized: "sync.status.pending \(service.unsentCount)") }
-        guard let date = service.lastSyncedAt else { return String(localized: "sync.status.never") }
-        return String(localized: "sync.status.upToDate \(date.formatted(.relative(presentation: .named)))")
-    }
-
-    var syncStatusIcon: String {
-        let service = SupabaseService.shared
-        if service.isSyncing { return "arrow.triangle.2.circlepath" }
-        if !service.isNetworkAvailable || service.lastFailure == .offline { return "wifi.slash" }
-        if service.lastFailure != nil { return "exclamationmark.icloud" }
-        return service.unsentCount > 0 ? "icloud.and.arrow.up" : "checkmark.icloud"
-    }
+    var syncStatusText: String { SupabaseService.shared.statusText }
+    var syncStatusIcon: String { SupabaseService.shared.statusIcon }
 
     var subscriptionTierLabel: String {
         switch RevenueCatService.shared.subscriptionTier {
@@ -61,6 +41,7 @@ final class SettingsViewModel {
     var showDeleteAccountConfirmation = false
     var deleteConfirmationText = ""
     var isExporting = false
+    var exportedFile: ExportedFile?
     var isClearingData = false
     var isDeletingAccount = false
     var isSigningOut = false
@@ -158,68 +139,61 @@ final class SettingsViewModel {
         isClearingData = false
     }
 
-    func exportDataLocally() -> String {
-        var result: [String: Any] = [:]
+    // MARK: - Export and import
 
-        let categoryDescriptor = TrackerStore.liveCategories()
-        let itemDescriptor = TrackerStore.liveTrackers()
-        let logDescriptor = TrackerStore.liveLogs()
+    /// A file ready to be shared.
+    struct ExportedFile: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
 
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    /// Reads the database only when asked to, not each time the screen is drawn.
+    func exportDataLocally(as format: Backup.Format) {
+        isExporting = true
+        defer { isExporting = false }
+        do {
+            exportedFile = ExportedFile(url: try Backup.write(try Backup.document(in: modelContext), as: format))
+            lastError = nil
+        } catch {
+            lastError = String(localized: "The export couldn't be made. Check that your phone has free space.")
+            AnalyticsService.shared.trackError("export", error: error)
+        }
+    }
 
-        if let categories = try? modelContext.fetch(categoryDescriptor) {
-            result["categories"] = categories.map { cat in
-                [
-                    "id": cat.id.uuidString,
-                    "name": cat.name,
-                    "iconName": cat.iconName,
-                    "colorHex": cat.colorHex,
-                    "sortOrder": cat.sortOrder,
-                    "isDefault": cat.isDefault,
-                ] as [String: Any]
+    func importFile(_ result: Result<URL, any Error>) {
+        do {
+            let url = try result.get()
+            // Files outside the app's own folders are lent, not given.
+            let isLent = url.startAccessingSecurityScopedResource()
+            defer { if isLent { url.stopAccessingSecurityScopedResource() } }
+            try importData(try Data(contentsOf: url))
+        } catch {
+            lastError = (error as? ExportDocument.ReadingProblem)?.localizedDescription
+                ?? String(localized: "The file couldn't be imported. Nothing was changed.")
+            if !(error is ExportDocument.ReadingProblem) {
+                AnalyticsService.shared.trackError("import", error: error)
             }
         }
+    }
 
-        if let items = try? modelContext.fetch(itemDescriptor) {
-            result["trackerItems"] = items.map { item in
-                var dict: [String: Any] = [
-                    "id": item.id.uuidString,
-                    "name": item.name,
-                    "categoryId": item.categoryId.uuidString,
-                    "iconName": item.iconName,
-                    "sortOrder": item.sortOrder,
-                    "isArchived": item.isArchived,
-                    "createdAt": formatter.string(from: item.createdAt),
-                ]
-                if let interval = item.reminderIntervalDays {
-                    dict["reminderIntervalDays"] = interval
-                }
-                if let last = item.lastCompletedAt {
-                    dict["lastCompletedAt"] = formatter.string(from: last)
-                }
-                return dict
-            }
+    func importData(_ data: Data) throws {
+        let document = try ExportDocument.read(data)
+        let isPremium = isPremium
+        let report = try LocalWriter(context: modelContext).write("import") {
+            try Backup.merge(document, isPremium: isPremium, into: $0)
         }
+        lastError = nil
+        noticeMessage = Self.text(for: report)
+    }
 
-        if let logs = try? modelContext.fetch(logDescriptor) {
-            result["completionLogs"] = logs.map { log in
-                var dict: [String: Any] = [
-                    "id": log.id.uuidString,
-                    "trackerItemId": log.trackerItemId.uuidString,
-                    "completedAt": formatter.string(from: log.completedAt),
-                ]
-                if let notes = log.notes {
-                    dict["notes"] = notes
-                }
-                return dict
-            }
+    static func text(for report: Backup.Report) -> String {
+        guard report.trackers + report.logs > 0 else {
+            return String(localized: "Everything in this file was here already.")
         }
-
-        if let data = try? JSONSerialization.data(withJSONObject: result, options: .prettyPrinted),
-           let jsonString = String(data: data, encoding: .utf8) {
-            return jsonString
+        var text = String(localized: "Trackers added: \(report.trackers). History entries added: \(report.logs).")
+        if report.archivedForRoom > 0 {
+            text += " " + String(localized: "The free plan had no room for \(report.archivedForRoom) trackers, so they're in the archive.")
         }
-        return "{}"
+        return text
     }
 }

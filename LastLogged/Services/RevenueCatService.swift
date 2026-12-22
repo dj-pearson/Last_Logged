@@ -63,7 +63,18 @@ struct EntitlementCache: Sendable {
 @MainActor
 @Observable
 final class RevenueCatService {
-    static let shared = RevenueCatService(client: RevenueCatClient(), cache: .device)
+    static let shared: RevenueCatService = {
+        #if DEBUG
+        if let demo = DemoMode.current {
+            // Not the device's cache, which a real run would find later.
+            let tier = demo.isPremium ? SubscriptionTier.premium : .free
+            return RevenueCatService(
+                client: DemoPurchases(isPremium: demo.isPremium), cache: EntitlementCache(load: { tier }, save: { _ in })
+            )
+        }
+        #endif
+        return RevenueCatService(client: RevenueCatClient(), cache: .device)
+    }()
 
     nonisolated static let entitlementId = "premium"
 

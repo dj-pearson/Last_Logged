@@ -42,7 +42,7 @@ final class ScreenTests: XCTestCase {
     private func show(_ name: String, _ view: some View, largeText: Bool = true) async throws {
         try await capture(name, view)
         try await capture("\(name)-dark", view, dark: true)
-        if largeText { try await capture("\(name)-large", view, size: .accessibility3) }
+        if largeText { try await capture("\(name)-large", view, size: .accessibility5) }
     }
 
     private func capture(
@@ -83,7 +83,30 @@ final class ScreenTests: XCTestCase {
     }
 
     func testHome() async throws {
-        try await show("home", HomeView())
+        let home = HomeViewModel(modelContext: phone.context, defaults: UserDefaults(suiteName: "screens")!)
+        home.sort = .mostOverdue
+        home.filter = .all
+        try await show("home", HomeView(viewModel: home))
+        home.sort = .manual
+        try await show("home-by-category", HomeView(viewModel: home), largeText: false)
+        home.query = "zzz"
+        try await show("home-no-results", HomeView(viewModel: home), largeText: false)
+    }
+
+    func testArchiveAndCategories() async throws {
+        let item = try XCTUnwrap(phone.trackers().first)
+        TrackerStore.archive(item)
+        try phone.context.save()
+        try await show("archive", NavigationStack { ArchiveView() })
+        try await show("categories", NavigationStack { CategoriesView() })
+        try await show("category", CategoryFormView(viewModel: CategoriesViewModel(modelContext: phone.context), category: nil))
+        try await show("icons", IconPickerView(selectedIcon: .constant("car.fill")), largeText: false)
+    }
+
+    func testRecovery() async throws {
+        struct Broken: Error {}
+        let store = AppStore(url: nil, open: { throw Broken() }, onOpen: { _ in })
+        try await show("recovery", RecoveryView(store: store))
     }
 
     func testDetail() async throws {

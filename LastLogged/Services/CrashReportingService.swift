@@ -16,13 +16,17 @@ enum CrashReportingService {
     static func configure() {
         guard AppSecrets.isCrashReportingConfigured else {
             #if DEBUG
-            print("ℹ️ [CrashReporting] No SENTRY_DSN configured — crash reporting disabled.")
+            print("[CrashReporting] No SENTRY_DSN configured. Crash reporting is off.")
             #endif
             return
         }
 
         SentrySDK.start { options in
             options.dsn = AppSecrets.sentryDSN
+            // Without these, a crash can't be told from one that was fixed two versions ago.
+            let release = Release(info: Bundle.main.infoDictionary ?? [:])
+            options.releaseName = release.name
+            options.dist = release.build
 
             #if DEBUG
             options.environment = "debug"
@@ -68,22 +72,27 @@ enum CrashReportingService {
         return event
     }
 
-    /// Reports a handled error with a stable context label. Mirrors
-    /// `AnalyticsService.trackError` so call sites can report to both.
-    static func capture(_ error: Error, context: String) {
+    /// Reports a handled error. Call `AnalyticsService.trackError` instead, which does
+    /// both. Only the domain and code go out: a description can hold a tracker's name.
+    static func capture(_ error: any Error, context: String) {
         guard AppSecrets.isCrashReportingConfigured else { return }
-
-        SentrySDK.capture(error: error) { scope in
-            // A short, developer-authored label — never user content.
+        let error = error as NSError
+        SentrySDK.capture(error: NSError(domain: error.domain, code: error.code)) { scope in
+            // A short, developer-authored label, never user content.
             scope.setTag(value: context, key: "context")
         }
     }
 
-    /// Sets the release identifier so crashes can be attributed to a build.
-    static func setRelease(version: String, build: String) {
-        guard AppSecrets.isCrashReportingConfigured else { return }
-        SentrySDK.configureScope { scope in
-            scope.setTag(value: "\(version) (\(build))", key: "app_version")
+    /// Named the way Sentry matches uploaded symbols: bundle@version+build.
+    struct Release: Equatable {
+        let name: String
+        let build: String
+
+        init(info: [String: Any]) {
+            let bundle = info["CFBundleIdentifier"] as? String ?? "com.pearsonmedia.lastlogged"
+            let version = info["CFBundleShortVersionString"] as? String ?? "0"
+            build = info["CFBundleVersion"] as? String ?? "0"
+            name = "\(bundle)@\(version)+\(build)"
         }
     }
 }
