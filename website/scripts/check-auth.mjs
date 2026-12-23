@@ -38,7 +38,7 @@ async function visit(name, path, replies, steps) {
     if (m.type() === 'error' && !/status of [45]|ERR_FAILED/.test(m.text())) problems.push(`${name}: ${m.text()}`);
   });
   page.on('request', (r) => {
-    if (!r.url().startsWith(site.url) && !r.url().startsWith(AUTH)) problems.push(`${name}: requested ${r.url()}`);
+    if (![new URL(site.url).origin, new URL(AUTH).origin].includes(new URL(r.url()).origin)) problems.push(`${name}: requested ${r.url()}`);
   });
   await page.route(`${AUTH}/**`, async (route) => {
     const request = route.request();

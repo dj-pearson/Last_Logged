@@ -47,7 +47,7 @@ for (const page of pages) {
   }
 
   // The content security policy blocks both.
-  for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>(.*?)<\/script>/gs)) {
+  for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>(.*?)<\/script\b[^>]*>/gis)) {
     if (body.trim() && !attributes.includes('application/ld+json')) fail(page, 'has an inline script');
   }
   if (/<style\b|\sstyle="|\son[a-z]+="/.test(html)) fail(page, 'has inline styles or event handlers');
