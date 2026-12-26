@@ -90,6 +90,8 @@ struct CategoryFormView: View {
     @State private var iconName: String
     @State private var colorHex: String
     @State private var problem: String?
+    @State private var isAskingToDiscard = false
+    private let original: FormDraft.Category
 
     init(viewModel: CategoriesViewModel, category: TrackerCategory?, onSave: @escaping () -> Void = {}) {
         self.viewModel = viewModel
@@ -98,6 +100,14 @@ struct CategoryFormView: View {
         _name = State(initialValue: category?.name ?? "")
         _iconName = State(initialValue: category?.iconName ?? "tag.fill")
         _colorHex = State(initialValue: category?.colorHex ?? Palette.defaultCategory)
+        original = FormDraft.Category(
+            name: category?.name ?? "", iconName: category?.iconName ?? "tag.fill",
+            colorHex: category?.colorHex ?? Palette.defaultCategory
+        )
+    }
+
+    private var hasChanges: Bool {
+        FormDraft.hasChanges(from: original, to: FormDraft.Category(name: name, iconName: iconName, colorHex: colorHex))
     }
 
     var body: some View {
@@ -128,7 +138,7 @@ struct CategoryFormView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { if hasChanges { isAskingToDiscard = true } else { dismiss() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -141,6 +151,7 @@ struct CategoryFormView: View {
                 }
             }
         }
+        .confirmsDiscard(hasChanges, isAsking: $isAskingToDiscard) { dismiss() }
     }
 
     /// A color from the website or a later version stays choosable.

@@ -3,6 +3,7 @@ import SwiftData
 
 struct OnboardingView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: OnboardingViewModel?
     @State private var showingAuth = false
@@ -46,9 +47,16 @@ struct OnboardingView: View {
         }
     }
 
+    private static let pageCount = 3
+
+    /// Pages slide in, unless Reduce Motion is on.
+    private func show(page: Int, viewModel: OnboardingViewModel) {
+        withAnimation(reduceMotion ? nil : .default) { viewModel.currentPage = page }
+    }
+
     /// Content that scrolls at large text sizes, over buttons that stay in reach.
     private func page<Content: View, Buttons: View>(
-        @ViewBuilder content: () -> Content, @ViewBuilder buttons: () -> Buttons
+        _ number: Int, @ViewBuilder content: () -> Content, @ViewBuilder buttons: () -> Buttons
     ) -> some View {
         ScrollView {
             content()
@@ -58,7 +66,11 @@ struct OnboardingView: View {
                 .padding(.vertical, 32)
         }
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) { buttons() }
+            VStack(spacing: 4) {
+                OnboardingProgress(page: number, of: Self.pageCount)
+                    .padding(.bottom, 4)
+                buttons()
+            }
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 24)
@@ -80,7 +92,7 @@ struct OnboardingView: View {
     // MARK: - Welcome
 
     private func welcomePage(viewModel: OnboardingViewModel) -> some View {
-        page {
+        page(0) {
             VStack(spacing: 32) {
                 Image(systemName: "clock.badge.checkmark.fill")
                     .font(.system(size: 72))
@@ -107,9 +119,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } buttons: {
-            primaryButton("Get Started") {
-                withAnimation { viewModel.currentPage = 1 }
-            }
+            primaryButton("Get Started") { show(page: 1, viewModel: viewModel) }
             Button("I already have an account") { showingAuth = true }
                 .frame(minHeight: 44)
                 .accessibilityHint("Sign in to bring back your trackers")
@@ -131,7 +141,7 @@ struct OnboardingView: View {
     // MARK: - Starters
 
     private func startersPage(viewModel: OnboardingViewModel) -> some View {
-        page {
+        page(1) {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("What do you want to track?")
@@ -162,7 +172,7 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
             }
             primaryButton(viewModel.selectedIds.isEmpty ? "Skip for Now" : "Continue") {
-                withAnimation { viewModel.currentPage = 2 }
+                show(page: 2, viewModel: viewModel)
             }
         }
     }
@@ -177,12 +187,14 @@ struct OnboardingView: View {
                     Image(systemName: SymbolName.drawable(starter.iconName))
                         .foregroundStyle(.secondary)
                         .frame(width: 32)
+                        .accessibilityHidden(true)
                 }
                 Text(starter.name)
                 Spacer()
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .accessibilityHidden(true)
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -196,7 +208,7 @@ struct OnboardingView: View {
     // MARK: - Widget
 
     private func widgetPage(viewModel: OnboardingViewModel) -> some View {
-        page {
+        page(2) {
             VStack(spacing: 32) {
                 Image(systemName: "square.grid.2x2.fill")
                     .font(.system(size: 64))
@@ -220,6 +232,29 @@ struct OnboardingView: View {
         } buttons: {
             primaryButton("Start Using Last Logged") { viewModel.completeOnboarding() }
         }
+    }
+}
+
+/// Which page of the three this is. The pages can't be told apart by sight alone.
+private struct OnboardingProgress: View {
+    let page: Int
+    let count: Int
+
+    init(page: Int, of count: Int) {
+        self.page = page
+        self.count = count
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<count, id: \.self) { index in
+                Capsule()
+                    .fill(index == page ? Color.accentColor : Color(.tertiaryLabel))
+                    .frame(width: index == page ? 20 : 8, height: 8)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Step \(page + 1) of \(count)"))
     }
 }
 

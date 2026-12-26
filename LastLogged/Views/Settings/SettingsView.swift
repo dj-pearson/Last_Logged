@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var reminders = NotificationService.shared
     @State private var analytics = AnalyticsService.shared
     @State private var lock = BiometricService.shared
+    @State private var isConfirmingSignOut = false
 
     var body: some View {
         NavigationStack {
@@ -30,7 +31,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -67,20 +68,21 @@ struct SettingsView: View {
             get: { viewModel?.showDeleteAccountConfirmation ?? false },
             set: { viewModel?.showDeleteAccountConfirmation = $0 }
         )) {
-            TextField("Type DELETE to confirm", text: Binding(
+            TextField("Type \(SettingsViewModel.deleteWord) to confirm", text: Binding(
                 get: { viewModel?.deleteConfirmationText ?? "" },
                 set: { viewModel?.deleteConfirmationText = $0 }
             ))
-            .autocapitalization(.allCharacters)
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
             Button("Delete Permanently", role: .destructive) {
                 viewModel?.deleteAccount(requestAppleCode: appleCode)
             }
-            .disabled(viewModel?.deleteConfirmationText != "DELETE")
+            .disabled(viewModel?.isDeleteWordTyped != true)
             Button("Cancel", role: .cancel) {
                 viewModel?.deleteConfirmationText = ""
             }
         } message: {
-            Text("This will permanently delete your account and all associated data. This action cannot be undone. Type DELETE to confirm.")
+            Text("This will permanently delete your account and all associated data. This action cannot be undone. Type \(SettingsViewModel.deleteWord) to confirm.")
         }
         .alert("Delete Without Apple?", isPresented: Binding(
             get: { viewModel?.asksToDeleteWithoutApple ?? false },
@@ -90,6 +92,12 @@ struct SettingsView: View {
             Button("Keep Account", role: .cancel) {}
         } message: {
             Text("Apple didn't confirm, so nothing was deleted yet. You can still delete your account. Last Logged will then stay in your Apple Account's list of apps until you remove it there, under Sign in with Apple.")
+        }
+        .confirmationDialog("Sign Out?", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
+            Button("Sign Out", role: .destructive) { viewModel?.signOut() }
+            Button("Stay Signed In", role: .cancel) {}
+        } message: {
+            Text("Your trackers stay in your account and are removed from this device. Sign in again to get them back.")
         }
         .confirmationDialog(
             "Sign Out and Lose Changes?",
@@ -159,6 +167,7 @@ struct SettingsView: View {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.title2)
                         .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading) {
                         Text("Signed In")
                             .font(.subheadline.bold())
@@ -173,7 +182,7 @@ struct SettingsView: View {
                 syncStatusRow(viewModel: viewModel)
 
                 Button(role: .destructive) {
-                    viewModel.signOut()
+                    isConfirmingSignOut = true
                 } label: {
                     HStack {
                         Text("Sign Out")
@@ -260,7 +269,7 @@ struct SettingsView: View {
         } footer: {
             if RevenueCatService.shared.subscriptionTier == .premium,
                RevenueCatService.shared.subscriptionStore == .googlePlay {
-                Text("You subscribed on Android. Change or cancel it there, in Google Play.")
+                Text("You subscribed on another device. Change or cancel it from there.")
             }
         }
     }
@@ -405,7 +414,7 @@ struct SettingsView: View {
         } header: {
             Text("Data")
         } footer: {
-            Text("The JSON file holds everything and can be imported again, here or on another phone. Importing adds what's missing and never deletes.")
+            Text("The JSON file holds everything and can be imported again, here or on another device. Importing adds what's missing and never deletes.")
         }
     }
 

@@ -17,6 +17,7 @@ struct ReminderOfferView: View {
                 Text("Get a reminder when it's due?")
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text("Last Logged can notify you on the day a tracker is due, and again if you haven't logged it. You can turn off any tracker, or all of them, whenever you like.")
                     .foregroundStyle(.secondary)

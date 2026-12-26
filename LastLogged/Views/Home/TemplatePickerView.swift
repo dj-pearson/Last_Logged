@@ -5,15 +5,11 @@ struct TemplatePickerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     let viewModel: HomeViewModel
-    @State private var selectedTemplateIds: Set<UUID> = []
+    @State private var selectedTemplateIds: Set<String> = []
     @State private var showingPaywall = false
 
     private var categoriesWithTemplates: [(category: TrackerCategory, templates: [TemplateItem])] {
-        viewModel.categories.compactMap { category in
-            let templates = CategoryTemplates.templates(for: category.name)
-            guard !templates.isEmpty else { return nil }
-            return (category: category, templates: templates)
-        }
+        CategoryTemplates.groups(for: viewModel.categories)
     }
 
     var body: some View {
@@ -30,6 +26,10 @@ struct TemplatePickerView: View {
                     } footer: {
                         Text("The free plan holds \(FreeTierLimits.maxTrackers) active trackers.")
                     }
+                }
+
+                if categoriesWithTemplates.isEmpty {
+                    emptyState
                 }
 
                 ForEach(categoriesWithTemplates, id: \.category.id) { group in
@@ -60,6 +60,25 @@ struct TemplatePickerView: View {
         }
     }
 
+    /// Templates come with the standard categories. Without them there is nothing to pick.
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("No Templates", systemImage: "square.stack.3d.up.slash")
+        } description: {
+            if viewModel.categories.isEmpty {
+                Text("Templates come with the standard categories, and you don't have any categories.")
+            } else {
+                Text("Templates come with the standard categories, and those have been deleted. You can still add a tracker of your own.")
+            }
+        } actions: {
+            if viewModel.categories.isEmpty {
+                Button("Bring Back the Standard Categories") { viewModel.restoreDefaultCategories() }
+                    .buttonStyle(.bordered)
+            }
+        }
+        .listRowBackground(Color.clear)
+    }
+
     private func templateRow(template: TemplateItem, category: TrackerCategory) -> some View {
         let isSelected = selectedTemplateIds.contains(template.id)
         return Button {
@@ -76,6 +95,7 @@ struct TemplatePickerView: View {
                 Spacer(minLength: 0)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
+                    .accessibilityHidden(true)
                     .foregroundStyle(isSelected ? Color.accentColor : .secondary)
             }
             .contentShape(Rectangle())

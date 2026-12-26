@@ -28,11 +28,13 @@ struct TrackerRowView: View {
                     text
                     Button("Log", systemImage: "checkmark.circle", action: onLog)
                         .buttonStyle(.bordered)
+                        .accessibilityLabel(logLabel)
                 }
                 .padding(.vertical, 6)
             } else {
                 HStack(spacing: 12) {
                     IconTile(iconName: item.iconName, colorHex: category?.colorHex)
+                        .accessibilityHidden(true)
                     text
                     Spacer(minLength: 0)
                     logButton
@@ -40,10 +42,14 @@ struct TrackerRowView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // One element: VoiceOver reads the name and status and offers the row's
+        // custom actions (Log now, Edit, Archive) set on it in HomeView.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.name)
         .accessibilityValue(spokenStatus)
     }
+
+    private var logLabel: String { String(localized: "Log \(item.name)") }
 
     private var text: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -56,6 +62,9 @@ struct TrackerRowView: View {
             }
             .font(.subheadline)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.name)
+        .accessibilityValue(spokenStatus)
     }
 
     @ViewBuilder
@@ -76,6 +85,7 @@ struct TrackerRowView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(logLabel)
     }
 
     private var spokenStatus: String {

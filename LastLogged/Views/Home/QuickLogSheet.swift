@@ -13,6 +13,8 @@ struct QuickLogSheet: View {
     @State private var completedAt: Date
     @State private var notes: String
     @State private var hasFailed = false
+    @State private var isAskingToDiscard = false
+    private let original: FormDraft.Log
 
     private let notesLimit = InputSanitizer.maxNotesLength
 
@@ -23,6 +25,11 @@ struct QuickLogSheet: View {
         self.onConfirm = onConfirm
         _completedAt = State(initialValue: log?.completedAt ?? Date())
         _notes = State(initialValue: log?.notes ?? "")
+        original = FormDraft.Log(completedAt: log?.completedAt ?? Date(), notes: log?.notes ?? "")
+    }
+
+    private var hasChanges: Bool {
+        FormDraft.hasChanges(from: original, to: FormDraft.Log(completedAt: completedAt, notes: notes))
     }
 
     var body: some View {
@@ -62,7 +69,7 @@ struct QuickLogSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { if hasChanges { isAskingToDiscard = true } else { dismiss() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isEditing ? "Save" : "Log") {
@@ -73,6 +80,7 @@ struct QuickLogSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .confirmsDiscard(hasChanges, isAsking: $isAskingToDiscard) { dismiss() }
     }
 }
 

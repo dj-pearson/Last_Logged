@@ -13,7 +13,7 @@ final class OnboardingViewModel {
     var currentPage = 0
     var hasFailedToSave = false
     private(set) var groups: [StarterGroup] = []
-    private(set) var selectedIds: Set<UUID> = []
+    private(set) var selectedIds: Set<String> = []
 
     @ObservationIgnored private let modelContext: ModelContext
     @ObservationIgnored private let defaults: UserDefaults
@@ -35,9 +35,8 @@ final class OnboardingViewModel {
             // Normally done at launch. Repeated here because without categories this
             // screen would be empty.
             try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: modelContext)
-            groups = try modelContext.fetch(TrackerStore.liveCategories()).compactMap { category in
-                let starters = CategoryTemplates.templates(for: category.name)
-                return starters.isEmpty ? nil : StarterGroup(category: category, starters: starters)
+            groups = CategoryTemplates.groups(for: try modelContext.fetch(TrackerStore.liveCategories())).map {
+                StarterGroup(category: $0.category, starters: $0.templates)
             }
         } catch {
             AnalyticsService.shared.trackError("onboarding_load", error: error)

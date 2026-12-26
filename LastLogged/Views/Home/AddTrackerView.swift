@@ -12,6 +12,8 @@ struct AddTrackerView: View {
     @State private var reminderInterval: ReminderInterval
     @State private var selectedIcon: String
     @State private var sheet: FormSheet?
+    @State private var original: FormDraft.Tracker?
+    @State private var isAskingToDiscard = false
     @FocusState private var isNameFocused: Bool
 
     private enum FormSheet: Identifiable {
@@ -61,7 +63,7 @@ struct AddTrackerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { if hasChanges { isAskingToDiscard = true } else { dismiss() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveTracker() }
@@ -70,6 +72,7 @@ struct AddTrackerView: View {
             }
             .onAppear {
                 selectAvailableCategory()
+                if original == nil { original = draft }
                 if editingItem == nil { isNameFocused = true }
             }
             .sheet(item: $sheet) { sheet in
@@ -79,7 +82,17 @@ struct AddTrackerView: View {
                 }
             }
         }
+        .confirmsDiscard(hasChanges, isAsking: $isAskingToDiscard) { dismiss() }
     }
+
+    private var draft: FormDraft.Tracker {
+        FormDraft.Tracker(
+            name: name, categoryId: selectedCategoryId, hasReminder: hasReminder,
+            reminder: reminderInterval, iconName: selectedIcon
+        )
+    }
+
+    private var hasChanges: Bool { FormDraft.hasChanges(from: original, to: draft) }
 
     // MARK: - Category
 
