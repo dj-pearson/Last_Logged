@@ -25,7 +25,7 @@ struct LogCompletionIntent: AppIntent {
     /// reported as done.
     func perform() async throws -> some IntentResult {
         guard let trackerItemId = UUID(uuidString: trackerItemIdString),
-              let container = WidgetDataProvider.shared.makeSharedModelContainer() else {
+              let container = try? WidgetDataProvider.shared.sharedModelContainer() else {
             throw Unavailable()
         }
 

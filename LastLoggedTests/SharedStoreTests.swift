@@ -1,3 +1,4 @@
+import CoreData
 import SwiftData
 import XCTest
 @testable import LastLogged
@@ -31,20 +32,7 @@ final class SharedStoreTests: XCTestCase {
     func testAVersionOneDatabaseOpensWithItsDataPending() throws {
         let trackerId = UUID(), logId = UUID(), categoryId = UUID()
         let edited = Date(timeIntervalSince1970: 1_700_000_000)
-        do {
-            let old = try ModelContainer(
-                for: Schema(versionedSchema: SchemaV1.self), configurations: [ModelConfiguration(url: url)]
-            )
-            let context = ModelContext(old)
-            context.insert(SchemaV1.TrackerCategory(id: categoryId, name: "Car Care"))
-            context.insert(SchemaV1.TrackerItem(
-                id: trackerId, name: "Oil", categoryId: categoryId, lastCompletedAt: edited, updatedAt: edited
-            ))
-            context.insert(SchemaV1.CompletionLog(
-                id: logId, trackerItemId: trackerId, completedAt: edited, notes: "Full synthetic"
-            ))
-            try context.save()
-        }
+        try writeVersionOne(trackerId: trackerId, logId: logId, categoryId: categoryId, edited: edited)
 
         // A context doesn't keep its container alive, and crashes without it.
         let container = try LocalStore.makeContainer(url: url)
@@ -66,5 +54,98 @@ final class SharedStoreTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<TrackerCategory>()).map(\.id), [categoryId])
         XCTAssertNil(try SyncState.existing(in: context))
         withExtendedLifetime(container) {}
+    }
+
+    // MARK: - The widget never migrates
+
+    func testTheWidgetLeavesAVersionOneDatabaseToTheApp() throws {
+        try writeVersionOne()
+
+        XCTAssertThrowsError(try LocalStore.openWithoutMigrating(url: url)) { error in
+            XCTAssertEqual(error as? LocalStore.OpenError, .needsApp)
+        }
+        XCTAssertFalse(try isCurrent(), "the widget changed the file")
+
+        let app = try LocalStore.makeContainer(url: url)
+        XCTAssertTrue(try isCurrent())
+        let widget = try LocalStore.openWithoutMigrating(url: url)
+        XCTAssertEqual(try ModelContext(widget).fetch(FetchDescriptor<TrackerItem>()).map(\.name), ["Oil"])
+        withExtendedLifetime(app) {}
+    }
+
+    func testTheWidgetDoesNotCreateADatabase() {
+        XCTAssertThrowsError(try LocalStore.openWithoutMigrating(url: url)) { error in
+            XCTAssertEqual(error as? LocalStore.OpenError, .needsApp)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+    }
+
+    /// The app migrating in App.init while the widget refreshes. Off the main thread,
+    /// as the two processes would be.
+    nonisolated func testTwoContainersOpeningAVersionOneDatabaseAtOnce() async throws {
+        let trackerId = UUID()
+        try await writeVersionOne(trackerId: trackerId)
+        let url = url
+
+        async let opening = Task.detached { try LocalStore.makeContainer(url: url) }.result
+        async let reading = Task.detached { try LocalStore.openWithoutMigrating(url: url) }.result
+        let (appResult, widgetResult) = await (opening, reading)
+
+        let app = try appResult.get()
+        XCTAssertEqual(try ModelContext(app).fetch(FetchDescriptor<TrackerItem>()).map(\.id), [trackerId])
+        switch widgetResult {
+        case .success(let widget):
+            // It only opens once the app has finished, and then sees the same row.
+            XCTAssertEqual(try ModelContext(widget).fetch(FetchDescriptor<TrackerItem>()).map(\.id), [trackerId])
+        case .failure(let error):
+            XCTAssertEqual(error as? LocalStore.OpenError, .needsApp)
+        }
+        let current = try await isCurrent()
+        XCTAssertTrue(current)
+        withExtendedLifetime((appResult, widgetResult)) {}
+    }
+
+    func testTheWidgetKeepsOneContainerAndRetriesAfterAFailure() throws {
+        try writeVersionOne()
+        let provider = WidgetDataProvider(url: url)
+        XCTAssertThrowsError(try provider.getTopOverdueItems(count: 3)) { error in
+            XCTAssertEqual(error as? LocalStore.OpenError, .needsApp)
+        }
+
+        let app = try LocalStore.makeContainer(url: url)
+        let first = try XCTUnwrap(provider.sharedModelContainer())
+        XCTAssertTrue(first === (try provider.sharedModelContainer()))
+        XCTAssertEqual(try provider.getTopOverdueItems(count: 3).map(\.name), ["Oil"])
+        withExtendedLifetime(app) {}
+    }
+
+    func testWithoutAnAppGroupThereIsNothingToShow() throws {
+        let provider = WidgetDataProvider(url: nil)
+        XCTAssertNil(try provider.sharedModelContainer())
+        XCTAssertEqual(try provider.getTopOverdueItems(count: 3).count, 0)
+    }
+
+    // MARK: - Helpers
+
+    private func writeVersionOne(
+        trackerId: UUID = UUID(), logId: UUID = UUID(), categoryId: UUID = UUID(),
+        edited: Date = Date(timeIntervalSince1970: 1_700_000_000)
+    ) throws {
+        let old = try ModelContainer(
+            for: Schema(versionedSchema: SchemaV1.self), configurations: [ModelConfiguration(url: url)]
+        )
+        let context = ModelContext(old)
+        context.insert(SchemaV1.TrackerCategory(id: categoryId, name: "Car Care"))
+        context.insert(SchemaV1.TrackerItem(
+            id: trackerId, name: "Oil", categoryId: categoryId, lastCompletedAt: edited, updatedAt: edited
+        ))
+        context.insert(SchemaV1.CompletionLog(
+            id: logId, trackerItemId: trackerId, completedAt: edited, notes: "Full synthetic"
+        ))
+        try context.save()
+    }
+
+    private func isCurrent() throws -> Bool {
+        LocalStore.isCurrent(try NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url))
     }
 }

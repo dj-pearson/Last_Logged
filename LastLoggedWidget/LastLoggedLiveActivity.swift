@@ -28,6 +28,7 @@ struct LastLoggedLiveActivity: Widget {
                         .font(.title2)
                         .foregroundStyle(Palette.brand.color)
                         .padding(.leading, 4)
+                        .accessibilityHidden(true)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     check.font(.title2).padding(.trailing, 4)
@@ -42,6 +43,7 @@ struct LastLoggedLiveActivity: Widget {
                 check
             } compactTrailing: {
                 Image(systemName: SymbolName.drawable(context.attributes.iconName))
+                    .accessibilityLabel(Text(context.attributes.trackerName))
             } minimal: {
                 check
             }
@@ -62,8 +64,9 @@ struct LastLoggedLiveActivity: Widget {
             .privacySensitive()
     }
 
+    /// A fixed time. A relative one ticks every second on the Lock Screen.
     private func ago(_ context: ActivityViewContext<LastLoggedActivityAttributes>) -> some View {
-        Text("Logged \(Text(context.state.loggedAt, style: .relative)) ago")
+        Text("Logged at \(context.state.loggedAt, format: .dateTime.hour().minute())")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .lineLimit(1)

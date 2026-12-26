@@ -10,10 +10,16 @@ struct LastLoggedWidgetEntry: TimelineEntry {
         case needsChoice
         /// Every size but the small one belongs to Premium.
         case premiumOnly
+        /// No database yet, or one the app hasn't moved to this version. Only the app migrates it.
+        case needsApp
+        /// The database is there but couldn't be read.
+        case unavailable
     }
 
     let date: Date
     let content: Content
+    /// A gallery preview of a Premium-only size, shown to someone without Premium.
+    var showsPremiumBadge = false
 }
 
 struct LastLoggedWidgetProvider: AppIntentTimelineProvider {
@@ -24,8 +30,13 @@ struct LastLoggedWidgetProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: WidgetSettingsIntent, in context: Context) async -> LastLoggedWidgetEntry {
-        context.isPreview ? placeholder(in: context) : entry(for: configuration, family: context.family, at: Date())
+        guard context.isPreview else { return entry(for: configuration, family: context.family, at: Date()) }
+        var preview = placeholder(in: context)
+        preview.showsPremiumBadge = Self.needsPremium(context.family) && !WidgetDataProvider.shared.isPremium
+        return preview
     }
+
+    static func needsPremium(_ family: WidgetFamily) -> Bool { family != .systemSmall }
 
     func timeline(
         for configuration: WidgetSettingsIntent, in context: Context
@@ -41,11 +52,18 @@ struct LastLoggedWidgetProvider: AppIntentTimelineProvider {
     }
 
     private func entry(for configuration: WidgetSettingsIntent, family: WidgetFamily, at date: Date) -> LastLoggedWidgetEntry {
-        guard family == .systemSmall || WidgetDataProvider.shared.isPremium else {
+        guard !Self.needsPremium(family) || WidgetDataProvider.shared.isPremium else {
             return LastLoggedWidgetEntry(date: date, content: .premiumOnly)
         }
         guard let scope = configuration.scope else { return LastLoggedWidgetEntry(date: date, content: .needsChoice) }
-        let items = WidgetDataProvider.shared.getTopOverdueItems(count: Self.maxItems, scope: scope, now: date)
+        let items: [OverdueItem]
+        do {
+            items = try WidgetDataProvider.shared.getTopOverdueItems(count: Self.maxItems, scope: scope, now: date)
+        } catch LocalStore.OpenError.needsApp {
+            return LastLoggedWidgetEntry(date: date, content: .needsApp)
+        } catch {
+            return LastLoggedWidgetEntry(date: date, content: .unavailable)
+        }
         guard items.isEmpty else { return LastLoggedWidgetEntry(date: date, content: .items(items)) }
         return LastLoggedWidgetEntry(date: date, content: scope == .all ? .empty : .needsChoice)
     }
@@ -62,7 +80,7 @@ struct LastLoggedWidget: Widget {
                 .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Last Logged")
-        .description("See what's due next, and log it with a tap.")
+        .description("See what's due next, and log it with a tap. Medium, large and Lock Screen sizes need Premium.")
         .supportedFamilies([
             .systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
         ])
@@ -82,13 +100,36 @@ struct LastLoggedWidgetEntryView: View {
     var body: some View {
         // The frame doesn't grow with the text, so past these sizes words only get cut off.
         let isOnHomeScreen = [.systemSmall, .systemMedium, .systemLarge].contains(family)
-        layout.dynamicTypeSize(...(isOnHomeScreen ? DynamicTypeSize.accessibility1 : .xLarge))
+        badged.dynamicTypeSize(...(isOnHomeScreen ? DynamicTypeSize.accessibility1 : .xLarge))
+    }
+
+    /// In the gallery a free user sees the sample, marked as Premium, before adding it.
+    @ViewBuilder
+    private var badged: some View {
+        if entry.showsPremiumBadge {
+            switch family {
+            case .systemMedium, .systemLarge:
+                VStack(alignment: .leading, spacing: 4) {
+                    PremiumBadge()
+                    layout
+                }
+            default:
+                // Lock Screen sizes have no room for the sample and a badge.
+                message("Premium", "Lock Screen widgets come with Premium.", icon: "lock")
+            }
+        } else {
+            layout
+        }
     }
 
     @ViewBuilder
     private var layout: some View {
         switch entry.content {
         case .items(let items): content(items)
+        case .needsApp:
+            message("Open Last Logged", "Your trackers show here once the app has opened.", icon: "arrow.up.forward.app")
+        case .unavailable:
+            message("Can't show trackers", "Open Last Logged, then check back.", icon: "exclamationmark.triangle")
         case .empty:
             message("Nothing tracked yet", "Open Last Logged to add something.", icon: "plus.circle")
         case .needsChoice:
@@ -297,11 +338,24 @@ struct LogButton: View {
             Image(systemName: "checkmark.circle")
                 .font(.title2)
                 .foregroundStyle(Palette.brand.color)
-                .frame(width: 40, height: 40, alignment: .trailing)
+                // The smallest target Apple's guidelines allow.
+                .frame(width: 44, height: 44, alignment: .trailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Log \(item.name)")
+    }
+}
+
+struct PremiumBadge: View {
+    var body: some View {
+        Label("Premium", systemImage: "lock.fill")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Palette.brand.color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Palette.brand.color.opacity(0.15), in: Capsule())
+            .accessibilityLabel("Needs Premium")
     }
 }
 

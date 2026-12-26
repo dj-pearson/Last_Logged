@@ -55,12 +55,12 @@ struct CategoryEntityQuery: EntityQuery {
 
 enum EntityStore {
     static func trackers() throws -> [TrackerEntity] {
-        guard let container = WidgetDataProvider.shared.makeSharedModelContainer() else { return [] }
+        guard let container = try WidgetDataProvider.shared.sharedModelContainer() else { return [] }
         return try trackers(in: ModelContext(container))
     }
 
     static func categories() throws -> [CategoryEntity] {
-        guard let container = WidgetDataProvider.shared.makeSharedModelContainer() else { return [] }
+        guard let container = try WidgetDataProvider.shared.sharedModelContainer() else { return [] }
         return try ModelContext(container).fetch(TrackerStore.liveCategories())
             .map { CategoryEntity(id: $0.id, name: $0.name, iconName: $0.iconName) }
     }
