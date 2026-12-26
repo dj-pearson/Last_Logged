@@ -79,16 +79,11 @@ for name in sorted(example - used):
 
 same("cron schedule", first_column("cron"), set(re.findall(r"cron\.schedule\(\s*[\"'`]([^\"'`]+)", SRC)))
 
-# deploy-ios.yml still reads its old secret names until the ios-shared-release
-# branch merges, so until then its secrets are left out of the comparison.
-shared_ios = "Pearson-Media/ios-release" in WORKFLOWS.get("deploy-ios.yml", "")
-compared = "\n".join(t for n, t in WORKFLOWS.items() if shared_ios or n != "deploy-ios.yml")
-code_lines = "\n".join(line for line in compared.splitlines() if not line.lstrip().startswith("#"))
+code_lines = "\n".join(
+    line for text in WORKFLOWS.values() for line in text.splitlines() if not line.lstrip().startswith("#")
+)
 secrets = set(re.findall(r"\bsecrets\.([A-Z][A-Z0-9_]+)", code_lines)) - {"GITHUB_TOKEN"}
-documented = first_column("secrets")
-if not shared_ios:
-    documented = {n for n in documented if not n.startswith("IOS_") and n not in {"REVENUECAT_IOS_API_KEY", "SENTRY_DSN_IOS"}}
-same("secret", documented, secrets)
+same("secret", first_column("secrets"), secrets)
 same("repository variable", first_column("vars"), set(re.findall(r"\bvars\.([A-Z][A-Z0-9_]+)", code_lines)))
 
 # Links to files and to headings in this document.

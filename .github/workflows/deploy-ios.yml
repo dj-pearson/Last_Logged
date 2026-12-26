@@ -1,5 +1,10 @@
 name: Deploy iOS App
 
+# Archives Last Logged with automatic signing, so the app and its widget each get
+# the right profile from the App Store Connect API key without profile secrets,
+# then uploads it to App Store Connect (TestFlight). The secrets and variables it
+# reads are listed in DEPLOYMENT.md, section 6.
+
 on:
   push:
     tags:
@@ -11,44 +16,91 @@ on:
         required: false
         type: string
       build_number:
-        description: 'Build number override. Leave empty for auto-increment from run number.'
+        description: 'Build number override. Leave empty to use the run number.'
         required: false
         type: string
-      destination:
-        description: 'Deploy destination'
-        required: true
-        default: 'testflight'
-        type: choice
-        options:
-          - testflight
-          - app-store
+      upload:
+        description: 'Upload to App Store Connect (off = dry run: build, sign and keep the IPA as an artifact)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write  # pushes the release tag after a manual run
+
+concurrency:
+  group: deploy-ios
+  cancel-in-progress: false
 
 env:
   SCHEME: LastLogged
   PROJECT: LastLogged.xcodeproj
   BUNDLE_ID: com.pearsonmedia.lastlogged
+  UPLOAD: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
 
 jobs:
   build-and-deploy:
-    name: Build & Deploy to ${{ github.event.inputs.destination || 'testflight' }}
-    runs-on: macos-15
-    timeout-minutes: 30
+    name: Archive and upload
+    runs-on: ${{ vars.RUNNER_MACOS || 'macos-26' }}
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # Full history for version calculation
 
+      # Every missing value at once, before anything is built.
+      - name: Check secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_IOS_API_KEY }}
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL }}
+          IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
+          IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
+          IOS_ASC_KEY_BASE64: ${{ secrets.IOS_ASC_KEY_BASE64 }}
+          IOS_DEV_CERT_BASE64: ${{ secrets.IOS_DEV_CERT_BASE64 }}
+          IOS_DEV_CERT_PASSWORD: ${{ secrets.IOS_DEV_CERT_PASSWORD }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: |
+          missing=""
+          for key in SUPABASE_URL SUPABASE_ANON_KEY REVENUECAT_API_KEY EDGE_FUNCTIONS_URL \
+            IOS_ASC_KEY_ID IOS_ASC_ISSUER_ID IOS_ASC_KEY_BASE64 IOS_DEV_CERT_BASE64 IOS_DEV_CERT_PASSWORD IOS_TEAM_ID; do
+            [ -n "${!key}" ] || missing="$missing $key"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing for a release build:$missing (REVENUECAT_API_KEY is the secret REVENUECAT_IOS_API_KEY; EDGE_FUNCTIONS_URL is a variable). See DEPLOYMENT.md section 6."
+            exit 1
+          fi
+          for key in SUPABASE_URL EDGE_FUNCTIONS_URL; do
+            [[ "${!key}" =~ ^https://[^/]+ ]] || { echo "::error::$key must be an https:// address with a host"; exit 1; }
+          done
+
+      # Newest stable Xcode 26, as in ios-ci.yml. A self-hosted Mac without one
+      # uses its selected Xcode if that is 26 or later.
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+        run: |
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then
+            DEVELOPER_DIR="$XCODE/Contents/Developer"
+          else
+            DEVELOPER_DIR=$(xcode-select -p)
+          fi
+          export DEVELOPER_DIR
+          MAJOR=$(xcodebuild -version | awk 'NR==1 { split($2, v, "."); print v[1] }')
+          [ "${MAJOR:-0}" -ge 26 ] || { echo "::error::Needs Xcode 26 or later, found $(xcodebuild -version | head -1)"; ls /Applications; exit 1; }
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
 
       - name: Calculate Version
         id: version
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+          BUILD_INPUT: ${{ inputs.build_number }}
         run: |
           # --- Marketing Version (semver) ---
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            VERSION="${{ github.event.inputs.version }}"
+          if [ -n "$VERSION_INPUT" ]; then
+            VERSION="$VERSION_INPUT"
             echo "Source: manual override"
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/v}"
@@ -69,26 +121,15 @@ jobs:
               echo "Source: auto-increment from $LATEST_TAG"
             fi
           fi
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version '$VERSION' is not X.Y.Z"; exit 1; }
 
           # --- Build Number ---
-          if [ -n "${{ github.event.inputs.build_number }}" ]; then
-            BUILD="${{ github.event.inputs.build_number }}"
-          else
-            BUILD="${GITHUB_RUN_NUMBER}"
-          fi
+          BUILD="${BUILD_INPUT:-$GITHUB_RUN_NUMBER}"
+          [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "::error::Build number '$BUILD' is not a number"; exit 1; }
 
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "### Version: $VERSION ($BUILD)" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Set Version in Xcode Project
-        run: |
-          # Update MARKETING_VERSION and CURRENT_PROJECT_VERSION in pbxproj
-          sed -i '' "s/MARKETING_VERSION = .*;/MARKETING_VERSION = ${{ steps.version.outputs.version }};/" "$PROJECT/project.pbxproj"
-          sed -i '' "s/CURRENT_PROJECT_VERSION = .*;/CURRENT_PROJECT_VERSION = ${{ steps.version.outputs.build }};/" "$PROJECT/project.pbxproj"
-
-          echo "Set version to ${{ steps.version.outputs.version }} (${{ steps.version.outputs.build }})"
-          grep -E 'MARKETING_VERSION|CURRENT_PROJECT_VERSION' "$PROJECT/project.pbxproj"
 
       # Without this the archive falls through to Secrets.example.xcconfig and
       # AppSecrets.validate() fatalErrors on first launch in a Release build.
@@ -97,71 +138,90 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_IOS_API_KEY }}
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL }}
           TELEMETRYDECK_APP_ID: ${{ secrets.TELEMETRYDECK_APP_ID }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN_IOS }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ] || [ -z "$REVENUECAT_API_KEY" ]; then
-            echo "::error::SUPABASE_URL, SUPABASE_ANON_KEY, and REVENUECAT_IOS_API_KEY are required for a release build"
-            exit 1
-          fi
+          set -euo pipefail
+          # xcconfig treats '//' as a comment even inside a value, so the two
+          # slashes are split with the $() no-op: https:/$()/host. The form
+          # https:$()//host still leaves '//' together and is cut to 'https:'.
+          escape_url() { printf '%s' "$1" | sed 's|//|/$()/|g'; }
 
-          # xcconfig treats '//' as a comment even inside a value, so any URL
-          # must be split with the $() no-op substitution.
-          escape_url() { printf '%s' "$1" | sed 's|//|$()//|g'; }
-
+          # TELEMETRYDECK_APP_ID and SENTRY_DSN are optional: blank turns
+          # analytics or crash reporting off.
           {
             echo "SUPABASE_URL = $(escape_url "$SUPABASE_URL")"
             echo "SUPABASE_ANON_KEY = ${SUPABASE_ANON_KEY}"
+            echo "EDGE_FUNCTIONS_URL = $(escape_url "${EDGE_FUNCTIONS_URL%/}")"
             echo "REVENUECAT_API_KEY = ${REVENUECAT_API_KEY}"
-            echo "TELEMETRYDECK_APP_ID = ${TELEMETRYDECK_APP_ID}"
-            echo "SENTRY_DSN = $(escape_url "$SENTRY_DSN")"
+            echo "TELEMETRYDECK_APP_ID = ${TELEMETRYDECK_APP_ID:-}"
+            echo "SENTRY_DSN = $(escape_url "${SENTRY_DSN:-}")"
           } > LastLogged/Config/Secrets.xcconfig
 
           echo "Wrote Secrets.xcconfig (values masked):"
           sed 's/=.*/= ***/' LastLogged/Config/Secrets.xcconfig
 
-      - name: Install Apple Certificate
+      # What the archive will actually get, after xcconfig has read the file.
+      - name: Check Release build settings
         env:
-          DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.DISTRIBUTION_CERTIFICATE_BASE64 }}
-          DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.DISTRIBUTION_CERTIFICATE_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN_IOS }}
         run: |
-          # Create variables
-          CERTIFICATE_PATH="$RUNNER_TEMP/distribution.p12"
+          set -euo pipefail
+          xcodebuild -showBuildSettings -json \
+            -project "$PROJECT" \
+            -target LastLogged \
+            -configuration Release \
+            -sdk iphoneos > "$RUNNER_TEMP/settings.json"
+          python3 - "$RUNNER_TEMP/settings.json" <<'EOF'
+          import json, os, sys
+          settings = json.load(open(sys.argv[1]))[0]["buildSettings"]
+          expected = {
+              "SUPABASE_URL": os.environ["SUPABASE_URL"],
+              "EDGE_FUNCTIONS_URL": os.environ["EDGE_FUNCTIONS_URL"].rstrip("/"),
+          }
+          if os.environ.get("SENTRY_DSN"):
+              expected["SENTRY_DSN"] = os.environ["SENTRY_DSN"]
+          wrong = [key for key, value in expected.items() if settings.get(key) != value]
+          # Values stay out of the log; the lengths show a URL that was cut short.
+          for key in wrong:
+              print(f"::error::{key} in the Release build is {len(settings.get(key, ''))} characters, "
+                    f"the secret {len(expected[key])}. Check the xcconfig escaping.")
+          if wrong:
+              sys.exit(1)
+          print("Release build settings carry the real", ", ".join(expected))
+          EOF
+
+      - name: Install signing certificate and API key
+        env:
+          IOS_DEV_CERT_BASE64: ${{ secrets.IOS_DEV_CERT_BASE64 }}
+          IOS_DEV_CERT_PASSWORD: ${{ secrets.IOS_DEV_CERT_PASSWORD }}
+          IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
+          IOS_ASC_KEY_BASE64: ${{ secrets.IOS_ASC_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          CERTIFICATE_PATH="$RUNNER_TEMP/signing.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(uuidgen)
+          printf '%s' "$IOS_DEV_CERT_BASE64" | base64 --decode > "$CERTIFICATE_PATH"
 
-          # Decode certificate
-          echo -n "$DISTRIBUTION_CERTIFICATE_BASE64" | base64 --decode -o "$CERTIFICATE_PATH"
-
-          # Create temporary keychain
+          # A self-hosted Mac has keychains of its own: remember the search list
+          # so cleanup can put it back, and add the temporary one in front.
+          security list-keychains -d user | tr -d '"' | awk '{$1=$1; print}' > "$RUNNER_TEMP/keychains.txt"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -P "$IOS_DEV_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" > /dev/null
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(cat "$RUNNER_TEMP/keychains.txt")
+          rm -f "$CERTIFICATE_PATH"
 
-          # Import certificate
-          security import "$CERTIFICATE_PATH" \
-            -P "$DISTRIBUTION_CERTIFICATE_PASSWORD" \
-            -A -t cert -f pkcs12 \
-            -k "$KEYCHAIN_PATH"
-
-          security set-key-partition-list \
-            -S apple-tool:,apple: \
-            -k "$KEYCHAIN_PASSWORD" \
-            "$KEYCHAIN_PATH"
-
-          security list-keychain -d user -s "$KEYCHAIN_PATH"
-
-      - name: Install Provisioning Profile
-        env:
-          PROVISIONING_PROFILE_BASE64: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
-        run: |
-          PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
-          echo -n "$PROVISIONING_PROFILE_BASE64" | base64 --decode -o "$PROFILE_PATH"
-
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
-          cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/"$UUID.mobileprovision"
-          echo "Installed profile: $UUID"
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${IOS_ASC_KEY_ID}.p8"
+          printf '%s' "$IOS_ASC_KEY_BASE64" | base64 --decode > "$KEY_PATH"
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 
       - name: Resolve Swift Packages
         run: |
@@ -170,102 +230,124 @@ jobs:
             -scheme "$SCHEME" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm"
 
+      # Automatic signing with the API key creates or fetches a profile for each
+      # bundle id, so the widget is signed as well as the app.
       - name: Build Archive
+        env:
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
+          IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
         run: |
+          set -o pipefail
+          beautify() { if command -v xcbeautify > /dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
           xcodebuild archive \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
-            -sdk iphoneos \
             -configuration Release \
+            -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/LastLogged.xcarchive" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
-            -destination "generic/platform=iOS" \
-            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="${{ secrets.PROVISIONING_PROFILE_NAME }}" \
-            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
-            CURRENT_PROJECT_VERSION="${{ steps.version.outputs.build }}" \
-            | xcbeautify --renderer github-actions || true
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$IOS_ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$IOS_ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$IOS_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            2>&1 | beautify
 
-      - name: Create ExportOptions.plist
+      - name: Check the archive is signed
         run: |
-          DESTINATION="${{ github.event.inputs.destination || 'testflight' }}"
-          if [ "$DESTINATION" = "app-store" ]; then
-            METHOD="app-store"
-          else
-            METHOD="app-store"  # TestFlight also uses app-store method
-          fi
+          set -euo pipefail
+          APP="$RUNNER_TEMP/LastLogged.xcarchive/Products/Applications/LastLogged.app"
+          ls "$APP"/PlugIns/*.appex > /dev/null || { echo "::error::The widget is missing from the archive"; exit 1; }
+          for bundle in "$APP" "$APP"/PlugIns/*.appex; do
+            codesign --verify --strict "$bundle"
+            echo "$(basename "$bundle"): $(codesign -dv "$bundle" 2>&1 | grep '^Authority=' | head -1)"
+          done
 
-          cat > "$RUNNER_TEMP/ExportOptions.plist" << PLIST
+      - name: Export and upload
+        env:
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
+          IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          beautify() { if command -v xcbeautify > /dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+          if [ "$UPLOAD" = "true" ]; then DESTINATION=upload; else DESTINATION=export; fi
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>method</key>
-            <string>${METHOD}</string>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>${DESTINATION}</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
             <key>teamID</key>
-            <string>${{ secrets.APPLE_TEAM_ID }}</string>
-            <key>uploadBitcode</key>
-            <false/>
+            <string>${IOS_TEAM_ID}</string>
             <key>uploadSymbols</key>
             <true/>
-            <key>destination</key>
-            <string>upload</string>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>${{ env.BUNDLE_ID }}</key>
-              <string>${{ secrets.PROVISIONING_PROFILE_NAME }}</string>
-            </dict>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
           </dict>
           </plist>
           PLIST
 
-      - name: Export IPA
-        run: |
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/LastLogged.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" \
-            | xcbeautify --renderer github-actions || true
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$IOS_ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$IOS_ASC_ISSUER_ID" \
+            2>&1 | beautify
 
-      - name: Upload to App Store Connect
-        env:
-          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-        run: |
-          # Write API key to file
-          mkdir -p ~/.private_keys
-          echo "$APP_STORE_CONNECT_API_KEY" > ~/.private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8
-
-          xcrun altool --upload-app \
-            -f "$RUNNER_TEMP/export/LastLogged.ipa" \
-            -t ios \
-            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
-            --apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID"
+      - name: Keep the IPA (dry run)
+        if: env.UPLOAD != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LastLogged-ipa
+          path: ${{ runner.temp }}/export/*.ipa
+          if-no-files-found: error
 
       - name: Tag Release
-        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'workflow_dispatch' && env.UPLOAD == 'true' && !startsWith(github.ref, 'refs/tags/')
+        env:
+          VERSION: v${{ steps.version.outputs.version }}
         run: |
-          VERSION="v${{ steps.version.outputs.version }}"
           git tag "$VERSION"
           git push origin "$VERSION"
 
-      - name: Cleanup Keychain and secrets
+      - name: Cleanup keychain and secrets
         if: always()
         run: |
+          if [ -s "$RUNNER_TEMP/keychains.txt" ]; then
+            # shellcheck disable=SC2046
+            security list-keychains -d user -s $(cat "$RUNNER_TEMP/keychains.txt") || true
+          fi
           security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" 2>/dev/null || true
-          rm -f LastLogged/Config/Secrets.xcconfig
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/keychains.txt" LastLogged/Config/Secrets.xcconfig
 
       - name: Summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
         run: |
-          DESTINATION="${{ github.event.inputs.destination || 'testflight' }}"
-          echo "### Deployment Complete" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Detail | Value |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|--------|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Version | ${{ steps.version.outputs.version }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Build | ${{ steps.version.outputs.build }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Destination | $DESTINATION |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Bundle ID | ${{ env.BUNDLE_ID }} |" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Deployment Complete"
+            echo ""
+            echo "| Detail | Value |"
+            echo "|--------|-------|"
+            echo "| Version | $VERSION |"
+            echo "| Build | $BUILD |"
+            echo "| Uploaded | $UPLOAD |"
+            echo "| Bundle ID | $BUNDLE_ID |"
+          } >> "$GITHUB_STEP_SUMMARY"
