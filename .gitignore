@@ -36,8 +36,10 @@ dist/
 # Swift Package Manager
 .build/
 Packages/
-Package.resolved
-*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+# Package.resolved IS committed: it pins the SDK versions every iOS build uses
+# and is the key for the SwiftPM cache in ios-ci.yml.
+!LastLogged.xcodeproj/project.xcworkspace/
+LastLogged.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/configuration/
 
 # CocoaPods (if used)
 Pods/
@@ -62,3 +64,10 @@ android/.cxx/
 
 # iOS xcconfig secrets
 LastLogged/Config/Secrets.xcconfig
+
+android/.kotlin/
+
+# Signing material never belongs in the tree
+*.p8
+*.p12
+*.mobileprovision

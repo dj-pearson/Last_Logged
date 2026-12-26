@@ -34,7 +34,28 @@ class CategoryTemplatesTest {
     fun `health templates exist`() {
         val templates = CategoryTemplates.templatesFor("Health & Wellness")
         assertTrue(templates.isNotEmpty())
-        assertTrue(templates.any { it.name == "Dental Checkup" })
+        assertTrue(templates.any { it.name == "Dental Cleaning" })
+    }
+
+    @Test
+    fun `the templates are the ones iOS has, in the same order`() {
+        val swift = repoFile("LastLogged/Utilities/CategoryTemplates.swift").readText()
+        val groups = Regex("^ {8}\"([^\"]+)\": \\[\n(.*?)\n {8}\\]", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE))
+        val row = Regex("name: \"(.*?)\", iconName: \"(.*?)\", reminderIntervalDays: (\\d+)")
+        val ios = groups.findAll(swift).associate { group ->
+            group.groupValues[1] to row.findAll(group.groupValues[2]).map { it.groupValues.drop(1) }.toList()
+        }
+        assertEquals(CategoryTemplates.defaultCategories.map { it.name }.toSet(), ios.keys)
+        assertEquals(23, ios.values.sumOf { it.size })
+        for ((category, templates) in ios) {
+            assertEquals(
+                category,
+                templates,
+                CategoryTemplates.templatesFor(category).map {
+                    listOf(it.name, it.iconName, it.reminderIntervalDays.toString())
+                }
+            )
+        }
     }
 
     @Test

@@ -3,8 +3,10 @@ import SwiftData
 
 struct TemplatePickerView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let viewModel: HomeViewModel
     @State private var selectedTemplateIds: Set<UUID> = []
+    @State private var showingPaywall = false
 
     private var categoriesWithTemplates: [(category: TrackerCategory, templates: [TemplateItem])] {
         viewModel.categories.compactMap { category in
@@ -17,15 +19,26 @@ struct TemplatePickerView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let error = viewModel.lastError {
+                    Section { ErrorNotice(message: error) { viewModel.lastError = nil } }
+                }
+                if let room = viewModel.room {
+                    Section {
+                        Text("\(selectedTemplateIds.count) of \(room) selected")
+                            .font(.headline)
+                        Button("See Premium") { showingPaywall = true }
+                    } footer: {
+                        Text("The free plan holds \(FreeTierLimits.maxTrackers) active trackers.")
+                    }
+                }
+
                 ForEach(categoriesWithTemplates, id: \.category.id) { group in
                     Section {
                         ForEach(group.templates) { template in
                             templateRow(template: template, category: group.category)
                         }
                     } header: {
-                        Label(group.category.name, systemImage: group.category.iconName)
-                            .font(.headline)
-                            .foregroundStyle(Color(hex: group.category.colorHex) ?? .primary)
+                        CategoryHeader(category: group.category)
                     }
                 }
             }
@@ -37,49 +50,44 @@ struct TemplatePickerView: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add (\(selectedTemplateIds.count))") {
-                        addSelectedTemplates()
-                    }
+                    Button("Add") { addSelectedTemplates() }
                     .disabled(selectedTemplateIds.isEmpty)
                 }
-                ToolbarItem(placement: .bottomBar) {
-                    HStack {
-                        Button("Select All") { selectAll() }
-                        Spacer()
-                        Button("Deselect All") { selectedTemplateIds.removeAll() }
-                    }
-                }
+            }
+            .sheet(isPresented: $showingPaywall) {
+                PaywallView()
             }
         }
     }
 
     private func templateRow(template: TemplateItem, category: TrackerCategory) -> some View {
-        Button {
+        let isSelected = selectedTemplateIds.contains(template.id)
+        return Button {
             toggleSelection(template)
         } label: {
-            HStack {
-                Image(systemName: selectedTemplateIds.contains(template.id) ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selectedTemplateIds.contains(template.id) ? .accent : .secondary)
+            HStack(spacing: 12) {
+                if !typeSize.isAccessibilitySize { IconTile(iconName: template.iconName, colorHex: category.colorHex) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(template.name)
+                    Text(ReminderInterval.text(days: template.reminderIntervalDays))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-
-                Image(systemName: template.iconName)
-                    .foregroundStyle(.accent)
-                    .frame(width: 28)
-
-                Text(template.name)
-                    .foregroundStyle(.primary)
-
-                Spacer()
-
-                Text(formatInterval(template.reminderIntervalDays))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(template.name), every \(formatInterval(template.reminderIntervalDays))")
-        .accessibilityHint(selectedTemplateIds.contains(template.id) ? "Double-tap to deselect" : "Double-tap to select")
-        .accessibilityAddTraits(selectedTemplateIds.contains(template.id) ? .isSelected : [])
+        .disabled(isFull && !isSelected)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var isFull: Bool {
+        viewModel.room.map { selectedTemplateIds.count >= $0 } ?? false
     }
 
     private func toggleSelection(_ template: TemplateItem) {
@@ -90,18 +98,10 @@ struct TemplatePickerView: View {
         }
     }
 
-    private func selectAll() {
-        for group in categoriesWithTemplates {
-            for template in group.templates {
-                selectedTemplateIds.insert(template.id)
-            }
-        }
-    }
-
     private func addSelectedTemplates() {
-        for group in categoriesWithTemplates {
-            for template in group.templates where selectedTemplateIds.contains(template.id) {
-                viewModel.createItem(
+        let new = categoriesWithTemplates.flatMap { group in
+            group.templates.filter { selectedTemplateIds.contains($0.id) }.map { template in
+                TrackerStore.NewTracker(
                     name: template.name,
                     categoryId: group.category.id,
                     reminderIntervalDays: template.reminderIntervalDays,
@@ -109,21 +109,10 @@ struct TemplatePickerView: View {
                 )
             }
         }
-        dismiss()
-    }
-
-    private func formatInterval(_ days: Int) -> String {
-        if days >= 365 && days % 365 == 0 {
-            let years = days / 365
-            return years == 1 ? "1 year" : "\(years) years"
-        } else if days >= 30 && days % 30 == 0 {
-            let months = days / 30
-            return months == 1 ? "1 month" : "\(months) months"
-        } else if days >= 7 && days % 7 == 0 {
-            let weeks = days / 7
-            return weeks == 1 ? "1 week" : "\(weeks) weeks"
-        } else {
-            return days == 1 ? "1 day" : "\(days) days"
+        switch viewModel.create(new) {
+        case .created: dismiss()
+        case .limitReached: showingPaywall = true
+        case .failed: break // the notice at the top says so
         }
     }
 }

@@ -1,0 +1,21 @@
+---
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { IconName } from '../config/icons';
+
+interface Props {
+  name: IconName;
+  weight?: 'fill' | 'bold' | 'regular';
+  class?: string;
+}
+
+const { name, weight = 'fill', class: className } = Astro.props;
+const file = weight === 'regular' ? `${name}.svg` : `${name}-${weight}.svg`;
+const source = readFileSync(
+  join(process.cwd(), 'node_modules/@phosphor-icons/core/assets', weight, file),
+  'utf8'
+);
+const inner = source.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+---
+
+<svg class:list={['icon', className]} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" set:html={inner} />

@@ -1,145 +1,159 @@
 package com.pearsonmedia.lastlogged
 
-import com.pearsonmedia.lastlogged.data.local.entity.SyncStatus
-import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
-import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.service.SubscriptionTier
+import com.pearsonmedia.lastlogged.ui.home.HomeData
+import com.pearsonmedia.lastlogged.ui.home.HomeSort
+import com.pearsonmedia.lastlogged.ui.home.HomeView
+import com.pearsonmedia.lastlogged.ui.home.HomeViewModel
+import io.mockk.every
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
-import java.util.UUID
+import org.junit.runner.RunWith
 
-/**
- * Tests for HomeViewModel logic (grouping, sorting, urgency calculation).
- * Uses plain unit tests without Hilt injection.
- */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
 class HomeViewModelTest {
 
-    private fun createItem(
-        name: String,
-        categoryId: String? = null,
-        reminderIntervalDays: Int = 30,
-        lastCompletedAt: Long? = null,
-        isArchived: Boolean = false
-    ) = TrackerItem(
-        id = UUID.randomUUID().toString(),
-        name = name,
-        categoryId = categoryId,
-        reminderIntervalDays = reminderIntervalDays,
-        lastCompletedAt = lastCompletedAt,
-        isArchived = isArchived
-    )
+    private lateinit var app: AppFixture
 
-    private fun createCategory(name: String, id: String = UUID.randomUUID().toString()) =
-        TrackerCategory(id = id, name = name)
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        app = AppFixture()
+    }
+
+    @After
+    fun tearDown() {
+        app.close()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun <T> Flow<T>.await(match: (T) -> Boolean): T = withTimeout(5_000) { first(match) }
+
+    private suspend fun HomeViewModel.awaitCount(count: Int) =
+        data.await { it is HomeData.Ready && it.items.size == count } as HomeData.Ready
 
     @Test
-    fun `items grouped by category correctly`() {
-        val cat1 = createCategory("Home", "cat1")
-        val cat2 = createCategory("Health", "cat2")
-        val items = listOf(
-            createItem("HVAC Filter", categoryId = "cat1"),
-            createItem("Dental", categoryId = "cat2"),
-            createItem("Gutter", categoryId = "cat1"),
-            createItem("Uncategorized")
-        )
-        val categories = listOf(cat1, cat2)
+    fun `add opens the paywall at the free limit and the form after upgrading`() = runBlocking {
+        val viewModel = app.home()
+        repeat(FreeTierLimits.MAX_TRACKERS - 1) { app.repository.createItem("Tracker $it", null, 30, "air") }
+        viewModel.awaitCount(4)
+        assertTrue(viewModel.canAddTracker())
+        app.repository.createItem("Fifth", null, 30, "air")
+        viewModel.awaitCount(5)
+        assertFalse(viewModel.canAddTracker())
+        app.plan.updateTier(SubscriptionTier.PREMIUM)
+        assertTrue(viewModel.canAddTracker())
 
-        val catMap = categories.associateBy { it.id }
-        val grouped = items.groupBy { item -> item.categoryId?.let { catMap[it] } }
-
-        assertEquals(3, grouped.size) // cat1, cat2, null
-        assertEquals(2, grouped[cat1]?.size)
-        assertEquals(1, grouped[cat2]?.size)
-        assertEquals(1, grouped[null]?.size)
+        // After a downgrade nothing is lost, but there's no room for more.
+        app.repository.createItem("Sixth", null, 30, "air")
+        app.plan.updateTier(SubscriptionTier.FREE)
+        viewModel.awaitCount(6)
+        assertFalse(viewModel.canAddTracker())
     }
 
     @Test
-    fun `archived items not in active list`() {
-        val items = listOf(
-            createItem("Active", isArchived = false),
-            createItem("Archived", isArchived = true),
-            createItem("Also Active", isArchived = false)
-        )
+    fun `undo takes back a log, and a failed log says so and is reported`() = runBlocking {
+        val viewModel = app.home()
+        val item = app.repository.createItem("Filter", null, 30, "air")
+        viewModel.logCompletion(item)
+        assertTrue(viewModel.undoOffer.await { it != null }!!.isLog)
+        viewModel.undo()
+        app.repository.observeItem(item.id).await { it?.lastCompletedAt == null }
+        assertNull(viewModel.undoOffer.value)
 
-        val active = items.filter { !it.isArchived }
-        assertEquals(2, active.size)
-        assertTrue(active.all { !it.isArchived })
+        viewModel.logCompletion(item, completedAt = System.currentTimeMillis() + 60_000)
+        assertEquals(app.context.getString(R.string.error_log_failed), viewModel.error.await { it != null })
+        assertNull(viewModel.undoOffer.value)
+        assertEquals(listOf("database"), app.captured.map { it.first })
+        viewModel.dismissError()
+        assertNull(viewModel.error.value)
     }
 
     @Test
-    fun `items sorted by overdue priority`() {
-        val now = System.currentTimeMillis()
-        val items = listOf(
-            createItem("Recent", lastCompletedAt = now - 86400000L),     // 1 day ago
-            createItem("Old", lastCompletedAt = now - 86400000L * 100),  // 100 days ago
-            createItem("Never", lastCompletedAt = null),                 // never
-            createItem("Medium", lastCompletedAt = now - 86400000L * 30) // 30 days ago
-        )
-
-        val sorted = items.sortedByDescending { item ->
-            if (item.lastCompletedAt == null) Long.MAX_VALUE
-            else {
-                val daysSince = (now - item.lastCompletedAt) / 86400000L
-                daysSince - item.reminderIntervalDays
-            }
-        }
-
-        assertEquals("Never", sorted[0].name)
-        assertEquals("Old", sorted[1].name)
-        assertEquals("Medium", sorted[2].name)
-        assertEquals("Recent", sorted[3].name)
+    fun `archiving can be undone, even with no room left on the free plan`() = runBlocking {
+        val viewModel = app.home()
+        val item = app.repository.createItem("First", null, 30, "air")
+        viewModel.archiveItem(item)
+        assertEquals("First archived", viewModel.undoOffer.await { it != null }!!.message)
+        assertTrue(app.repository.getItemById(item.id)!!.isArchived)
+        repeat(5) { app.repository.createItem("Tracker $it", null, 30, "air") }
+        viewModel.undo()
+        assertFalse(app.repository.observeItem(item.id).await { it?.isArchived == false }!!.isArchived)
     }
 
     @Test
-    fun `new item has PENDING sync status`() {
-        val item = createItem("Test")
-        assertEquals(SyncStatus.PENDING, item.syncStatus)
+    fun `an old message leaving the screen keeps the newer undo`() = runBlocking {
+        val viewModel = app.home()
+        val item = app.repository.createItem("Filter", null, 30, "air")
+        viewModel.logCompletion(item)
+        val first = viewModel.undoOffer.await { it != null }!!
+        viewModel.archiveItem(item)
+        val second = viewModel.undoOffer.await { it !== first }!!
+        viewModel.onUndoExpired(first)
+        assertEquals(second, viewModel.undoOffer.value)
+        viewModel.onUndoExpired(second)
+        assertNull(viewModel.undoOffer.value)
     }
 
     @Test
-    fun `item default values are correct`() {
-        val item = createItem("Test")
-        assertEquals(30, item.reminderIntervalDays)
-        assertEquals(false, item.isArchived)
-        assertEquals("checklist", item.iconName)
-        assertEquals(0, item.sortOrder)
-        assertNull(item.lastCompletedAt)
-        assertNull(item.categoryId)
+    fun `sort and filters are still there after a restart`() {
+        val view = HomeView(HomeSort.NAME, overdueOnly = true, categoryId = "car")
+        app.home().setView(view)
+        val reopened = app.home()
+        assertEquals(view, reopened.view.value)
+        reopened.showOverdue()
+        assertEquals(HomeView(HomeSort.NAME, overdueOnly = true), app.home().view.value)
+        reopened.setView(HomeView())
+        assertEquals(HomeView(), app.home().view.value)
     }
 
     @Test
-    fun `category default values are correct`() {
-        val category = createCategory("Test")
-        assertEquals("category", category.iconName)
-        assertEquals("#4f46e5", category.colorHex)
-        assertEquals(0, category.sortOrder)
-        assertEquals(false, category.isDefault)
+    fun `moving a tracker keeps the new order`() = runBlocking {
+        val viewModel = app.home()
+        val items = List(3) { app.repository.createItem("Tracker $it", null, 30, "air") }
+        viewModel.awaitCount(3)
+        viewModel.move(items[2], by = -2)
+        val names = viewModel.data.await { data ->
+            data is HomeData.Ready && data.items.minByOrNull { it.sortOrder }?.name == "Tracker 2"
+        } as HomeData.Ready
+        assertEquals(listOf("Tracker 2", "Tracker 0", "Tracker 1"), names.items.sortedBy { it.sortOrder }.map { it.name })
     }
 
     @Test
-    fun `item copy preserves id`() {
-        val item = createItem("Original")
-        val updated = item.copy(name = "Updated", syncStatus = SyncStatus.SYNCED)
-        assertEquals(item.id, updated.id)
-        assertEquals("Updated", updated.name)
-        assertEquals(SyncStatus.SYNCED, updated.syncStatus)
+    fun `a list that can't be read is an error, not an empty list`() = runBlocking {
+        app.db.close()
+        val viewModel = app.home()
+        assertEquals(HomeData.Failed, viewModel.data.await { it != HomeData.Loading })
+        assertEquals("database", app.captured.single().first)
     }
 
     @Test
-    fun `empty item list produces empty groups`() {
-        val items = emptyList<TrackerItem>()
-        val grouped = items.groupBy { it.categoryId }
-        assertTrue(grouped.isEmpty())
-    }
-
-    @Test
-    fun `free tier limit check works`() {
-        val maxTrackers = 3
-        assertEquals(true, 0 < maxTrackers)   // can create
-        assertEquals(true, 2 < maxTrackers)   // can create
-        assertEquals(false, 3 < maxTrackers)  // at limit
-        assertEquals(false, 5 < maxTrackers)  // over limit
+    fun `notifications are explained once there is a reminder`() = runBlocking {
+        every { app.notifications.shouldAskForPermission() } returns true
+        val viewModel = app.home()
+        app.repository.createItem("No reminder", null, null, "air")
+        viewModel.awaitCount(1)
+        assertFalse(viewModel.askForNotifications.value)
+        app.repository.createItem("Reminder", null, 30, "air")
+        viewModel.askForNotifications.await { it }
+        viewModel.onNotificationsAnswered()
+        assertFalse(viewModel.askForNotifications.await { !it })
     }
 }

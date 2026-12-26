@@ -1,12 +1,11 @@
 import SwiftUI
 import SwiftData
-import RevenueCat
 
 @main
 struct LastLoggedApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-    let modelContainer: ModelContainer
+    @State private var store: AppStore
 
     init() {
         AppSecrets.validate()
@@ -15,58 +14,60 @@ struct LastLoggedApp: App {
         // still be reported.
         CrashReportingService.configure()
 
-        // Migrate sensitive values from UserDefaults to Keychain (one-time)
-        KeychainService.migrateDateFromUserDefaults(key: "com.pearsonmedia.lastlogged.lastSyncTimestamp")
+        // The sync cursor moved into the database. A leftover Keychain copy would
+        // only survive to confuse someone.
+        KeychainService.delete(forKey: "com.pearsonmedia.lastlogged.lastSyncTimestamp")
         KeychainService.migrateBoolFromUserDefaults(key: "isPremium")
 
         AnalyticsService.shared.configure()
         RevenueCatService.shared.configure()
-        let schema = Schema(versionedSchema: SchemaV1.self)
 
-        let appGroupURL = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.pearsonmedia.lastlogged"
-        )
+        ReminderPreferences.shared.importSettings(from: .standard)
+        _store = State(initialValue: AppStore(
+            url: LocalStore.sharedURL, open: Self.openStore, onOpen: Self.start
+        ))
+    }
 
-        let configuration: ModelConfiguration
-        if let appGroupURL {
-            let storeURL = appGroupURL.appending(path: "LastLogged.sqlite")
-            configuration = ModelConfiguration(url: storeURL)
-        } else {
-            configuration = ModelConfiguration()
-        }
+    private static func openStore() throws -> ModelContainer {
+        #if DEBUG
+        if let demo = DemoMode.current { return try demo.makeContainer() }
+        #endif
+        return try LocalStore.makeContainer()
+    }
 
+    private static func start(with container: ModelContainer) {
         do {
-            modelContainer = try ModelContainer(
-                for: schema,
-                migrationPlan: LastLoggedMigrationPlan.self,
-                configurations: [configuration]
-            )
+            try TrackerStore.tidyAtLaunch(in: container.mainContext)
+            try DataSeeder.seedDefaultCategoriesIfNeeded(modelContext: container.mainContext)
         } catch {
-            fatalError("Failed to initialize ModelContainer: \(error)")
+            AnalyticsService.shared.trackError("launch_tidy", error: error)
+        }
+        SupabaseService.shared.start(container: container)
+        NotificationService.shared.start(container: container) {
+            SupabaseService.shared.scheduleSync()
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .onAppear {
-                    DataSeeder.seedDefaultCategoriesIfNeeded(
-                        modelContext: modelContainer.mainContext
-                    )
+            Group {
+                switch store.state {
+                case .ready(let container): ContentView().modelContainer(container)
+                case .failed: RecoveryView(store: store)
                 }
-                .task {
-                    await SupabaseService.shared.restoreSession()
-                    // Re-register every launch so rotated APNs tokens replace the
-                    // stale row in user_devices.
-                    await AppDelegate.registerForPushIfAuthorized()
-                }
+            }
+            #if DEBUG
+            .preferredColorScheme(DemoMode.current?.isDark == true ? .dark : nil)
+            #endif
         }
-        .modelContainer(modelContainer)
+        .commands { HomeCommands() }
         .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background { LiveActivityManager.shared.appDidEnterBackground() }
             if newPhase == .active {
-                SupabaseService.shared.syncOnForeground(
-                    modelContext: modelContainer.mainContext
-                )
+                LiveActivityManager.shared.appDidBecomeActive()
+                // The widget may have logged something while the app was away.
+                NotificationCenter.default.post(name: .localDataDidChange, object: nil)
+                SupabaseService.shared.syncNow()
             }
         }
     }

@@ -21,13 +21,14 @@ object WidgetItems {
      */
     fun overdueScore(item: TrackerItem, now: Long): Double {
         // No interval means the tracker opted out of reminders; sort it last.
-        if (item.reminderIntervalDays <= 0) return -1.0
+        val intervalDays = item.reminderIntervalDays ?: return -1.0
+        if (intervalDays <= 0) return -1.0
 
         // Never logged: nothing is more overdue than something never done.
         val lastCompletedAt = item.lastCompletedAt ?: return Double.MAX_VALUE
 
         val elapsed = (now - lastCompletedAt).toDouble()
-        return elapsed / (item.reminderIntervalDays * MILLIS_PER_DAY)
+        return elapsed / (intervalDays * MILLIS_PER_DAY)
     }
 
     /**
@@ -38,7 +39,7 @@ object WidgetItems {
     fun topOverdue(
         items: List<TrackerItem>,
         count: Int,
-        now: Long = System.currentTimeMillis()
+        now: Long = AppClock.now()
     ): List<TrackerItem> {
         if (count <= 0) return emptyList()
 

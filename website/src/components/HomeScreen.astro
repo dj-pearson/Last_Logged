@@ -1,0 +1,325 @@
+---
+/**
+ * The app's Home screen, rendered in HTML from the layout in HomeView.swift.
+ * The log and undo buttons work, because logging is the thing worth trying.
+ */
+import '../styles/app-ui.css';
+import { byUrgency, dueText, status } from '../data/demo';
+import Icon from './Icon.astro';
+import StatusText from './StatusText.astro';
+
+const due = byUrgency.filter((tracker) => status(tracker) === 'over').length;
+---
+
+<div class="app-ui home-screen" role="group" aria-label="Interactive example of the Home screen">
+  <div class="statusbar" aria-hidden="true">
+    <span>9:41</span>
+    <span class="signal"><Icon name="cell-signal-full" /><Icon name="wifi-high" weight="bold" /><Icon name="battery-full" /></span>
+  </div>
+  <div class="toolbar" aria-hidden="true">
+    <span><Icon name="gear" weight="regular" /></span>
+    <span><Icon name="funnel-simple" weight="bold" /><Icon name="plus" weight="bold" /></span>
+  </div>
+  <p class="title">Last Logged</p>
+  <p class="count">{due} {due === 1 ? 'tracker is' : 'trackers are'} due</p>
+
+  <ul role="list">
+    {byUrgency.map((tracker) => (
+      <li data-tracker>
+        <span class:list={['tile', tracker.category.split(' ')[0].toLowerCase()]}><Icon name={tracker.icon} /></span>
+        <div class="text">
+          <span class="name">{tracker.name}</span>
+          <span class="details" data-details>
+            <StatusText status={status(tracker)} text={dueText(tracker)} />
+            <span class="elapsed">{tracker.elapsed}</span>
+          </span>
+        </div>
+        <template data-logged>
+          <StatusText status="ok" text={dueText({ days: 0, every: tracker.every })} />
+          <span class="elapsed">Just now</span>
+        </template>
+        <button type="button" aria-label={`Log ${tracker.name}`}><Icon name="check-circle" weight="regular" /></button>
+        <Icon name="caret-right" weight="bold" class="disclosure" />
+      </li>
+    ))}
+  </ul>
+
+  <div class="search" aria-hidden="true"><Icon name="magnifying-glass" weight="bold" />Search trackers</div>
+  <div class="toast" hidden data-toast>
+    <span data-message></span>
+    <button type="button">Undo</button>
+  </div>
+  <p class="visually-hidden" role="status" data-announce></p>
+</div>
+
+<style>
+  .home-screen {
+    position: absolute;
+    inset: 0;
+    background: var(--app-bg);
+  }
+
+  .statusbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.85rem 1.6rem 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .signal {
+    display: inline-flex;
+    gap: 0.25rem;
+    font-size: 1rem;
+  }
+
+  .toolbar span {
+    display: flex;
+    gap: 1rem;
+  }
+
+  .toolbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 1rem 1.1rem 0;
+    font-size: 1.35rem;
+    color: var(--app-accent);
+  }
+
+  .title {
+    padding: 0.5rem 1.1rem 0;
+    font-size: 1.875rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .count {
+    padding: 0.35rem 1.1rem 0.7rem;
+    font-size: 0.875rem;
+    color: var(--app-label-2);
+  }
+
+  ul {
+    margin-inline: 0.9rem;
+    border-radius: 1.25rem;
+    background: var(--app-card);
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-height: 4.1rem;
+    padding: 0.5rem 0.7rem 0.5rem 0.8rem;
+  }
+
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.6rem;
+    font-size: 1.2rem;
+  }
+
+  .home {
+    color: #2b69a5;
+    background: #dcebf9;
+  }
+  .car {
+    color: #8f5600;
+    background: #fdecd2;
+  }
+  .personal {
+    color: #7d3f98;
+    background: #f1e3f7;
+  }
+  .pet {
+    color: #0b7461;
+    background: #d5f1eb;
+  }
+
+  .text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.5rem;
+    margin-top: 0.1rem;
+  }
+
+  .elapsed {
+    font-size: 0.8125rem;
+    color: var(--app-label-2);
+  }
+
+  li + li {
+    border-top: 1px solid var(--app-line);
+  }
+
+  li :global(.disclosure) {
+    font-size: 0.75rem;
+    color: var(--app-label-2);
+    opacity: 0.7;
+  }
+
+  .name {
+    display: block;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  li button {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    /* A full-size target whose empty edges don't squeeze the name. */
+    margin-inline: -0.5rem;
+    font-size: 1.6rem;
+    color: var(--app-accent);
+    transition: transform 160ms ease-out;
+  }
+
+  li button:active {
+    transform: scale(0.86);
+  }
+
+  .home-screen :focus-visible {
+    outline-color: var(--app-accent);
+    outline-offset: -3px;
+    border-radius: 0.5rem;
+  }
+
+  .search {
+    position: absolute;
+    inset: auto 1.1rem 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding-inline: 1rem;
+    border-radius: 2rem;
+    background: var(--app-card);
+    color: var(--app-label-2);
+  }
+
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 4.6rem;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.4rem 0.15rem 1rem;
+    border-radius: 0.75rem;
+    background: var(--app-label);
+    color: var(--app-bg);
+    white-space: nowrap;
+    translate: -50% 0;
+    animation: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .toast[hidden] {
+    display: none;
+  }
+
+  .toast button {
+    min-height: 2.5rem;
+    padding-inline: 0.7rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .home-screen .toast :focus-visible {
+    outline-color: var(--app-bg);
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: -50% 1rem;
+    }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .home {
+      color: #7db4ec;
+      background: #1d2f42;
+    }
+    .car {
+      color: #f5b041;
+      background: #3a2c14;
+    }
+    .personal {
+      color: #cf9be2;
+      background: #35233d;
+    }
+    .pet {
+      color: #4fd0b8;
+      background: #15352f;
+    }
+  }
+</style>
+
+<script>
+  const screen = document.querySelector<HTMLElement>('.home-screen');
+  const toast = screen?.querySelector<HTMLElement>('[data-toast]');
+  const message = toast?.querySelector<HTMLElement>('[data-message]');
+  const announce = screen?.querySelector<HTMLElement>('[data-announce]');
+
+  if (screen && toast && message && announce) {
+    let undo: (() => void) | null = null;
+    let timer = 0;
+
+    const hide = () => {
+      window.clearTimeout(timer);
+      toast.hidden = true;
+      undo = null;
+    };
+
+    screen.querySelectorAll<HTMLElement>('[data-tracker]').forEach((row) => {
+      const details = row.querySelector<HTMLElement>('[data-details]')!;
+      const logged = row.querySelector<HTMLTemplateElement>('[data-logged]')!;
+      const name = row.querySelector<HTMLElement>('.name')!.textContent;
+      const button = row.querySelector('button')!;
+      button.addEventListener('click', () => {
+        const before = [...details.childNodes];
+        details.replaceChildren(logged.content.cloneNode(true));
+        message.textContent = `Logged ${name}`;
+        announce.textContent = `Logged ${name}`;
+        hide();
+        undo = () => {
+          details.replaceChildren(...before);
+          announce.textContent = 'Log undone';
+          button.focus({ preventScroll: true });
+        };
+        toast.hidden = false;
+        // The app gives four seconds to undo.
+        timer = window.setTimeout(hide, 4000);
+      });
+    });
+
+    toast.querySelector('button')!.addEventListener('click', () => {
+      undo?.();
+      hide();
+    });
+    // Leave the toast up while someone is on it.
+    toast.addEventListener('focusin', () => window.clearTimeout(timer));
+    toast.addEventListener('focusout', () => (timer = window.setTimeout(hide, 4000)));
+  }
+</script>

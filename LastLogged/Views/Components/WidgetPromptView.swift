@@ -2,82 +2,59 @@ import SwiftUI
 
 struct WidgetPromptView: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("widgetPromptDismissed") private var widgetPromptDismissed = false
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-
-            Image(systemName: "square.grid.2x2.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.accent)
-
-            Text("Add the Widget")
-                .font(.title2)
-                .fontWeight(.bold)
-
-            Text("See your most overdue items and log completions right from your home screen — no need to open the app.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(spacing: 24) {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 56))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                    .padding(.top, 48)
+                VStack(spacing: 8) {
+                    Text("Add the Widget")
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("See what's due and log it from your Home Screen.")
+                        .foregroundStyle(.secondary)
+                }
                 .multilineTextAlignment(.center)
-                .padding(.horizontal)
-
-            instructionsCard
-
-            Spacer()
-
-            Button {
-                widgetPromptDismissed = true
-                dismiss()
-            } label: {
-                Text("Got It!")
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
+                WidgetSteps()
             }
-            .buttonStyle(.borderedProminent)
-            .accessibilityHint("Dismiss this prompt")
-
-            Button {
-                widgetPromptDismissed = true
-                dismiss()
-            } label: {
-                Text("Maybe Later")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(minHeight: 44)
-
-            Spacer().frame(height: 8)
+            .padding(.horizontal, 24)
         }
-        .padding()
+        .safeAreaInset(edge: .bottom) {
+            Button { dismiss() } label: { Text("Got It").frame(maxWidth: .infinity) }
+                .buttonStyle(.primary)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
+                .background(.background)
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// How to add a widget. Also the last page of onboarding.
+struct WidgetSteps: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            row(1, "Touch and hold an empty spot on your Home Screen")
+            row(2, "Tap Edit, then Add Widget")
+            row(3, "Search for Last Logged")
+            row(4, "Pick a size and tap Add Widget")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var instructionsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            instructionRow(step: "1", text: "Long-press your home screen")
-            instructionRow(step: "2", text: "Tap the + button in the top corner")
-            instructionRow(step: "3", text: "Search for \"Last Logged\"")
-            instructionRow(step: "4", text: "Choose a widget size and tap Add")
-        }
-        .padding()
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func instructionRow(step: String, text: String) -> some View {
-        HStack(spacing: 12) {
-            Text(step)
-                .font(.caption.bold())
-                .frame(width: 24, height: 24)
-                .background(Color.accentColor)
-                .foregroundStyle(.white)
-                .clipShape(Circle())
-                .accessibilityHidden(true)
+    private func row(_ step: Int, _ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(step, format: .number)
+                .font(.headline)
+                .foregroundStyle(Color.accentColor)
+                .frame(minWidth: 24)
             Text(text)
-                .font(.subheadline)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Step \(step): \(text)")
     }
 }
 

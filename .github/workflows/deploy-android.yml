@@ -1,5 +1,9 @@
 name: Deploy Android App
 
+# A tag (vX.Y.Z) builds, signs and uploads to the Play internal track.
+# Run it by hand to choose another track, or with dry_run to get a build
+# without uploading. Only a dry run may go ahead with secrets missing.
+
 on:
   push:
     tags:
@@ -7,36 +11,99 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version override (e.g. 1.2.0). Leave empty for auto-increment.'
+        description: 'versionName, X.Y.Z. Empty: next patch after the newest tag.'
         required: false
         type: string
       version_code:
-        description: 'versionCode override. Leave empty to use the run number.'
+        description: 'versionCode, an integer. Empty: the run number.'
         required: false
         type: string
       track:
         description: 'Play Console track'
         required: true
-        default: 'internal'
+        default: internal
         type: choice
         options:
           - internal
           - alpha
           - beta
           - production
+      user_fraction:
+        description: 'Production only: share of users who get it, above 0 up to 1.'
+        required: false
+        default: '0.1'
+        type: string
+      dry_run:
+        description: 'Build only. Never uploads, and may be unsigned.'
+        required: true
+        default: false
+        type: boolean
 
+# One release at a time across all refs: two uploads race for the same track.
 concurrency:
-  group: android-deploy-${{ github.ref }}
+  group: android-deploy
   cancel-in-progress: false
 
-env:
-  PACKAGE_NAME: com.pearsonmedia.lastlogged
+permissions:
+  contents: read
 
 jobs:
-  build-and-deploy:
-    name: Build & Deploy to ${{ github.event.inputs.track || 'internal' }}
+  prepare:
+    name: Check release parameters
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to read the protection rules of the environment
+    outputs:
+      version: ${{ steps.params.outputs.version }}
+      code: ${{ steps.params.outputs.code }}
+      track: ${{ steps.params.outputs.track }}
+      status: ${{ steps.params.outputs.status }}
+      user_fraction: ${{ steps.params.outputs.user_fraction }}
+      dry_run: ${{ steps.params.outputs.dry_run }}
+      environment: ${{ steps.params.outputs.environment }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags, for the version calculation
+          persist-credentials: false
+
+      - name: Validate inputs and work out the version
+        id: params
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_TRACK: ${{ inputs.track }}
+          INPUT_USER_FRACTION: ${{ inputs.user_fraction }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: scripts/release-params.sh
+
+      # GitHub creates a missing environment on first use, without any rules.
+      # Refuse rather than publish to every user behind an approval that
+      # nobody configured.
+      - name: Require an approval rule for production
+        if: steps.params.outputs.track == 'production' && steps.params.outputs.dry_run == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ steps.params.outputs.environment }}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null || echo 0)
+          if ! [[ "$rules" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Environment '$ENVIRONMENT' has no required reviewers. Add them in Settings > Environments first."
+            exit 1
+          fi
+
+  build-and-deploy:
+    name: Build and deploy to ${{ needs.prepare.outputs.track }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ needs.prepare.outputs.environment }}
+    env:
+      DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
 
     defaults:
       run:
@@ -44,193 +111,165 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0  # Full history for version calculation
+          persist-credentials: false
+
+      - name: Check release secrets
+        id: secrets
+        working-directory: .
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_ANDROID_API_KEY }}
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          scripts/require-env.sh SUPABASE_URL SUPABASE_ANON_KEY REVENUECAT_API_KEY \
+            EDGE_FUNCTIONS_URL GOOGLE_SERVICES_JSON ANDROID_KEYSTORE_BASE64 \
+            ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD \
+            PLAY_SERVICE_ACCOUNT_JSON
 
       - name: Validate Gradle wrapper authenticity
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
+      # No dependency cache here on purpose: caches are writable by other
+      # workflows, and this job signs what it builds.
 
-      # Mirrors the iOS version calculation so both stores stay in step.
-      - name: Calculate Version
-        id: version
+      # Values that are absent in a dry run are left out, so the build falls
+      # back to its own placeholders.
+      - name: Write local.properties
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_ANDROID_API_KEY }}
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL }}
+          TELEMETRYDECK_APP_ID: ${{ secrets.TELEMETRYDECK_APP_ID }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN_ANDROID }}
         run: |
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            VERSION="${{ github.event.inputs.version }}"
-            echo "Source: manual override"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-            echo "Source: git tag"
-          else
-            LATEST_TAG=$(git tag -l 'v*' --sort=-v:refname | head -1)
-            if [ -z "$LATEST_TAG" ]; then
-              VERSION="1.0.0"
-              echo "Source: default (no tags found)"
-            else
-              LATEST="${LATEST_TAG#v}"
-              MAJOR=$(echo "$LATEST" | cut -d. -f1)
-              MINOR=$(echo "$LATEST" | cut -d. -f2)
-              PATCH=$(echo "$LATEST" | cut -d. -f3)
-              PATCH=$((PATCH + 1))
-              VERSION="${MAJOR}.${MINOR}.${PATCH}"
-              echo "Source: auto-increment from $LATEST_TAG"
-            fi
-          fi
+          printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" > local.properties
+          for key in SUPABASE_URL SUPABASE_ANON_KEY REVENUECAT_API_KEY EDGE_FUNCTIONS_URL \
+                     TELEMETRYDECK_APP_ID GOOGLE_WEB_CLIENT_ID SENTRY_DSN; do
+            if [ -n "${!key}" ]; then printf '%s=%s\n' "$key" "${!key}" >> local.properties; fi
+          done
 
-          # versionCode must increase monotonically for every Play upload.
-          if [ -n "${{ github.event.inputs.version_code }}" ]; then
-            CODE="${{ github.event.inputs.version_code }}"
-          else
-            CODE="${GITHUB_RUN_NUMBER}"
-          fi
-
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "### Version: $VERSION ($CODE)" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Seed local.properties
-        run: |
-          cp local.properties.example local.properties
-          {
-            echo "sdk.dir=${ANDROID_SDK_ROOT}"
-            echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}"
-            echo "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}"
-            echo "REVENUECAT_API_KEY=${{ secrets.REVENUECAT_ANDROID_API_KEY }}"
-            echo "TELEMETRYDECK_APP_ID=${{ secrets.TELEMETRYDECK_APP_ID }}"
-            echo "GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }}"
-            echo "SENTRY_DSN=${{ secrets.SENTRY_DSN_ANDROID }}"
-          } > local.properties
-
-      # Enables FCM. build.gradle.kts applies the Google Services plugin only
-      # when this file exists, so an absent secret still produces a valid build.
+      # build.gradle.kts applies the Google Services plugin only when this
+      # file exists, so a dry run without it still builds.
       - name: Write google-services.json
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "google-services.json written"
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           else
-            echo "::warning::GOOGLE_SERVICES_JSON is not set — the build will have no FCM support"
+            echo "::warning::GOOGLE_SERVICES_JSON is not set; this build has no push support"
           fi
 
-      # The `secrets` context is not available in a step's `if:`, so presence
-      # checks have to be turned into step outputs here.
-      - name: Decode release keystore
+      - name: Write the release keystore
         id: keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
-          if [ -n "$PLAY_SERVICE_ACCOUNT" ]; then
-            echo "has_play_account=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_play_account=false" >> "$GITHUB_OUTPUT"
-          fi
-
           if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set — building an UNSIGNED artifact only"
+            echo "::warning::No release keystore; this dry run is not signed for release"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/lastlogged-release.jks
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/lastlogged-release.jks
+          # A backslash is an escape character in a .properties file.
           {
-            echo "storeFile=app/lastlogged-release.jks"
-            echo "storePassword=${ANDROID_KEYSTORE_PASSWORD}"
-            echo "keyAlias=${ANDROID_KEY_ALIAS}"
-            echo "keyPassword=${ANDROID_KEY_PASSWORD}"
+            printf 'storeFile=app/lastlogged-release.jks\n'
+            printf 'storePassword=%s\n' "${ANDROID_KEYSTORE_PASSWORD//\\/\\\\}"
+            printf 'keyAlias=%s\n' "${ANDROID_KEY_ALIAS//\\/\\\\}"
+            printf 'keyPassword=%s\n' "${ANDROID_KEY_PASSWORD//\\/\\\\}"
           } > keystore.properties
           echo "signed=true" >> "$GITHUB_OUTPUT"
-
-      - name: Grant execute permission to gradlew
-        run: chmod +x gradlew
 
       - name: Run unit tests
         run: ./gradlew test --stacktrace
 
       - name: Build release AAB
         env:
-          VERSION_NAME: ${{ steps.version.outputs.version }}
-          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version }}
+          VERSION_CODE: ${{ needs.prepare.outputs.code }}
         run: ./gradlew bundleRelease --stacktrace
 
+      # The build must carry the upload key, not a fallback debug key.
+      - name: Verify the signature
+        if: steps.keystore.outputs.signed == 'true'
+        run: |
+          aab=app/build/outputs/bundle/release/app-release.aab
+          [[ "$(jarsigner -verify "$aab")" == *"jar verified"* ]] \
+            || { echo "::error::$aab is not signed"; exit 1; }
+          if [[ "$(keytool -printcert -jarfile "$aab")" == *"CN=Android Debug"* ]]; then
+            echo "::error::$aab is signed with the debug key"; exit 1
+          fi
+
       - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-release-aab
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
 
-      # R8 obfuscates release builds; without this file no crash report from
-      # production can be read.
-      - name: Upload ProGuard mapping
-        uses: actions/upload-artifact@v4
+      # R8 obfuscates release builds. Without this file no production crash
+      # report can be read.
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: proguard-mapping
+          name: r8-mapping
           path: android/app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90
 
       - name: Upload to Play Console
-        if: steps.keystore.outputs.signed == 'true' && steps.keystore.outputs.has_play_account == 'true'
-        uses: r0adkll/upload-google-play@v1
+        if: needs.prepare.outputs.dry_run == 'false'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.pearsonmedia.lastlogged
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          track: ${{ github.event.inputs.track || 'internal' }}
-          status: completed
+          tracks: ${{ needs.prepare.outputs.track }}
+          status: ${{ needs.prepare.outputs.status }}
+          userFraction: ${{ needs.prepare.outputs.user_fraction }}
           mappingFile: android/app/build/outputs/mapping/release/mapping.txt
 
-      - name: Explain skipped upload
-        if: steps.keystore.outputs.signed != 'true' || steps.keystore.outputs.has_play_account != 'true'
-        run: |
-          echo "### Play upload skipped" >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ steps.keystore.outputs.signed }}" != "true" ]; then
-            echo "- No release keystore (\`ANDROID_KEYSTORE_BASE64\`)" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          if [ "${{ steps.keystore.outputs.has_play_account }}" != "true" ]; then
-            echo "- No Play service account (\`PLAY_SERVICE_ACCOUNT_JSON\`)" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "The AAB is still attached to this run as the \`app-release-aab\` artifact." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Clean up secrets from the runner
+      - name: Remove secrets from the runner
         if: always()
-        run: |
-          rm -f app/lastlogged-release.jks keystore.properties local.properties app/google-services.json
+        run: rm -f app/lastlogged-release.jks keystore.properties local.properties app/google-services.json
 
       - name: Summary
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CODE: ${{ needs.prepare.outputs.code }}
+          TRACK: ${{ needs.prepare.outputs.track }}
+          FRACTION: ${{ needs.prepare.outputs.user_fraction }}
+          SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
-          echo "### Android Build Complete" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Detail | Value |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|--------|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Version | ${{ steps.version.outputs.version }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| versionCode | ${{ steps.version.outputs.code }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Track | ${{ github.event.inputs.track || 'internal' }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Signed | ${{ steps.keystore.outputs.signed }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Package | ${{ env.PACKAGE_NAME }} |" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Android $VERSION ($CODE)"
+            if [ "$DRY_RUN" = true ]; then
+              echo "Dry run: nothing was uploaded. Release signed: $SIGNED."
+            else
+              echo "Uploaded to the $TRACK track${FRACTION:+ for a $FRACTION share of users}."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

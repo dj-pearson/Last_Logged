@@ -52,6 +52,16 @@
                ReferencedContainer = "container:LastLogged.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "C50000000000000000000001"
+               BuildableName = "LastLoggedUITests.xctest"
+               BlueprintName = "LastLoggedUITests"
+               ReferencedContainer = "container:LastLogged.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
@@ -74,6 +84,9 @@
             ReferencedContainer = "container:LastLogged.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <StoreKitConfigurationFileReference
+         identifier = "../../LastLoggedTests/LastLogged.storekit">
+      </StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"

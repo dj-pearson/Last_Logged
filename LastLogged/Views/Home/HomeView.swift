@@ -1,82 +1,45 @@
-import SwiftUI
 import SwiftData
-import UIKit
+import SwiftUI
 
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: HomeViewModel?
-    @State private var showingAddTracker = false
-    @State private var showingTemplatePicker = false
-    @State private var showingPaywall = false
-    @State private var editingItem: TrackerItem?
-    @State private var itemToArchive: TrackerItem?
-    @State private var showArchiveConfirmation = false
-    @State private var toastInfo: HomeViewModel.LogUndoInfo?
-    @State private var toastDismissTask: Task<Void, Never>?
-    @State private var showingSettings = false
-    @State private var showingWidgetPrompt = false
-    @State private var quickLogItem: TrackerItem?
-    @State private var deepLinkedItem: TrackerItem?
+    @State private var sheet: HomeSheet?
+    @State private var selection: UUID?
+    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var isSearching = false
+    @State private var reminders = NotificationService.shared
+    @State private var account = SupabaseService.shared
     @State private var deepLinkRouter = DeepLinkRouter.shared
     @AppStorage("widgetPromptDismissed") private var widgetPromptDismissed = false
 
+    init(viewModel: HomeViewModel? = nil, selection: UUID? = nil) {
+        _viewModel = State(initialValue: viewModel)
+        _selection = State(initialValue: selection)
+    }
+
     var body: some View {
-        NavigationStack {
+        // Two columns on iPad, one stack on iPhone.
+        NavigationSplitView(columnVisibility: $columns) {
             Group {
                 if let viewModel {
-                    if viewModel.trackerItems.isEmpty {
-                        emptyStateView
-                    } else {
-                        trackerListView(viewModel: viewModel)
-                    }
+                    sidebar(viewModel: viewModel)
                 } else {
                     ProgressView()
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) { accountNotice }
             .navigationTitle("Last Logged")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        showingSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Settings")
-                    .accessibilityHint("Open app settings")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            if viewModel?.canCreateTracker == true {
-                                showingAddTracker = true
-                            } else {
-                                showingPaywall = true
-                            }
-                        } label: {
-                            Label("New Tracker", systemImage: "plus")
-                        }
-                        Button {
-                            if viewModel?.canCreateTracker == true {
-                                showingTemplatePicker = true
-                            } else {
-                                showingPaywall = true
-                            }
-                        } label: {
-                            Label("Add from Templates", systemImage: "list.bullet.rectangle")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("Add tracker")
-                    .accessibilityHint("Create a new tracker or add from templates")
-                }
-            }
-            // Programmatic destination for deep links. The tap-through
-            // NavigationLinks in the list stay as they are.
-            .navigationDestination(item: $deepLinkedItem) { item in
-                TrackerDetailView(item: item)
-            }
+            .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
+            .toolbar { toolbar }
+        } detail: {
+            NavigationStack { detail }
         }
+        .navigationSplitViewStyle(.balanced)
+        .focusedSceneValue(\.homeCommands, HomeCommandTarget(
+            hasSelection: viewModel?.tracker(id: selection) != nil, perform: perform
+        ))
+        .toasts(viewModel?.actions.toasts)
         .onAppear {
             if viewModel == nil {
                 viewModel = HomeViewModel(modelContext: modelContext)
@@ -86,447 +49,348 @@ struct HomeView: View {
         .onChange(of: deepLinkRouter.pendingTarget) { _, _ in
             resolvePendingDeepLink()
         }
-        .sheet(isPresented: $showingAddTracker) {
-            if let viewModel {
-                AddTrackerView(viewModel: viewModel)
-            }
+        .onChange(of: viewModel?.trackerItems.map(\.id)) {
+            // Archived, deleted here or on another device, or signed out.
+            guard let selection, let items = viewModel?.trackerItems else { return }
+            if !items.contains(where: { $0.id == selection }) { self.selection = nil }
         }
-        .sheet(item: $editingItem) { item in
-            if let viewModel {
-                AddTrackerView(viewModel: viewModel, editingItem: item)
-            }
+        .sheet(item: $sheet) { sheet in
+            if let viewModel { content(of: sheet, viewModel: viewModel) }
         }
-        .sheet(isPresented: $showingTemplatePicker) {
-            if let viewModel {
-                TemplatePickerView(viewModel: viewModel)
-            }
+        .onChange(of: sheet) { old, new in
+            // Adding a tracker is what makes reminders and the widget worth offering.
+            if new == nil, old == .newTracker || old == .templates { offerSomething() }
         }
-        .sheet(isPresented: $showingPaywall) {
-            PaywallView()
-        }
-        .sheet(isPresented: $showingSettings) {
-            SettingsView()
-        }
-        .sheet(isPresented: $showingWidgetPrompt) {
-            WidgetPromptView()
-        }
-        .sheet(item: $quickLogItem) { item in
-            if let viewModel {
-                QuickLogSheet(item: item) { completedAt, notes in
-                    let info = viewModel.logCompletion(
-                        for: item,
-                        completedAt: completedAt,
-                        notes: notes
-                    )
-                    showToast(info: info)
-                    if #available(iOS 16.1, *) {
-                        LiveActivityManager.startLogActivity(
-                            trackerName: item.name,
-                            iconName: item.iconName
-                        )
-                    }
-                }
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .confirmationDialog("Archive Tracker?", isPresented: $showArchiveConfirmation, presenting: itemToArchive) { item in
-            Button("Archive", role: .destructive) {
-                viewModel?.archiveItem(item)
-            }
-        } message: { item in
-            Text("'\(item.name)' will be hidden from your home list.")
-        }
-        .overlay(alignment: .top) {
-            if SupabaseService.shared.sessionExpired {
-                sessionExpiredBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let error = viewModel?.lastError {
-                errorBanner(error)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if toastInfo != nil {
-                toastView
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.easeInOut(duration: 0.3), value: toastInfo != nil)
-        .onChange(of: viewModel?.trackerItems.count) { oldCount, newCount in
-            if let newCount, newCount >= 3, !widgetPromptDismissed {
-                // Small delay so the add-tracker sheet dismisses first
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(0.5))
-                    showingWidgetPrompt = true
-                }
+        .onChange(of: reminders.shouldOffer, initial: true) { offerSomething() }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let viewModel, let item = viewModel.tracker(id: selection) {
+            TrackerDetailView(item: item, actions: viewModel.actions) { selection = nil }
+                .id(item.id)
+        } else {
+            ContentUnavailableView {
+                Label("No Tracker Selected", systemImage: "checkmark.circle")
+            } description: {
+                Text("Pick one from the list to see its history.")
             }
         }
     }
 
-    // MARK: - Empty State
+    // MARK: - Toolbar
 
-    private var emptyStateView: some View {
-        VStack(spacing: 20) {
-            ZStack {
-                Circle()
-                    .fill(Color.accentColor.opacity(0.15))
-                    .frame(width: 120, height: 120)
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 54, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
-            }
-            .padding(.bottom, 4)
-
-            Text("Start Tracking What Matters")
-                .font(.title2.bold())
-                .multilineTextAlignment(.center)
-
-            Text("Add your first tracker and never forget the small things again.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-
-            VStack(spacing: 10) {
-                Button {
-                    showingAddTracker = true
-                } label: {
-                    Label("Add Your First Tracker", systemImage: "plus.circle.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .accessibilityHint("Create a custom tracker")
-
-                Button {
-                    showingTemplatePicker = true
-                } label: {
-                    Label("Browse Templates", systemImage: "list.bullet.rectangle")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .accessibilityHint("Choose from pre-built tracker templates")
-            }
-            .padding(.horizontal, 40)
-            .padding(.top, 8)
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Settings", systemImage: "gearshape") { sheet = .settings }
         }
-        .padding()
-        .accessibilityElement(children: .contain)
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if let viewModel, !viewModel.trackerItems.isEmpty { arrangeMenu(viewModel: viewModel) }
+            Menu("Add Tracker", systemImage: "plus") {
+                Button("New Tracker", systemImage: "plus") { open(.newTracker) }
+                Button("Add from Templates", systemImage: "list.bullet.rectangle") { open(.templates) }
+            }
+        }
+    }
+
+    private func arrangeMenu(viewModel: HomeViewModel) -> some View {
+        @Bindable var viewModel = viewModel
+        return Menu {
+            Picker("Sort By", selection: $viewModel.sort) {
+                ForEach(HomeSort.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Show", selection: $viewModel.filter) {
+                ForEach(HomeFilter.allCases) { Text($0.title).tag($0) }
+            }
+        } label: {
+            Label(
+                "Sort and Filter",
+                systemImage: viewModel.filter == .all
+                    ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill"
+            )
+        }
+        .accessibilityValue(viewModel.filter == .all ? viewModel.sort.title : viewModel.filter.title)
+    }
+
+    /// The plan is checked before a form is filled in, not after.
+    private func open(_ form: HomeSheet) {
+        sheet = viewModel?.canCreateTracker == true ? form : .paywall
+    }
+
+    /// From the menu bar or a keyboard shortcut.
+    private func perform(_ command: HomeCommand) {
+        // A form that is open would be lost.
+        guard sheet == nil else { return }
+        switch command {
+        case .newTracker: open(.newTracker)
+        case .search: isSearching = true
+        case .settings: sheet = .settings
+        case .sync: account.syncNow()
+        case .log: withSelection { viewModel?.logCompletion(for: $0) }
+        case .logWithDetails: withSelection { sheet = .quickLog($0) }
+        case .edit: withSelection { sheet = .edit($0) }
+        }
+    }
+
+    private func withSelection(_ action: (TrackerItem) -> Void) {
+        if let item = viewModel?.tracker(id: selection) { action(item) }
+    }
+
+    // MARK: - Sheets
+
+    /// One sheet at a time: two modifiers asking at once means one is dropped.
+    private enum HomeSheet: Identifiable, Hashable {
+        case newTracker, templates, paywall, settings, account, widgetPrompt, reminderOffer
+        case edit(TrackerItem)
+        case quickLog(TrackerItem)
+
+        var id: Self { self }
+    }
+
+    @ViewBuilder
+    private func content(of sheet: HomeSheet, viewModel: HomeViewModel) -> some View {
+        switch sheet {
+        case .newTracker: AddTrackerView(viewModel: viewModel)
+        case .edit(let item): AddTrackerView(viewModel: viewModel, editingItem: item)
+        case .templates: TemplatePickerView(viewModel: viewModel)
+        case .paywall: PaywallView()
+        case .settings: SettingsView()
+        case .account: AuthView()
+        case .widgetPrompt: WidgetPromptView()
+        case .reminderOffer: ReminderOfferView()
+        case .quickLog(let item):
+            QuickLogSheet(item: item) { completedAt, notes in
+                viewModel.logCompletion(for: item, completedAt: completedAt, notes: notes) != nil
+            }
+        }
+    }
+
+    /// Each offer is made once, and never two in a row.
+    private func offerSomething() {
+        Task { @MainActor in
+            // Another sheet may still be on its way out.
+            try? await Task.sleep(for: .seconds(0.6))
+            guard sheet == nil, let viewModel else { return }
+            if reminders.shouldOffer {
+                reminders.markOffered()
+                sheet = .reminderOffer
+            } else if viewModel.trackerItems.count >= 3, !widgetPromptDismissed {
+                widgetPromptDismissed = true
+                sheet = .widgetPrompt
+            }
+        }
     }
 
     // MARK: - Deep Links
 
     /// Resolves a pending deep link against the local store. A tracker that was
-    /// deleted (or never existed — links are user-shareable) simply leaves the
-    /// user on Home rather than pushing an empty detail screen.
+    /// deleted, or never existed (links are user-shareable), simply leaves the user
+    /// on Home rather than pushing an empty detail screen.
     private func resolvePendingDeepLink() {
-        guard let target = deepLinkRouter.consume() else { return }
-
+        guard let viewModel, let target = deepLinkRouter.consume() else { return }
         switch target {
         case .home:
-            deepLinkedItem = nil
+            selection = nil
         case .trackerDetail(let id):
-            let descriptor = FetchDescriptor<TrackerItem>(
-                predicate: #Predicate { $0.id == id }
-            )
-            deepLinkedItem = try? modelContext.fetch(descriptor).first
+            sheet = nil
+            selection = viewModel.tracker(id: id)?.id
+        case .premium:
+            sheet = .paywall
         }
     }
 
-    // MARK: - Tracker List
+    // MARK: - List
 
-    private func trackerListView(viewModel: HomeViewModel) -> some View {
-        List {
-            ForEach(viewModel.itemsByCategory, id: \.category.id) { group in
+    @ViewBuilder
+    private func sidebar(viewModel: HomeViewModel) -> some View {
+        if viewModel.trackerItems.isEmpty {
+            HomeEmptyView(
+                error: viewModel.lastError,
+                onNewTracker: { open(.newTracker) },
+                onTemplates: { open(.templates) }
+            )
+        } else {
+            list(viewModel: viewModel)
+        }
+    }
+
+    private func list(viewModel: HomeViewModel) -> some View {
+        @Bindable var viewModel = viewModel
+        let sections = viewModel.sections
+        return List(selection: $selection) {
+            if let error = viewModel.lastError {
+                Section { ErrorNotice(message: error) { viewModel.lastError = nil } }
+            }
+            if let summary = viewModel.summary {
+                Section {
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                }
+            }
+            ForEach(sections) { group in
                 Section {
                     ForEach(group.items, id: \.id) { item in
-                        NavigationLink {
-                            TrackerDetailView(item: item)
-                        } label: {
-                            TrackerRowView(item: item) {
-                                logItem(item)
-                            }
-                        }
-                        .simultaneousGesture(
-                            LongPressGesture(minimumDuration: 0.4)
-                                .onEnded { _ in
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                    quickLogItem = item
-                                }
-                        )
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                itemToArchive = item
-                                showArchiveConfirmation = true
-                            } label: {
-                                Label("Archive", systemImage: "archivebox")
-                            }
-                        }
-                        .contextMenu {
-                            Button {
-                                editingItem = item
-                            } label: {
-                                Label("Edit", systemImage: "pencil")
-                            }
-                            Button(role: .destructive) {
-                                itemToArchive = item
-                                showArchiveConfirmation = true
-                            } label: {
-                                Label("Archive", systemImage: "archivebox")
-                            }
-                        }
+                        row(item, in: group, viewModel: viewModel)
                     }
+                    .onMove(perform: viewModel.canReorder
+                        ? { viewModel.move(in: group, from: $0, to: $1) } : nil)
                 } header: {
-                    Label(group.category.name, systemImage: group.category.iconName)
-                        .font(.headline)
-                        .foregroundStyle(Color(hex: group.category.colorHex) ?? .primary)
+                    if viewModel.sort == .manual { CategoryHeader(category: group.category) }
+                }
+            }
+            if !sections.isEmpty, account.isSignedIn {
+                Section {
+                } footer: {
+                    Label(account.statusText, systemImage: account.statusIcon)
+                        .font(.footnote)
+                        .frame(maxWidth: .infinity)
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .searchable(text: $viewModel.query, isPresented: $isSearching, prompt: "Search trackers")
+        .refreshable {
+            viewModel.reload()
+            await account.sync()
+        }
+        .overlay {
+            if sections.isEmpty {
+                noResults(viewModel: viewModel)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGroupedBackground))
+            }
+        }
     }
 
-    // MARK: - Log & Undo
+    private func row(_ item: TrackerItem, in group: TrackerGroup, viewModel: HomeViewModel) -> some View {
+        NavigationLink(value: item.id) {
+            TrackerRowView(
+                item: item,
+                category: viewModel.category(of: item),
+                now: viewModel.now,
+                showsCategory: viewModel.sort != .manual
+            ) { viewModel.logCompletion(for: item) }
+        }
+        .swipeActions(edge: .leading) {
+            Button("Log", systemImage: "checkmark.circle") { viewModel.logCompletion(for: item) }
+                .tint(Color.accentColor)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("Archive", systemImage: "archivebox") { viewModel.actions.archive(item) }
+                .tint(.gray)
+        }
+        .contextMenu { menu(for: item, viewModel: viewModel) }
+        .accessibilityIdentifier("tracker-row")
+        .accessibilityAction(named: "Log now") { viewModel.logCompletion(for: item) }
+        .accessibilityAction(named: "Log with date and notes") { sheet = .quickLog(item) }
+        .accessibilityAction(named: "Edit") { sheet = .edit(item) }
+        .accessibilityAction(named: "Archive") { viewModel.actions.archive(item) }
+        .accessibilityActions {
+            if let up = viewModel.moveAction(item, in: group, by: -1) { Button("Move up", action: up) }
+            if let down = viewModel.moveAction(item, in: group, by: 1) { Button("Move down", action: down) }
+        }
+    }
 
-    private func logItem(_ item: TrackerItem) {
-        guard let viewModel else { return }
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        let info = viewModel.logCompletion(for: item)
-        showToast(info: info)
+    @ViewBuilder
+    private func menu(for item: TrackerItem, viewModel: HomeViewModel) -> some View {
+        Button("Log Now", systemImage: "checkmark.circle") { viewModel.logCompletion(for: item) }
+        Button("Log with Date and Notes", systemImage: "calendar.badge.plus") { sheet = .quickLog(item) }
+        Divider()
+        Button("Edit", systemImage: "pencil") { sheet = .edit(item) }
+        Button("Archive", systemImage: "archivebox") { viewModel.actions.archive(item) }
+    }
 
-        // Start a Live Activity / Dynamic Island acknowledgement for a
-        // premium confirmation cue (iOS 16.1+, gracefully no-ops on older).
-        if #available(iOS 16.1, *) {
-            LiveActivityManager.startLogActivity(
-                trackerName: item.name,
-                iconName: item.iconName
+    @ViewBuilder
+    private func noResults(viewModel: HomeViewModel) -> some View {
+        if !viewModel.query.trimmingCharacters(in: .whitespaces).isEmpty {
+            ContentUnavailableView {
+                Label("No Results", systemImage: "magnifyingglass")
+            } description: {
+                Text("No tracker matches \u{201C}\(viewModel.query)\u{201D}.") // real quotes: this is prose
+            } actions: {
+                if viewModel.filter != .all { showAll(viewModel: viewModel) }
+            }
+        } else {
+            ContentUnavailableView {
+                Label(viewModel.filter == .overdue ? "Nothing Is Overdue" : "Nothing Is Due Soon", systemImage: "checkmark.circle")
+            } actions: {
+                showAll(viewModel: viewModel)
+            }
+        }
+    }
+
+    private func showAll(viewModel: HomeViewModel) -> some View {
+        Button("Show All Trackers") { viewModel.filter = .all }
+    }
+
+    // MARK: - Account Notice
+
+    @ViewBuilder
+    private var accountNotice: some View {
+        if account.accountConflict != nil {
+            AccountNoticeBar(
+                title: "Finish signing in",
+                message: "This device still has unsynced changes from another account.",
+                actionTitle: "Review",
+                onAction: { sheet = .account }
+            )
+        } else if account.showsExpiryNotice {
+            AccountNoticeBar(
+                title: "You've been signed out",
+                message: "Sign in again to keep backing up. Everything on this device is still here.",
+                actionTitle: "Sign In",
+                onAction: { sheet = .account },
+                onDismiss: { account.dismissExpiryNotice() }
             )
         }
     }
-
-    private func showToast(info: HomeViewModel.LogUndoInfo) {
-        toastDismissTask?.cancel()
-        withAnimation {
-            toastInfo = info
-        }
-        toastDismissTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled {
-                dismissToast()
-            }
-        }
-    }
-
-    private func dismissToast() {
-        withAnimation {
-            toastInfo = nil
-        }
-        toastDismissTask?.cancel()
-        toastDismissTask = nil
-    }
-
-    // MARK: - Error Banner
-
-    private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.white)
-                .accessibilityHidden(true)
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(.white)
-            Spacer()
-            Button {
-                viewModel?.lastError = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .foregroundStyle(.white.opacity(0.8))
-            }
-            .accessibilityLabel("Dismiss error")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.red, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(radius: 4, y: 2)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Error: \(message)")
-    }
-
-    // MARK: - Session Expired Banner
-
-    private var sessionExpiredBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.shield.fill")
-                .foregroundStyle(.white)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Session Expired")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.white)
-                Text("Please sign in again to resume syncing.")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.9))
-            }
-            Spacer()
-            Button {
-                SupabaseService.shared.clearSessionExpiredBanner()
-                showingSettings = true
-            } label: {
-                Text("Sign In")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.white.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.orange, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(radius: 4, y: 2)
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Your session has expired. Tap Sign In to re-authenticate.")
-    }
-
-    // MARK: - Toast View
-
-    private var toastView: some View {
-        HStack(spacing: 12) {
-            Text("Logged!")
-                .fontWeight(.medium)
-                .accessibilityHidden(true)
-            Button("Undo") {
-                if let toastInfo {
-                    viewModel?.undoLog(toastInfo)
-                }
-                dismissToast()
-            }
-            .fontWeight(.semibold)
-            .accessibilityLabel("Undo log")
-            .accessibilityHint("Double-tap to undo the last log entry")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(radius: 4, y: 2)
-        .padding(.bottom, 16)
-        .onAppear {
-            UIAccessibility.post(notification: .announcement, argument: "Completion logged")
-        }
-    }
 }
 
-// MARK: - Tracker Row
+// MARK: - Empty
 
-struct TrackerRowView: View {
-    let item: TrackerItem
-    let onLog: () -> Void
-    @State private var isLogging = false
-
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter
-    }()
+private struct HomeEmptyView: View {
+    let error: String?
+    let onNewTracker: () -> Void
+    let onTemplates: () -> Void
 
     var body: some View {
-        HStack {
-            Image(systemName: item.iconName)
-                .foregroundStyle(.accent)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-
-            Text(item.name)
-
-            Spacer()
-
-            Text(elapsedTimeText)
-                .foregroundStyle(urgencyColor)
-                .font(.subheadline)
-
-            Button {
-                guard !isLogging else { return }
-                isLogging = true
-                onLog()
-                // Brief visual feedback before resetting
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(400))
-                    isLogging = false
+        // Scrolls, because at large text sizes this is taller than a phone.
+        ScrollView {
+            VStack(spacing: 20) {
+                if let error {
+                    Text(error).foregroundStyle(UrgencyLevel.overdue.color)
                 }
-            } label: {
-                if isLogging {
-                    ProgressView()
-                        .font(.title2)
-                } else {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.green)
+                Image(systemName: "clock.badge.checkmark")
+                    .font(.system(size: 64))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                VStack(spacing: 8) {
+                    Text("Nothing tracked yet")
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Add something you do now and then, like changing the air filter. Log it when it's done, and you'll always know how long it's been.")
+                        .foregroundStyle(.secondary)
                 }
+                .multilineTextAlignment(.center)
+                VStack(spacing: 8) {
+                    Button(action: onNewTracker) {
+                        Text("Add a Tracker").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.primary)
+                    Button("Browse Templates", action: onTemplates).frame(minHeight: 44)
+                }
+                .frame(maxWidth: 360)
             }
-            .buttonStyle(.plain)
-            .disabled(isLogging)
-            .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel("Log \(item.name)")
-            .accessibilityHint("Double-tap to log completion now")
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 60)
         }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var elapsedTimeText: String {
-        guard let lastCompleted = item.lastCompletedAt else {
-            return "Never logged"
-        }
-        return Self.relativeFormatter.localizedString(for: lastCompleted, relativeTo: Date())
-    }
-
-    private var urgencyColor: Color {
-        guard let lastCompleted = item.lastCompletedAt else {
-            return item.reminderIntervalDays != nil ? .red : .secondary
-        }
-        guard let interval = item.reminderIntervalDays, interval > 0 else {
-            return .secondary
-        }
-        let elapsed = Date().timeIntervalSince(lastCompleted)
-        let intervalSeconds = Double(interval) * 86400
-        let ratio = elapsed / intervalSeconds
-
-        if ratio > 1.0 {
-            return .red
-        } else if ratio >= 0.75 {
-            return .yellow
-        } else {
-            return .green
-        }
-    }
-}
-
-// MARK: - Color from Hex
-
-extension Color {
-    init?(hex: String) {
-        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
-
-        guard hexSanitized.count == 6 else { return nil }
-
-        var rgb: UInt64 = 0
-        guard Scanner(string: hexSanitized).scanHexInt64(&rgb) else { return nil }
-
-        self.init(
-            red: Double((rgb & 0xFF0000) >> 16) / 255.0,
-            green: Double((rgb & 0x00FF00) >> 8) / 255.0,
-            blue: Double(rgb & 0x0000FF) / 255.0
-        )
     }
 }
 

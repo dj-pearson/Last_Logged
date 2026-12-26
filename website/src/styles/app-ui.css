@@ -1,0 +1,51 @@
+/* Colours of the app itself, used only by the HTML renderings of its screens. */
+.app-ui {
+  --app-bg: #f2f2f7;
+  --app-card: #ffffff;
+  --app-label: #111113;
+  --app-label-2: #5d5d64;
+  --app-line: #dcdce0;
+  --app-accent: #12766a;
+  --app-log: #248a3d;
+  --app-ok: #1f7040;
+  --app-soon: #855300;
+  --app-over: #c0231b;
+
+  font-family: -apple-system, 'SF Pro Text', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--app-label);
+}
+
+@media (prefers-color-scheme: dark) {
+  .app-ui {
+    --app-bg: #000000;
+    --app-card: #1c1c1e;
+    --app-label: #ffffff;
+    --app-label-2: #a8a8b0;
+    --app-line: #38383a;
+    --app-accent: #5cc9b8;
+    --app-log: #30d158;
+    --app-ok: #74cf93;
+    --app-soon: #ffd060;
+    --app-over: #ff8d84;
+  }
+}
+
+.app-ui .status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.app-ui .ok {
+  color: var(--app-ok);
+}
+.app-ui .soon {
+  color: var(--app-soon);
+}
+.app-ui .over {
+  color: var(--app-over);
+}

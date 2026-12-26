@@ -1,0 +1,17 @@
+---
+/** When a tracker is due, as the apps say it: an icon and words, with a color that repeats them. */
+import type { IconName } from '../config/icons';
+import Icon from './Icon.astro';
+
+export type Status = 'ok' | 'soon' | 'over';
+interface Props {
+  status: Status;
+  text: string;
+}
+const { status, text } = Astro.props;
+const icons: Record<Status, IconName> = { ok: 'check-circle', soon: 'clock', over: 'warning' };
+---
+
+<span class:list={['status-text', status]}>
+  <Icon name={icons[status]} weight={status === 'over' ? 'fill' : 'bold'} />{text}
+</span>

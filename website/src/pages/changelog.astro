@@ -1,0 +1,81 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Container from '../components/Container.astro';
+import { anyLaunched, notifyMailto } from '../config/site';
+import { releases } from '../data/releases';
+
+const format = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+---
+
+<BaseLayout title="Release notes: Last Logged" description="What changed in each version of Last Logged for iPhone and Android.">
+  <Container>
+    <div class="intro">
+      <h1>What&rsquo;s changed</h1>
+      <p class="lede">Every version of the iPhone and Android apps, newest first.</p>
+    </div>
+    <ol role="list">
+      {releases.map((release) => (
+        <li>
+          <div>
+            <h2>{release.version}</h2>
+            {release.date ? (
+              <time datetime={release.date.toISOString().slice(0, 10)}>{format.format(release.date)}</time>
+            ) : (
+              !anyLaunched && <p class="when">Not out yet. <a href={notifyMailto}>Ask us to email you</a></p>
+            )}
+          </div>
+          <div class="notes">{release.paragraphs.map((text) => <p>{text}</p>)}</div>
+        </li>
+      ))}
+    </ol>
+  </Container>
+</BaseLayout>
+
+<style>
+  .intro {
+    padding-block: clamp(3rem, 7vw, 5.5rem) clamp(2rem, 4vw, 3rem);
+  }
+
+  .lede {
+    margin-top: 1.25rem;
+  }
+
+  ol {
+    min-height: 36vh;
+    padding-bottom: 4rem;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: 1rem 3rem;
+    padding-block: 2.25rem;
+    border-top: 1px solid var(--line);
+  }
+
+  h2 {
+    font-variant-numeric: tabular-nums;
+  }
+
+  time,
+  .when {
+    display: block;
+    margin-top: 0.4rem;
+    color: var(--ink-2);
+  }
+
+  .notes p {
+    font-size: 1.1875rem;
+  }
+
+  .notes p + p {
+    margin-top: 0.75rem;
+  }
+
+  @media (max-width: 700px) {
+    li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

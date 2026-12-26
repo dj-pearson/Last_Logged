@@ -1,35 +1,35 @@
 import Foundation
 import SwiftData
 
-struct DataSeeder {
+enum DataSeeder {
 
-    static func seedDefaultCategoriesIfNeeded(modelContext: ModelContext) {
-        let descriptor = FetchDescriptor<TrackerCategory>()
-        let existingCount = (try? modelContext.fetchCount(descriptor)) ?? 0
-        guard existingCount == 0 else { return }
+    private static let defaults: [(name: String, iconName: String, colorHex: String)] = [
+        ("Home Maintenance", "house.fill", "#4A90D9"),
+        ("Health & Wellness", "heart.fill", "#E74C3C"),
+        ("Car Care", "car.fill", "#F39C12"),
+        ("Personal Care", "person.fill", "#9B59B6"),
+        ("Social & Family", "person.2.fill", "#2ECC71"),
+        ("Pet Care", "pawprint.fill", "#1ABC9C"),
+    ]
 
-        let categories: [(name: String, iconName: String, colorHex: String, sortOrder: Int)] = [
-            ("Home Maintenance", "house.fill", "#4A90D9"),
-            ("Health & Wellness", "heart.fill", "#E74C3C"),
-            ("Car Care", "car.fill", "#F39C12"),
-            ("Personal Care", "person.fill", "#9B59B6"),
-            ("Social & Family", "person.2.fill", "#2ECC71"),
-            ("Pet Care", "pawprint.fill", "#1ABC9C"),
-        ].enumerated().map { (index, item) in
-            (name: item.0, iconName: item.1, colorHex: item.2, sortOrder: index)
-        }
+    static func seedDefaultCategoriesIfNeeded(modelContext: ModelContext) throws {
+        guard try modelContext.fetchCount(TrackerStore.liveCategories()) == 0 else { return }
+        insertDefaultCategories(in: modelContext)
+        try modelContext.save()
+    }
 
-        for category in categories {
-            let record = TrackerCategory(
+    /// Each install makes its own ids. The first sync folds these into the
+    /// account's copies by name; see `CategoryMerge`.
+    static func insertDefaultCategories(in context: ModelContext, now: Date = Date()) {
+        for (index, category) in defaults.enumerated() {
+            context.insert(TrackerCategory(
                 name: category.name,
                 iconName: category.iconName,
                 colorHex: category.colorHex,
-                sortOrder: category.sortOrder,
-                isDefault: true
-            )
-            modelContext.insert(record)
+                sortOrder: index,
+                isDefault: true,
+                updatedAt: now
+            ))
         }
-
-        try? modelContext.save()
     }
 }

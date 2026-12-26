@@ -11,197 +11,563 @@
     <string name="app_name">Last Logged</string>
     <string name="home_title">Last Logged</string>
     <string name="settings_title">Settings</string>
-    <string name="auth_title">Sign In</string>
-    <string name="add_tracker_title">New Tracker</string>
-    <string name="edit_tracker_title">Edit Tracker</string>
-    <string name="tracker_detail_title">Tracker Detail</string>
+    <string name="add_tracker_title">New tracker</string>
+    <string name="edit_tracker_title">Edit tracker</string>
 
     <!-- Auth -->
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="signed_in_syncing">You\'re signed in. Syncing your trackers.</string>
+    <string name="google_no_account">There\'s no Google account on this phone. Add one in Android\'s settings, or use your email.</string>
+    <plurals name="resend_in">
+        <item quantity="one">Send again in %1$d second</item>
+        <item quantity="other">Send again in %1$d seconds</item>
+    </plurals>
+    <string name="auth_error_credentials">That email and password don\'t match an account.</string>
+    <string name="auth_error_not_confirmed">This email isn\'t confirmed yet. Open the link we sent you, or send it again.</string>
+    <string name="auth_error_exists">There\'s already an account with this email. Try signing in.</string>
+    <string name="auth_error_weak_password">That password is too easy to guess. Choose another.</string>
+    <string name="auth_error_rate_limit">Too many attempts. Wait a few minutes and try again.</string>
+    <string name="auth_error_network">Couldn\'t reach the server. Check your connection and try again.</string>
+    <string name="auth_error_signup_disabled">New accounts can\'t be created right now.</string>
+    <string name="auth_error_banned">This account has been suspended.</string>
     <string name="email_label">Email</string>
     <string name="password_label">Password</string>
-    <string name="sign_in">Sign In</string>
-    <string name="sign_up">Sign Up</string>
-    <string name="sign_out">Sign Out</string>
-    <string name="forgot_password">Forgot Password?</string>
-    <string name="reset_password_title">Reset Password</string>
-    <string name="send_reset_link">Send Reset Link</string>
+    <string name="sign_in">Sign in</string>
+    <string name="sign_up">Create account</string>
+    <string name="sign_out">Sign out</string>
+    <string name="forgot_password">Forgot password?</string>
+    <string name="reset_password_title">Reset password</string>
+    <string name="send_reset_link">Send reset link</string>
     <string name="google_sign_in">Sign in with Google</string>
+    <!-- %1$s is "Terms of Service" and %2$s is "Privacy Policy", both links -->
+    <string name="google_terms_notice">By continuing with Google you agree to our %1$s and %2$s.</string>
     <string name="email_invalid">Enter a valid email address</string>
-    <string name="password_requirements">Password must be 8+ characters with uppercase, lowercase, and a number</string>
-    <string name="terms_agreement">I agree to the Terms of Service and Privacy Policy</string>
+    <string name="terms_agreement">I agree to the %1$s and %2$s</string>
     <string name="terms_agreement_a11y">Agree to Terms of Service and Privacy Policy</string>
-    <string name="email_confirmation_title">Check Your Email</string>
+    <string name="email_confirmation_title">Check your email</string>
     <string name="email_confirmation_sent_to">We sent a confirmation link to</string>
     <string name="email_confirmation_check_inbox">Please check your inbox and confirm your email to sign in.</string>
-    <string name="resend_confirmation">Resend Confirmation Email</string>
-    <string name="back_to_sign_in">Back to Sign In</string>
+    <string name="resend_confirmation">Send the email again</string>
+    <string name="account_explained">An account backs up your trackers and keeps your devices in sync. The app works without one.</string>
+    <string name="reset_password_explained">Enter your email and we\'ll send you a link to choose a new password.</string>
+    <string name="back_to_sign_in">Back to sign in</string>
     <string name="reset_password_sent">Check your email for a reset link</string>
-    <string name="auth_no_account_prompt">Don\'t have an account? Sign Up</string>
-    <string name="auth_have_account_prompt">Already have an account? Sign In</string>
+    <string name="auth_no_account_prompt">New here? Create an account</string>
+    <string name="auth_have_account_prompt">Already have an account? Sign in</string>
     <string name="auth_divider_or"> or </string>
-    <!-- Prefixes an unmet password rule, e.g. "- One uppercase letter" -->
-    <string name="password_rule_bullet">- %1$s</string>
+    <!-- Above the rules a new password doesn't meet yet, one per line -->
+    <string name="password_still_needs">Your password still needs:</string>
     <plurals name="rate_limit_cooldown">
         <item quantity="one">Too many attempts. Try again in %1$d second.</item>
         <item quantity="other">Too many attempts. Try again in %1$d seconds.</item>
     </plurals>
 
     <!-- Home -->
-    <string name="empty_state_title">Start Tracking What Matters</string>
-    <string name="empty_state_message">Tap + to add your first tracker and never forget the small things again.</string>
+    <string name="overdue_filter">Due</string>
+    <string name="nothing_overdue">Nothing is due.</string>
+    <string name="log_in_future">That time hasn\'t happened yet. Pick an earlier one.</string>
+    <!-- Under a text field: used and allowed, e.g. "12 / 2000" -->
+    <string name="characters_used">%1$d / %2$d</string>
+    <string name="not_now">Not now</string>
+    <string name="empty_state_title">Start with one thing</string>
+    <string name="empty_state_message">Add the things you lose track of, like the oil change or the dentist. Log each one when you do it, and this list always knows.</string>
     <string name="empty_state_cta">Add your first tracker</string>
-    <string name="log_action">Log</string>
     <string name="undo">Undo</string>
     <string name="logged_message">Logged!</string>
     <string name="dismiss">Dismiss</string>
     <string name="archive">Archive</string>
     <string name="edit">Edit</string>
-    <string name="new_tracker">New Tracker</string>
-    <string name="add_from_templates">Add from Templates</string>
-    <string name="add_tracker_a11y">Add tracker</string>
-    <string name="quick_log_title">Log this completion</string>
-    <string name="quick_log_when">When:</string>
+    <string name="new_tracker">New tracker</string>
+    <string name="add_from_templates">Add from templates</string>
+    <string name="quick_log_when">When</string>
     <string name="quick_log_notes_label">Notes (optional)</string>
     <string name="quick_log_submit">Log completion</string>
 
     <!-- Add / Edit tracker -->
-    <string name="tracker_name_label">Tracker Name</string>
+    <string name="tracker_name_label">Name</string>
     <string name="category_label">Category</string>
-    <string name="no_category">No Category</string>
-    <string name="reminder_interval_label">Reminder Interval (days)</string>
-    <string name="save_changes">Save Changes</string>
-    <string name="create_tracker">Create Tracker</string>
+    <string name="reminder_switch">Remind me</string>
+    <string name="save_changes">Save changes</string>
     <plurals name="characters_remaining">
         <item quantity="one">%1$d character remaining</item>
         <item quantity="other">%1$d characters remaining</item>
     </plurals>
 
     <!-- Tracker detail -->
+    <string name="log_with_details">Log with a date or note</string>
+    <string name="tracker_not_found_title">This tracker isn\'t here</string>
+    <string name="tracker_not_found_body">It may have been deleted, or it belongs to another account.</string>
+    <string name="go_home">Go to your trackers</string>
+    <!-- Shown instead of a number when there isn't enough history to work it out -->
+    <string name="stat_none">None yet</string>
+    <string name="see_full_history">See full history with Premium</string>
+    <plurals name="history_hidden">
+        <item quantity="one">%1$d older entry is saved but hidden on the free plan.</item>
+        <item quantity="other">%1$d older entries are saved but hidden on the free plan.</item>
+    </plurals>
     <string name="log_now">Log now</string>
     <string name="history">History</string>
-    <string name="history_empty">No completions yet. Tap Log now to record your first one.</string>
-    <string name="last_logged_at">Last logged %1$s</string>
-    <string name="stat_streak">Streak</string>
-    <string name="stat_total_logs">Total logs</string>
-    <string name="stat_avg_interval">Avg interval</string>
-    <plurals name="reminder_every_days">
-        <item quantity="one">Reminder every %1$d day</item>
-        <item quantity="other">Reminder every %1$d days</item>
+    <string name="history_empty">No entries yet. Tap Log now to record the first one.</string>
+    <string name="stat_streak">On-time streak</string>
+    <string name="stat_streak_explained">The streak counts logs in a row that came within one and a half times the interval.</string>
+    <string name="stat_total_logs">Times logged</string>
+    <string name="stat_avg_interval">Usual gap</string>
+    <string name="no_reminder">No reminder</string>
+    <!-- The largest unit that fits exactly, so 90 days reads "Every 3 months" -->
+    <plurals name="every_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <plurals name="every_weeks">
+        <item quantity="one">Every week</item>
+        <item quantity="other">Every %1$d weeks</item>
+    </plurals>
+    <plurals name="every_months">
+        <item quantity="one">Every month</item>
+        <item quantity="other">Every %1$d months</item>
+    </plurals>
+    <plurals name="every_years">
+        <item quantity="one">Every year</item>
+        <item quantity="other">Every %1$d years</item>
     </plurals>
 
     <!-- Settings -->
+    <string name="manage_subscription_hint">Change plan, update payment or cancel</string>
+    <string name="lock_needs_screen_lock">Set a screen lock on your phone first</string>
+    <string name="biometric_lock_description">Asks for your fingerprint, face or screen lock when you open the app or have been away for 30 seconds.</string>
     <string name="account_section">Account</string>
     <string name="subscription_section">Subscription</string>
     <string name="notifications_section">Notifications</string>
-    <string name="security_section">Security</string>
     <string name="data_section">Data</string>
-    <string name="legal_section">Legal</string>
-    <string name="about_section">About</string>
-    <string name="signed_in">Signed In</string>
-    <string name="cloud_sync_enabled">Cloud sync enabled</string>
-    <string name="sign_in_prompt">Enable cloud sync across devices</string>
-    <string name="current_plan">Current Plan</string>
-    <string name="upgrade_to_premium">Upgrade to Premium</string>
-    <string name="biometric_unavailable">Not available on this device</string>
+    <string name="signed_in">Signed in</string>
+    <string name="sync_syncing">Syncing\u2026</string>
+    <string name="sync_offline">Offline. Changes are saved on this phone.</string>
+    <string name="sync_up_to_date">Everything is synced</string>
+    <string name="sync_error_no_response">Couldn\'t reach the server</string>
+    <string name="sync_error_server">Sync failed on the server\'s side</string>
+    <!-- %1$s is a relative time, e.g. "5 minutes ago" -->
+    <string name="sync_last_synced">Last synced %1$s</string>
+    <string name="sync_never">Not synced yet</string>
+    <string name="sync_now">Sync now</string>
+    <string name="retry">Retry</string>
+    <plurals name="sync_pending">
+        <item quantity="one">%1$d change waiting to upload</item>
+        <item quantity="other">%1$d changes waiting to upload</item>
+    </plurals>
+    <plurals name="sync_rejected">
+        <item quantity="one">%1$d change couldn\'t be saved to your account</item>
+        <item quantity="other">%1$d changes couldn\'t be saved to your account</item>
+    </plurals>
+    <string name="sign_out_confirm_title">Sign out?</string>
+    <string name="sign_out_confirm_body">Your trackers stay in your account. They\'re removed from this phone until you sign in again.</string>
+    <string name="sign_out_unsynced_title">Some changes aren\'t uploaded</string>
+    <plurals name="sign_out_unsynced_body">
+        <item quantity="one">%1$d change exists only on this phone. Signing out now deletes it for good. Check your connection and try again to keep it.</item>
+        <item quantity="other">%1$d changes exist only on this phone. Signing out now deletes them for good. Check your connection and try again to keep them.</item>
+    </plurals>
+    <string name="sign_out_anyway">Sign out anyway</string>
+    <plurals name="unsynced_from_previous_account">
+        <item quantity="one">%1$d change from the account you used before hasn\'t been uploaded. Sign in to that account to keep it. Signing in to a different one removes it from this phone.</item>
+        <item quantity="other">%1$d changes from the account you used before haven\'t been uploaded. Sign in to that account to keep them. Signing in to a different one removes them from this phone.</item>
+    </plurals>
+    <string name="sign_in_prompt">Back up your trackers and sync them between devices</string>
+    <string name="upgrade_to_premium">See Premium plans</string>
     <string name="success_sound">Success sound</string>
     <string name="success_sound_description">Play a subtle chime when you log a completion. Respects silent mode.</string>
+    <string name="usage_statistics">Share usage statistics</string>
+    <string name="usage_statistics_hint">Anonymous counts, such as how often a log is made. Never your trackers, notes or email address.</string>
     <string name="version">Version</string>
     <string name="version_value">%1$s (%2$d)</string>
-    <string name="delete_account">Delete Account</string>
+    <string name="delete_account">Delete account</string>
     <string name="delete_account_warning">This will permanently delete your account and all data. This cannot be undone.</string>
-    <string name="delete_account_confirm">Type DELETE to confirm:</string>
+    <string name="delete_account_subscription">This doesn\'t cancel a Google Play subscription. If you have one, cancel it in Google Play or you\'ll keep being charged.</string>
+    <string name="delete_account_subscription_elsewhere">This doesn\'t cancel your subscription. Cancel it where you bought it, or you\'ll keep being charged.</string>
+    <string name="manage_subscription">Manage in Google Play</string>
+    <string name="managed_in_app_store">Bought in the App Store</string>
+    <string name="managed_in_app_store_hint">Change or cancel it on your Apple device, under Subscriptions</string>
+    <string name="delete_error_not_available">Account deletion isn\'t available in this version of the app. Nothing was deleted.</string>
+    <string name="delete_error_session">Your session has expired. Sign out, sign in again and retry. Nothing was deleted on this phone.</string>
+    <string name="delete_error_server">The server couldn\'t delete your account. Your data on this phone is untouched. Please try again.</string>
+    <string name="delete_error_no_response">Couldn\'t reach the server. Your data on this phone is untouched. Check your connection and try again.</string>
+    <string name="delete_account_confirm">Type DELETE to confirm</string>
     <string name="delete">Delete</string>
-    <string name="export_data">Export Data</string>
+    <string name="export_data">Export data</string>
     <string name="export_share_title">Export data</string>
     <string name="export_subject">Last Logged data export</string>
-    <string name="clear_all_data">Clear All Data</string>
+    <string name="clear_all_data">Clear all data</string>
     <string name="terms_of_service">Terms of Service</string>
     <string name="privacy_policy">Privacy Policy</string>
-    <string name="biometric_lock">Require Biometric Authentication</string>
-    <string name="enable_notifications">Enable Reminders</string>
-    <string name="reminder_time">Default Reminder Time</string>
+    <string name="biometric_lock">App lock</string>
+    <string name="enable_notifications">Reminders</string>
+    <string name="reminder_time">Reminder time</string>
 
-    <!-- Paywall -->
-    <string name="paywall_title">Unlock Premium</string>
-    <string name="paywall_subtitle">Track everything, worry about nothing</string>
-    <string name="paywall_social_proof">Loved by thousands of trackers</string>
+    <string name="paywall_title">Last Logged Premium</string>
+    <plurals name="paywall_subtitle">
+        <item quantity="one">For when %1$d tracker isn\'t enough.</item>
+        <item quantity="other">For when %1$d trackers aren\'t enough.</item>
+    </plurals>
     <string name="subscribe">Subscribe</string>
-    <string name="restore_purchases">Restore Purchases</string>
-    <string name="continue_with_free">Continue with Free</string>
+    <string name="plans_unavailable">We couldn\'t load the plans from Google Play. Check your connection and try again.</string>
+    <string name="purchases_unavailable">Purchases aren\'t available right now.</string>
+    <string name="plan_unavailable">That plan is no longer available. Please try again.</string>
+    <string name="purchase_success">You\'re on Premium. Thank you!</string>
+    <string name="purchase_pending_title">Payment is still processing</string>
+    <string name="purchase_pending_body">Google Play hasn\'t confirmed your payment yet. Premium turns on by itself as soon as it does.</string>
+    <string name="restore_success">Your Premium purchase is restored.</string>
+    <string name="restore_nothing_title">Nothing to restore</string>
+    <string name="restore_nothing_body">We found no Premium purchase for this Google account. Check that you\'re using the account you bought it with.</string>
+    <string name="restore_purchases">Restore purchases</string>
+    <string name="continue_with_free">Stay on the free plan</string>
     <string name="terms_short">Terms</string>
     <string name="privacy_short">Privacy</string>
-    <string name="most_popular">MOST POPULAR</string>
-    <!-- Accessibility label for a package card, e.g. "Annual - $24.99" -->
-    <string name="package_a11y">%1$s - %2$s</string>
 
-    <!-- Cancellation -->
-    <string name="cancellation_title">Are you sure?</string>
-    <string name="cancellation_message">You\'ll lose access to premium features. Here\'s what you\'ve tracked so far:</string>
-    <string name="stat_total_events">Total Events</string>
-    <string name="stat_active_trackers">Active Trackers</string>
-    <string name="stat_tracking_since">Tracking Since</string>
-    <string name="stat_months_active">Months Active</string>
-    <string name="keep_subscription">Keep Subscription</string>
-    <string name="cancel_anyway">Cancel Anyway</string>
-    <!-- Accessibility label for a stat card, e.g. "Total Events: 128" -->
-    <string name="stat_card_a11y">%1$s: %2$s</string>
+    <string name="cancellation_title">If you cancel Premium</string>
 
     <!-- Onboarding -->
+    <plurals name="onboarding_pick_limited">
+        <item quantity="one">Pick %1$d to start with. That\'s what the free plan holds.</item>
+        <item quantity="other">Pick up to %1$d to start with. That\'s what the free plan holds.</item>
+    </plurals>
+    <string name="onboarding_pick_any">Pick any you like. You can change them later.</string>
+    <string name="onboarding_widget_add">Add the widget</string>
+    <string name="notifications_answered">All set</string>
     <string name="skip">Skip</string>
     <string name="continue_action">Continue</string>
-    <string name="get_started">Get Started</string>
+    <string name="get_started">Get started</string>
     <string name="back">Back</string>
-    <string name="onboarding_welcome_headline">When did I last…?</string>
-    <string name="onboarding_welcome_body">Track maintenance tasks, health checkups, and life events so you never forget when something was last done.</string>
+    <string name="onboarding_welcome_headline">When did I last do that?</string>
+    <string name="onboarding_welcome_body">Last Logged keeps the date of the last oil change, dentist visit or call home, and tells you when it\'s time again.</string>
     <string name="onboarding_categories_title">What do you want to track?</string>
-    <string name="onboarding_categories_subtitle">Select categories to get started with pre-built templates</string>
-    <string name="onboarding_widget_title">Add a Widget</string>
-    <string name="onboarding_widget_subtitle">See your most overdue items right on your home screen.</string>
+    <string name="onboarding_widget_title">Keep it on your home screen</string>
+    <string name="onboarding_widget_subtitle">See what\'s due next without opening the app.</string>
     <string name="onboarding_widget_steps">1. Long press your home screen\n2. Tap \"Widgets\"\n3. Find \"Last Logged\"\n4. Drag it to your home screen</string>
-    <!-- Accessibility label for a category chip, e.g. "Home Maintenance category" -->
-    <string name="category_chip_a11y">%1$s category</string>
 
-    <!-- Lock screen -->
-    <string name="locked">Locked</string>
+    <string name="locked">Last Logged is locked</string>
     <string name="unlock">Unlock</string>
 
     <!-- Widget -->
-    <string name="widget_title">Top Overdue</string>
-    <string name="widget_empty">All caught up!</string>
+    <string name="widget_premium_title">This size needs Premium</string>
+    <string name="widget_premium_body">Tap to see the plans, or make the widget smaller.</string>
+    <string name="widget_title">Due next</string>
+    <string name="widget_empty">No trackers yet. Tap to add one.</string>
+
+    <string name="widget_description">Shows what\'s due next. The small size is free, larger ones need Premium.</string>
+    <!-- An example tracker in the widget picker -->
+    <string name="widget_preview_name">Oil Change</string>
+    <string name="widget_preview_status">4 days overdue</string>
 
     <!-- Notifications -->
-    <string name="notification_reminder_title">Time to log: %1$s</string>
-    <string name="notification_overflow_title">Reminder Limit Reached</string>
-    <string name="notification_reminder_body">It\'s been a while since you last logged this.</string>
-    <plurals name="notification_overflow_body">
-        <item quantity="one">You have %1$d tracker without reminders. Open Last Logged to review.</item>
-        <item quantity="other">You have %1$d trackers without reminders. Open Last Logged to review.</item>
+    <string name="notifications_rationale_title">Get a reminder when it\'s due?</string>
+    <string name="notifications_rationale_body">Last Logged can notify you on the day a tracker is due. Android asks for your permission first.</string>
+    <string name="notifications_turn_on">Turn on reminders</string>
+    <string name="notifications_blocked_title">Notifications are blocked</string>
+    <string name="notifications_blocked_body">Reminders can\'t reach you until you allow notifications in Android\'s settings.</string>
+    <string name="notification_never_logged">You haven\'t logged this yet.</string>
+    <plurals name="notification_days_since">
+        <item quantity="one">Last logged %1$d day ago.</item>
+        <item quantity="other">Last logged %1$d days ago.</item>
     </plurals>
+    <plurals name="notification_summary">
+        <item quantity="one">%1$d tracker is due</item>
+        <item quantity="other">%1$d trackers are due</item>
+    </plurals>
+    <string name="snooze">Snooze</string>
+    <string name="channel_reminders">Tracker reminders</string>
+    <string name="channel_reminders_description">When something you track is due</string>
+    <string name="notification_reminder_title">Time to log: %1$s</string>
 
     <!-- ViewModel-surfaced messages -->
+    <string name="error_save_failed">Couldn\'t save this tracker. Please try again.</string>
     <string name="confirmation_email_sent">Confirmation email sent</string>
-    <string name="google_sign_in_failed">Google Sign-In failed. Please try again.</string>
-    <string name="error_log_failed">Failed to log completion: %1$s</string>
-    <string name="error_undo_failed">Failed to undo: %1$s</string>
-    <string name="error_archive_failed">Failed to archive: %1$s</string>
-    <string name="error_export_failed">Export failed: %1$s</string>
-    <string name="error_clear_data_failed">Clear data failed: %1$s</string>
-    <string name="error_delete_account_failed">Account deletion failed: %1$s</string>
-    <string name="error_sign_out_failed">Sign out failed: %1$s</string>
+    <string name="google_sign_in_failed">Google sign-in failed. Please try again.</string>
+    <string name="error_log_failed">Couldn\'t save that log. Please try again.</string>
+    <string name="error_undo_failed">Couldn\'t undo that. Please try again.</string>
+    <string name="error_archive_failed">Couldn\'t archive that tracker. Please try again.</string>
+    <string name="error_export_failed">Couldn\'t export your data. Please try again.</string>
+    <string name="error_clear_data_unsynced">Your account hasn\'t synced to this phone yet, so nothing was cleared. Check your connection and try again.</string>
+    <string name="error_clear_data_failed">Couldn\'t clear your data. Please try again.</string>
     <string name="biometric_too_many_attempts">Too many failed attempts. Please try again later.</string>
 
     <!-- Biometric -->
+    <string name="biometric_enable_title">Turn on app lock</string>
+    <string name="biometric_disable_title">Turn off app lock</string>
+    <string name="lock_nothing_enrolled">This phone has no screen lock to check. Set one up in Android\'s settings, then come back.</string>
+    <string name="lock_open_settings">Open security settings</string>
     <string name="biometric_prompt_title">Unlock Last Logged</string>
-    <string name="biometric_prompt_subtitle">Use your biometric credential to access the app</string>
-    <string name="biometric_prompt_cancel">Use PIN</string>
+    <string name="biometric_prompt_subtitle">Use your fingerprint, face or screen lock</string>
+
+    <!-- Paywall -->
+    <plurals name="paywall_limit_reached">
+        <item quantity="one">The free plan holds %1$d active tracker, and you\'ve used it. Archive one to make room, or go Premium for as many as you like.</item>
+        <item quantity="other">The free plan holds %1$d active trackers, and you\'ve used them all. Archive one to make room, or go Premium for as many as you like.</item>
+    </plurals>
+    <string name="benefit_trackers">Unlimited trackers</string>
+    <string name="benefit_trackers_free">Free includes %1$d.</string>
+    <string name="benefit_history">Your full history</string>
+    <plurals name="benefit_history_free">
+        <item quantity="one">Free shows the last %1$d entry for each tracker.</item>
+        <item quantity="other">Free shows the last %1$d entries for each tracker.</item>
+    </plurals>
+    <string name="benefit_widgets">Medium and large widgets</string>
+    <string name="benefit_widgets_free">Free includes the small one.</string>
+    <string name="plan_monthly">Monthly</string>
+    <string name="plan_annual">Annual</string>
+    <string name="plan_lifetime">Lifetime</string>
+    <!-- In these, %1$s is a price from Google Play, e.g. "24,99 EUR" -->
+    <string name="price_per_month">%1$s per month</string>
+    <string name="price_per_year">%1$s per year</string>
+    <string name="price_once">%1$s, paid once</string>
+    <string name="equals_per_month">Works out at %1$s a month</string>
+    <!-- %1$s is a length of time, e.g. "7 days" -->
+    <string name="trial_first">First %1$s free</string>
+    <!-- A price and how long it lasts, e.g. "0,99 EUR for 3 months" -->
+    <string name="intro_once">%1$s for %2$s</string>
+    <plurals name="intro_repeated">
+        <item quantity="one">%1$s every %2$s, %3$d time</item>
+        <item quantity="other">%1$s every %2$s, %3$d times</item>
+    </plurals>
+    <plurals name="length_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="length_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <plurals name="length_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="length_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
+    <string name="start_trial">Start free trial</string>
+    <string name="buy_lifetime">Buy lifetime access</string>
+    <string name="terms_renews">%1$s. Renews automatically until you cancel. Cancel any time in Google Play and you keep Premium until the end of the period you\'ve paid for.</string>
+    <string name="terms_trial">Free for %1$s, then %2$s. Renews automatically until you cancel. Cancel in Google Play before the trial ends and you won\'t be charged.</string>
+    <string name="terms_intro">%1$s, then %2$s. Renews automatically until you cancel. Cancel any time in Google Play.</string>
+    <string name="terms_once">One payment of %1$s. It isn\'t a subscription and never renews.</string>
+
+    <!-- Cancellation -->
+    <string name="cancellation_when">Premium lasts until the end of the period you\'ve paid for. After that:</string>
+    <plurals name="cancellation_trackers">
+        <item quantity="one">You keep your %1$d tracker and can go on logging it. The free plan holds %2$d.</item>
+        <item quantity="other">You keep all %1$d trackers and can go on logging them. You can\'t add another while you have %2$d or more.</item>
+    </plurals>
+    <plurals name="cancellation_history">
+        <item quantity="one">%1$d older history entry is hidden. It isn\'t deleted and comes back if you subscribe again.</item>
+        <item quantity="other">%1$d older history entries are hidden. They aren\'t deleted and come back if you subscribe again.</item>
+    </plurals>
+    <string name="cancellation_widget">The home screen widget goes back to its small layout.</string>
+    <string name="cancellation_row">What changes if I cancel?</string>
+
+    <!-- Templates -->
+    <string name="template_added">Already added</string>
+    <string name="templates_choose">Choose templates to add</string>
+    <plurals name="templates_add">
+        <item quantity="one">Add %1$d tracker</item>
+        <item quantity="other">Add %1$d trackers</item>
+    </plurals>
+    <string name="error_templates_failed">Couldn\'t add those. Please try again.</string>
 
     <!-- General -->
-    <string name="save">Save</string>
+    <string name="close">Close</string>
     <string name="cancel">Cancel</string>
-    <string name="confirm">Confirm</string>
     <string name="ok">OK</string>
     <string name="back_a11y">Back</string>
-    <string name="settings_a11y">Settings</string>
     <string name="error_generic">Something went wrong. Please try again.</string>
     <string name="session_expired">Your session has expired. Please sign in again.</string>
+    <!-- Elapsed time and status -->
+    <string name="never_logged">Not logged yet</string>
+    <string name="just_now">Just now</string>
+    <plurals name="minutes_ago">
+        <item quantity="one">%1$d minute ago</item>
+        <item quantity="other">%1$d minutes ago</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <plurals name="months_ago">
+        <item quantity="one">%1$d month ago</item>
+        <item quantity="other">%1$d months ago</item>
+    </plurals>
+    <plurals name="years_ago">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
+    <string name="status_first_log">Due for its first log</string>
+    <string name="status_due_today">Due today</string>
+    <string name="status_due_tomorrow">Due tomorrow</string>
+    <plurals name="status_due_in">
+        <item quantity="one">Due in %1$d day</item>
+        <item quantity="other">Due in %1$d days</item>
+    </plurals>
+    <plurals name="status_overdue">
+        <item quantity="one">%1$d day overdue</item>
+        <item quantity="other">%1$d days overdue</item>
+    </plurals>
+    <!-- TalkBack reads a row as name, elapsed time, status -->
+    <string name="row_a11y">%1$s. Last logged: %2$s. %3$s.</string>
+    <string name="row_a11y_never">%1$s. Not logged yet. %2$s.</string>
+
+    <!-- Home list -->
+    <string name="summary_nothing_due">Nothing is due</string>
+    <!-- %1$s is a tracker, %2$s its status in lower case, e.g. "Next: Haircut, due in 3 days" -->
+    <string name="summary_next">Next: %1$s, %2$s</string>
+    <string name="search_trackers">Search trackers</string>
+    <string name="close_search">Close search</string>
+    <string name="clear_search">Clear search</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_most_overdue">Most overdue</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_custom">My order</string>
+    <string name="more_options">More options</string>
+    <string name="more_actions">More actions</string>
+    <string name="more_actions_for">More actions for %1$s</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="show_all">Show all</string>
+    <string name="no_trackers_found">No tracker matches \u201C%1$s\u201D.</string>
+    <string name="no_trackers_match">No tracker matches these filters.</string>
+    <string name="log_a11y">Log %1$s now</string>
+    <plurals name="logged_milestone">
+        <item quantity="one">Logged! That makes %1$d time.</item>
+        <item quantity="other">Logged! That makes %1$d times.</item>
+    </plurals>
+    <string name="tracker_archived">%1$s archived</string>
+    <string name="load_failed_title">Your trackers didn\'t load</string>
+    <string name="load_failed_body">They\'re still saved on this phone. Try again, or restart the app.</string>
+    <string name="pick_tracker_title">Pick a tracker</string>
+    <string name="pick_tracker_body">Its history and reminders show here.</string>
+
+    <!-- Tracker form -->
+    <string name="save">Save</string>
+    <string name="tracker_name_example">Oil Change</string>
+    <string name="icon_label">Icon</string>
+    <string name="icon_from_other_device">Chosen on another device</string>
+    <string name="choose_icon">Choose an icon</string>
+    <string name="search_icons">Search icons</string>
+    <string name="no_icons_found">No icon matches \u201C%1$s\u201D.</string>
+    <string name="edit_categories">Edit categories</string>
+    <string name="reminder_every_label">Every</string>
+    <string name="unit_days">Days</string>
+    <string name="unit_weeks">Weeks</string>
+    <string name="unit_months">Months</string>
+    <string name="unit_years">Years</string>
+    <string name="reminder_interval_invalid">Enter a number that comes to 10 years or less</string>
+    <string name="discard_title">Discard your changes?</string>
+    <string name="discard_body">What you changed here hasn\'t been saved.</string>
+    <string name="discard">Discard</string>
+    <string name="keep_editing">Keep editing</string>
+
+    <!-- History -->
+    <string name="log_other_time">Date or note</string>
+    <string name="edit_entry">Edit entry</string>
+    <string name="delete_entry">Delete entry</string>
+    <string name="entry_deleted">Entry deleted</string>
+    <string name="error_delete_entry_failed">Couldn\'t delete that entry. Please try again.</string>
+    <!-- A category and a reminder, e.g. "Car Care. Every 3 months" -->
+    <string name="category_and_reminder">%1$s. %2$s</string>
+
+    <!-- Archived trackers -->
+    <string name="archived_title">Archived trackers</string>
+    <string name="archived_about">Archived trackers keep their history but send no reminders and don\'t count towards your plan.</string>
+    <string name="archived_empty_title">Nothing archived</string>
+    <string name="archived_empty_body">Archive a tracker you\'ve stopped needing. Its history stays here in case you want it back.</string>
+    <string name="archived_notice">This tracker is archived. It sends no reminders until you restore it.</string>
+    <string name="restore">Restore</string>
+    <string name="restore_a11y">Restore %1$s</string>
+    <string name="delete_a11y">Delete %1$s for good</string>
+    <string name="tracker_restored">%1$s is back in your list</string>
+    <string name="tracker_deleted">%1$s deleted</string>
+    <string name="delete_tracker_title">Delete %1$s for good?</string>
+    <string name="delete_tracker_body">Its whole history goes with it, on every device you sync. This can\'t be undone.</string>
+    <string name="error_restore_failed">Couldn\'t restore that tracker. Please try again.</string>
+    <string name="error_delete_tracker_failed">Couldn\'t delete that tracker. Please try again.</string>
+
+    <!-- Categories -->
+    <string name="categories_title">Categories</string>
+    <string name="new_category">New category</string>
+    <string name="edit_category">Edit category</string>
+    <string name="category_name_label">Category name</string>
+    <string name="category_name_taken">You already have a category with this name</string>
+    <string name="color_label">Color</string>
+    <string name="color_a11y">Color %1$d of %2$d</string>
+    <plurals name="tracker_count">
+        <item quantity="one">%1$d tracker</item>
+        <item quantity="other">%1$d trackers</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">%1$d history entry</item>
+        <item quantity="other">%1$d history entries</item>
+    </plurals>
+    <string name="delete_category_title">Delete %1$s?</string>
+    <string name="delete_category_empty">No trackers are in it.</string>
+    <plurals name="delete_category_move">
+        <item quantity="one">Its %1$d tracker keeps its history. Move it to:</item>
+        <item quantity="other">Its %1$d trackers keep their history. Move them to:</item>
+    </plurals>
+    <string name="error_category_failed">Couldn\'t save that change. Please try again.</string>
+
+    <!-- More of Settings -->
+    <string name="trackers_section">Trackers</string>
+    <string name="app_section">App</string>
+    <string name="help_section">Help and legal</string>
+    <string name="plan_free">Free plan</string>
+    <string name="plan_premium">Premium</string>
+    <string name="plan_lifetime_owned">Premium, yours for life</string>
+    <!-- %1$s is e.g. "5 trackers" -->
+    <string name="plan_free_summary">%1$s, recent history and the small widget</string>
+    <string name="notifications_system_settings">Android notification settings</string>
+    <string name="notifications_system_settings_hint">Sound, vibration and lock screen</string>
+    <string name="wallpaper_colors">Use wallpaper colors</string>
+    <string name="wallpaper_colors_hint">Match the app to your phone\'s color palette</string>
+    <string name="export_hint">Everything you\'ve logged, as a JSON file</string>
+    <string name="import_data">Import data</string>
+    <string name="import_hint">Add an export file from this app on Android or iPhone</string>
+    <string name="import_title">Import this file?</string>
+    <!-- %1$s is a number of trackers and %2$s a number of history entries, both with their noun -->
+    <string name="import_body">It holds %1$s and %2$s.</string>
+    <string name="import_keeps">Importing adds what\'s missing and never deletes. If the free plan has no room for a tracker, it goes to the archive.</string>
+    <string name="import_action">Import</string>
+    <string name="import_done">Added %1$s and %2$s.</string>
+    <string name="import_nothing_new">Everything in this file was here already.</string>
+    <plurals name="import_archived_for_room">
+        <item quantity="one">The free plan had no room for %1$d tracker, so it\'s in the archive.</item>
+        <item quantity="other">The free plan had no room for %1$d trackers, so they\'re in the archive.</item>
+    </plurals>
+    <string name="error_import_not_export">This isn\'t a Last Logged export, or it\'s damaged. Nothing was changed.</string>
+    <string name="error_import_newer">This file was made by a newer version of Last Logged. Update the app, then try again.</string>
+    <string name="error_import_unreadable">Couldn\'t open that file. Nothing was changed.</string>
+    <string name="error_import_failed">Couldn\'t import the file. Nothing was changed.</string>
+    <string name="error_import_no_picker">Your phone has no app for choosing files.</string>
+    <string name="clear_data_title">Delete all your data?</string>
+    <!-- %1$s is e.g. "12 trackers", %2$s e.g. "340 history entries" -->
+    <string name="clear_data_body">This deletes %1$s, archived ones included, with %2$s and the categories you made.</string>
+    <string name="clear_data_synced">It also deletes them from your account and your other devices.</string>
+    <string name="clear_data_local">They exist only on this phone. Once deleted, they can\'t be recovered.</string>
+    <string name="clear_data_keep">Your settings and your plan stay, and you start again with the standard categories.</string>
+    <string name="export_first">Export first</string>
+    <string name="delete_everything">Delete everything</string>
+    <string name="support_site">Help center</string>
+    <string name="contact_support">Email support</string>
+    <!-- The subject of an email to support. %1$s is the app version -->
+    <string name="support_subject">Last Logged for Android %1$s</string>
+    <string name="no_mail_app">No mail app found. Write to %1$s.</string>
+    <string name="licenses">Open source licenses</string>
+    <string name="open_font_license">SIL Open Font License 1.1</string>
+
+    <!-- Password rules -->
+    <string name="password_rule_length">At least 8 characters</string>
+    <string name="password_rule_upper">One uppercase letter</string>
+    <string name="password_rule_lower">One lowercase letter</string>
+    <string name="password_rule_digit">One number</string>
+    <string name="password_rule_max">No more than 72 characters</string>
 </resources>

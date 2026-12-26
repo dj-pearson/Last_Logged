@@ -1,97 +1,81 @@
-import SwiftUI
 import SwiftData
-import UIKit
+import SwiftUI
 
+/// A date and a note for a log: a new one, or one that is being corrected.
 struct QuickLogSheet: View {
-    let item: TrackerItem
-    var onConfirm: (_ completedAt: Date, _ notes: String?) -> Void
+    let trackerName: String
+    let iconName: String
+    let isEditing: Bool
+    /// Saves, and says whether that worked. On failure the sheet stays, with what was typed.
+    let onConfirm: (_ completedAt: Date, _ notes: String?) -> Bool
 
     @Environment(\.dismiss) private var dismiss
-    @State private var completedAt: Date = Date()
-    @State private var notes: String = ""
+    @State private var completedAt: Date
+    @State private var notes: String
+    @State private var hasFailed = false
 
-    private let notesLimit = 500
+    private let notesLimit = InputSanitizer.maxNotesLength
+
+    init(item: TrackerItem, editing log: CompletionLog? = nil, onConfirm: @escaping (Date, String?) -> Bool) {
+        trackerName = item.name
+        iconName = item.iconName
+        isEditing = log != nil
+        self.onConfirm = onConfirm
+        _completedAt = State(initialValue: log?.completedAt ?? Date())
+        _notes = State(initialValue: log?.notes ?? "")
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.iconName.isEmpty ? "checkmark.seal" : item.iconName)
-                            .font(.title2)
-                            .foregroundStyle(.tint)
-                            .frame(width: 36, height: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name)
-                                .font(.headline)
-                            Text("Every \(item.reminderIntervalDays) days")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-
-                Section("When") {
+                    Label(trackerName, systemImage: SymbolName.drawable(iconName))
+                        .font(.headline)
                     DatePicker(
-                        "Completed on",
+                        "When",
                         selection: $completedAt,
-                        in: ...Date(),
+                        in: ...max(Date(), completedAt),
                         displayedComponents: [.date, .hourAndMinute]
                     )
                 }
 
                 Section {
-                    TextField(
-                        "Notes (optional)",
-                        text: $notes,
-                        axis: .vertical
-                    )
-                    .lineLimit(3...6)
-                    .onChange(of: notes) { _, newValue in
-                        if newValue.count > notesLimit {
-                            notes = String(newValue.prefix(notesLimit))
+                    TextField("Notes", text: $notes, prompt: Text("Mileage, brand, who you called"), axis: .vertical)
+                        .lineLimit(3...8)
+                        .accessibilityIdentifier("log-notes")
+                        .onChange(of: notes) { _, newValue in
+                            if newValue.count > notesLimit { notes = String(newValue.prefix(notesLimit)) }
                         }
-                    }
                 } header: {
                     Text("Notes")
                 } footer: {
-                    if !notes.isEmpty {
-                        Text("\(notes.count)/\(notesLimit)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                    if notes.count > notesLimit - 200 {
+                        Text("\(notesLimit - notes.count) characters left")
                     }
                 }
+
+                if hasFailed {
+                    Section { ErrorNotice(message: String(localized: "error.saveFailed")) { hasFailed = false } }
+                }
             }
-            .navigationTitle("Log completion")
+            .navigationTitle(isEditing ? "Edit Entry" : "Log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Log") {
-                        UINotificationFeedbackGenerator()
-                            .notificationOccurred(.success)
-                        let trimmed = notes
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
-                        onConfirm(completedAt, trimmed.isEmpty ? nil : trimmed)
-                        dismiss()
+                    Button(isEditing ? "Save" : "Log") {
+                        if onConfirm(completedAt, notes) { dismiss() } else { hasFailed = true }
                     }
-                    .fontWeight(.semibold)
                 }
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
 #Preview {
-    let container = try! ModelContainer(
-        for: TrackerItem.self, CompletionLog.self, TrackerCategory.self,
-        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-    )
-    let item = TrackerItem(name: "Change HVAC filter", reminderIntervalDays: 90)
-    container.mainContext.insert(item)
-    return QuickLogSheet(item: item) { _, _ in }
-        .modelContainer(container)
+    QuickLogSheet(item: TrackerItem(name: "HVAC Filter", categoryId: UUID(), reminderIntervalDays: 90)) { _, _ in true }
 }

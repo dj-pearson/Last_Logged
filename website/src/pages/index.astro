@@ -1,863 +1,655 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import HeroScreenshot from '../components/HeroScreenshot.astro';
+import Container from '../components/Container.astro';
+import HomeScreen from '../components/HomeScreen.astro';
+import IntervalChart from '../components/IntervalChart.astro';
+import Phone from '../components/Phone.astro';
+import StoreButtons from '../components/StoreButtons.astro';
+import Widgets from '../components/Widgets.astro';
+import {
+  DESCRIPTION,
+  FREE_HISTORY,
+  FREE_TRACKERS,
+  PRICES,
+  SITE_NAME,
+  SITE_URL,
+  annualPerMonth,
+  annualSaving,
+  anyLaunched,
+  availability,
+  notifyMailto,
+  planRows,
+  stores,
+  usd,
+} from '../config/site';
+import { faq } from '../data/faq';
+import { categories, intervalText } from '../data/templates';
 
-const title = 'Last Logged — When Did I Last...? | Recurring Task Tracker App';
-const description =
-  'Track recurring life events with one-tap logging, smart reminders, and home screen widgets. Never forget when you last changed the HVAC filter, got a haircut, or called your parents. Free for iOS and Android.';
+const offer = (name: string, price: number, description: string) => ({
+  '@type': 'Offer',
+  name,
+  price: price.toFixed(2),
+  priceCurrency: 'USD',
+  description,
+  // Nothing can be bought until a store listing is public.
+  availability: `https://schema.org/${anyLaunched ? 'InStock' : 'OutOfStock'}`,
+});
 
-const faqItems = [
+const launchedOn = Object.values(stores).filter((store) => store.launched);
+const jsonLd = [
   {
-    question: 'What is Last Logged?',
-    answer:
-      'Last Logged is a simple app for tracking recurring life events and tasks. With one tap, you log when you did something — changed an air filter, got a haircut, visited the dentist — and the app tracks how long it has been and reminds you when it is time to do it again.',
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: SITE_NAME,
+    applicationCategory: 'LifestyleApplication',
+    operatingSystem: (launchedOn.length ? launchedOn : Object.values(stores))
+      .map((store) => (store === stores.ios ? 'iOS' : 'Android'))
+      .join(', '),
+    url: `${SITE_URL}/`,
+    description: DESCRIPTION,
+    ...(launchedOn.length ? { downloadUrl: launchedOn.map((store) => store.url) } : {}),
+    offers: [
+      offer('Free', 0, `${FREE_TRACKERS} active trackers, last ${FREE_HISTORY} history entries shown per tracker`),
+      offer('Premium monthly', PRICES.monthly, 'Unlimited trackers, full history and all widget sizes, billed monthly'),
+      offer('Premium annual', PRICES.annual, 'Unlimited trackers, full history and all widget sizes, billed yearly'),
+      offer('Premium lifetime', PRICES.lifetime, 'Unlimited trackers, full history and all widget sizes, one payment'),
+    ],
   },
   {
-    question: 'Is Last Logged free?',
-    answer:
-      'Yes! Last Logged is free to download and use with up to 5 trackers, smart reminders, and one widget style. Premium unlocks unlimited trackers, full completion history, cloud sync, and all widget styles starting at $3.99/month.',
-  },
-  {
-    question: 'What can I track with Last Logged?',
-    answer:
-      'You can track any recurring task or event: home maintenance (HVAC filters, gutter cleaning), health appointments (dentist, eye exams, haircuts), car maintenance (oil changes, tire rotations), pet care (vet visits, flea treatments), and personal tasks (calling family, date nights).',
-  },
-  {
-    question: 'Is Last Logged available on Android?',
-    answer:
-      'Yes! Last Logged is available on both iOS and Android. Both apps feature cloud sync so your data stays in sync across all your devices.',
-  },
-  {
-    question: 'Does Last Logged sync across devices?',
-    answer:
-      'Premium subscribers get cloud sync powered by Supabase. Your trackers and completion history sync automatically across your iPhone, iPad, and Android devices.',
-  },
-  {
-    question: 'How is Last Logged different from a to-do app?',
-    answer:
-      'Unlike to-do apps that focus on one-time tasks, Last Logged is built for things you do repeatedly on a schedule. It shows elapsed time since your last completion, color-coded urgency, and automatically reminds you when tasks are due again — no manual rescheduling needed.',
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map(({ question, answer }) => ({
+      '@type': 'Question',
+      name: question,
+      acceptedAnswer: { '@type': 'Answer', text: answer },
+    })),
   },
 ];
 
-const breadcrumbs = [{ name: 'Home', url: '/' }];
-
-// App Store + Play Store URLs come from env vars so they can be swapped in
-// one place once the real listings are published. Falls back to /coming-soon.
-const appStoreUrl = import.meta.env.PUBLIC_APP_STORE_URL || '/coming-soon';
-const playStoreUrl = import.meta.env.PUBLIC_PLAY_STORE_URL || '/coming-soon';
+const starters = categories.map((category) => ({ ...category, pick: category.templates[0] }));
 ---
 
-<BaseLayout
-  title={title}
-  description={description}
-  faqItems={faqItems}
-  breadcrumbs={breadcrumbs}
->
-  <!-- Header -->
-  <header class="header">
-    <div class="container">
-      <a href="/" class="logo">Last Logged</a>
-      <nav>
-        <a href="#features">Features</a>
-        <a href="/use-cases">Use Cases</a>
-        <a href="#pricing">Pricing</a>
-        <a href="#faq">FAQ</a>
-      </nav>
-    </div>
-  </header>
+<BaseLayout title={`${SITE_NAME}: when did I last\u2026?`} description={DESCRIPTION} jsonLd={jsonLd}>
+  <section class="field hero">
+    <Container>
+      <div class="hero-grid">
+        <div class="hero-text">
+          <h1>When did I last&hellip;?</h1>
+          <p class="lede">
+            Change the HVAC filter. Get a haircut. Call your parents. Last Logged keeps the date, shows how
+            long it has been, and reminds you when each one is due again.
+          </p>
+          <StoreButtons onField />
+          <p class="status">
+            {availability}
+            {!anyLaunched && <a href={notifyMailto}>Email us and we&rsquo;ll tell you when it is.</a>}
+          </p>
+        </div>
+        <div class="hero-phone">
+          <Phone
+            capture="home"
+            alt="The Last Logged home screen: a list of trackers, most urgent first, each with when it is due, the time since it was last done and a check button to log it."
+            priority
+          >
+            <HomeScreen />
+            <p slot="caption" class="try">The Home screen, rebuilt for this page. Tap a check to log one.</p>
+          </Phone>
+        </div>
+      </div>
+    </Container>
+  </section>
 
-  <!-- Hero -->
-  <section class="hero">
-    <div class="container hero-inner">
-      <div class="hero-text">
-        <h1>When did I last&hellip;?</h1>
-        <p class="hero-tagline">
-          Track recurring life events with one tap. Get smart reminders so you
-          never forget the things that matter &mdash; from HVAC filters to vet
-          visits.
-        </p>
-        <div class="hero-badges">
-          <a href={appStoreUrl} class="app-store-badge" aria-label="Download on the App Store" target="_blank" rel="noopener noreferrer">
-            <img
-              src="/app-store-badge.svg"
-              alt="Download Last Logged on the App Store"
-              width="180"
-              height="60"
+  <section id="how" class="band">
+    <Container>
+      <div class="split chart-split">
+        <div class="copy">
+          <h2>Every tracker runs on its own clock</h2>
+          <p>
+            Ninety days is a long time for a furnace filter and nothing at all for a gutter. You set
+            the interval for each thing, and the app measures from the last time you did it.
+          </p>
+          <p>
+            At three quarters of the way it says due soon. On the day it&rsquo;s due you get a reminder,
+            and after that it says overdue until you log it.
+          </p>
+        </div>
+        <div><IntervalChart /></div>
+      </div>
+    </Container>
+  </section>
+
+  <section class="band tinted">
+    <Container>
+      <div class="log-split">
+        <div class="log-intro">
+          <h2>Tap once when it&rsquo;s done</h2>
+          <p class="lede">
+            The check on each row logs it for right now, and undo is there if you caught the wrong one.
+            Did it on Saturday? Press and hold the row to pick another date or add a note.
+          </p>
+          <p class="screens-note">
+            Every entry lands in that tracker&rsquo;s history, so &ldquo;how often do I really do
+            this?&rdquo; has an answer with dates on it.
+          </p>
+        </div>
+        <div class="screens">
+          <figure>
+            <Phone
+              capture="detail-iphone"
+              alt="The HVAC Filter tracker on an iPhone: last logged 2 months ago, due in 12 days, logged 7 times with a usual gap of 92 days, and a bar chart of the days between logs."
             />
-          </a>
-          <a href={playStoreUrl} class="play-store-badge" aria-label="Get it on Google Play" target="_blank" rel="noopener noreferrer">
-            Get on Google Play
-          </a>
+            <figcaption>On iPhone: how long you really go between filters</figcaption>
+          </figure>
+          <figure>
+            <Phone
+              capture="detail-android"
+              alt="The Oil Change tracker on an Android phone: every 3 months, 4 days overdue, logged 4 times with a usual gap of 92 days, and a history with dates and notes such as 5W-30 full synthetic, 48,210 miles."
+            />
+            <figcaption>On Android: the same history, notes included</figcaption>
+          </figure>
         </div>
       </div>
-      <div class="hero-image">
-        <HeroScreenshot />
-      </div>
-    </div>
+    </Container>
   </section>
 
-  <!-- Social Proof -->
-  <section class="social-proof">
-    <div class="container social-proof-inner">
-      <p>Trusted by people who track the small things that matter</p>
-    </div>
-  </section>
-
-  <!-- Features -->
-  <section id="features" class="features">
-    <div class="container">
-      <h2>Everything you need to stay on track</h2>
-      <p class="features-subtitle">
-        Simple one-tap logging meets powerful reminders and widgets.
-      </p>
-      <div class="features-grid">
-        <div class="feature-card">
-          <div class="feature-icon" aria-hidden="true">&#x2714;&#xFE0F;</div>
-          <h3>One-Tap Logging</h3>
+  <section class="field band">
+    <Container>
+      <div class="split widget-split">
+        <Widgets />
+        <div class="copy">
+          <h2>What&rsquo;s most overdue, without opening the app</h2>
           <p>
-            Log any event with a single tap. No forms, no friction &mdash; just
-            tap and it&rsquo;s recorded with a satisfying haptic confirmation.
+            Put a widget on your home screen and it shows the trackers that need you first. On
+            iPhone it has its own check buttons, so you can log from there as well. On Android a tap
+            opens the app.
           </p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon" aria-hidden="true">&#x23F1;&#xFE0F;</div>
-          <h3>Elapsed Time Display</h3>
-          <p>
-            See exactly how long it&rsquo;s been since each task at a glance,
-            with color-coded urgency so you know what needs attention first.
-          </p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon" aria-hidden="true">&#x1F514;</div>
-          <h3>Smart Reminders</h3>
-          <p>
-            Set custom intervals and get notified when items are due. Never miss
-            an oil change, dental cleaning, or vet checkup again.
-          </p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon" aria-hidden="true">&#x1F4F1;</div>
-          <h3>Home Screen Widgets</h3>
-          <p>
-            Check your most overdue items without opening the app. Interactive
-            widgets let you log completions right from your home screen.
-          </p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon" aria-hidden="true">&#x2601;&#xFE0F;</div>
-          <h3>Cloud Sync</h3>
-          <p>
-            Keep your trackers in sync across all your devices. Works on both
-            iOS and Android with automatic syncing.
-          </p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon" aria-hidden="true">&#x1F512;</div>
-          <h3>Privacy First</h3>
-          <p>
-            Your data is encrypted and secure. Optional biometric lock keeps
-            your tracking history private, even on shared devices.
-          </p>
+          <p>With Premium, an iPhone can keep the next one on its Lock Screen too.</p>
         </div>
       </div>
-    </div>
+    </Container>
   </section>
 
-  <!-- How It Works -->
-  <section class="how-it-works">
-    <div class="container">
-      <h2>How Last Logged works</h2>
-      <div class="steps-grid">
-        <div class="step">
-          <div class="step-number" aria-hidden="true">1</div>
-          <h3>Add a tracker</h3>
+  <section class="band">
+    <Container>
+      <div class="split starter-split">
+        <div class="copy">
+          <h2>Start from a template, or don&rsquo;t</h2>
           <p>
-            Create a tracker for anything recurring &mdash; &ldquo;Changed HVAC
-            filter,&rdquo; &ldquo;Oil change,&rdquo; &ldquo;Called Mom.&rdquo;
-            Set how often you want to be reminded.
+            The app comes with starter trackers in six categories, each with an interval already
+            filled in. Change any of them, or type a name and make your own.
           </p>
+          <p><a href="/use-cases/">See every template and its interval</a></p>
         </div>
-        <div class="step">
-          <div class="step-number" aria-hidden="true">2</div>
-          <h3>Tap to log</h3>
-          <p>
-            When you complete the task, tap once to log it. The timer resets and
-            your history is recorded automatically.
-          </p>
-        </div>
-        <div class="step">
-          <div class="step-number" aria-hidden="true">3</div>
-          <h3>Get reminded</h3>
-          <p>
-            When it&rsquo;s time to do it again, you&rsquo;ll get a
-            notification. Color-coded urgency on the home screen shows
-            what&rsquo;s overdue at a glance.
-          </p>
-        </div>
+        <table>
+          <caption class="visually-hidden">One starter tracker from each category</caption>
+          <thead class="visually-hidden"><tr><th scope="col">Tracker</th><th scope="col">Suggested interval</th></tr></thead>
+          <tbody>
+            {starters.map(({ name, pick }) => (
+              <tr>
+                <th scope="row">{pick.name}<span>{name}</span></th>
+                <td>{intervalText(pick.days)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </div>
+
+      <dl class="facts">
+        <div>
+          <dt>Works offline, no account needed</dt>
+          <dd>Your trackers live on your phone. Open the app and start; there&rsquo;s nothing to sign up for.</dd>
+        </div>
+        <div>
+          <dt>Syncs when you want it to</dt>
+          <dd>Sign in and your trackers and history follow you to your other phones, on the free plan too.</dd>
+        </div>
+        <div>
+          <dt>Locks with your face or fingerprint</dt>
+          <dd>Turn on the lock in Settings if other people use your phone.</dd>
+        </div>
+        <div>
+          <dt>Your data comes with you</dt>
+          <dd>Export the lot to a file from Settings, on either plan, and import it on your next phone.</dd>
+        </div>
+      </dl>
+    </Container>
   </section>
 
-  <!-- Use Cases Preview -->
-  <section class="use-cases-preview">
-    <div class="container">
-      <h2>What people track with Last Logged</h2>
-      <div class="use-cases-grid">
-        <div class="use-case-chip">&#x1F3E0; Home Maintenance</div>
-        <div class="use-case-chip">&#x1FA7A; Health & Wellness</div>
-        <div class="use-case-chip">&#x1F697; Car Maintenance</div>
-        <div class="use-case-chip">&#x1F43E; Pet Care</div>
-        <div class="use-case-chip">&#x1F465; Social & Family</div>
-        <div class="use-case-chip">&#x1F3CB;&#xFE0F; Fitness & Habits</div>
+  <section id="pricing" class="band tinted">
+    <Container>
+      <div class="pricing-intro">
+        <h2>Five trackers free.<br />The rest with Premium.</h2>
+        <p class="lede">
+          Reminders, sync and export are in both plans. Premium is for people who track more
+          things than that, or want their whole history on screen.
+        </p>
       </div>
-      <p class="use-cases-cta">
-        <a href="/use-cases">See all use cases &rarr;</a>
-      </p>
-    </div>
-  </section>
-
-  <!-- Pricing -->
-  <section id="pricing" class="pricing">
-    <div class="container">
-      <h2>Simple, honest pricing</h2>
-      <p class="pricing-subtitle">
-        Start free with up to 5 trackers. Upgrade when you&rsquo;re ready.
-      </p>
-      <div class="pricing-grid">
-        <div class="pricing-card">
-          <h3>Free</h3>
-          <div class="price">$0</div>
-          <ul>
-            <li>Up to 5 trackers</li>
-            <li>One-tap logging</li>
-            <li>Smart reminders</li>
-            <li>1 widget style</li>
-            <li>Last 10 history entries</li>
-          </ul>
-        </div>
-        <div class="pricing-card">
-          <h3>Monthly</h3>
-          <div class="price">$3.99<span>/mo</span></div>
-          <p class="trial-badge">7-day free trial</p>
-          <ul>
-            <li>Unlimited trackers</li>
-            <li>Full completion history</li>
-            <li>All widget styles</li>
-            <li>Cloud sync</li>
-            <li>Data export</li>
-          </ul>
-        </div>
-        <div class="pricing-card featured">
-          <div class="popular-badge">Best Value</div>
-          <h3>Annual</h3>
-          <div class="price">$24.99<span>/yr</span></div>
-          <p class="trial-badge">7-day free trial &middot; Save 48%</p>
-          <ul>
-            <li>Unlimited trackers</li>
-            <li>Full completion history</li>
-            <li>All widget styles</li>
-            <li>Cloud sync</li>
-            <li>Data export</li>
-          </ul>
-        </div>
-        <div class="pricing-card">
-          <h3>Lifetime</h3>
-          <div class="price">$59.99</div>
-          <p class="trial-badge">One-time purchase</p>
-          <ul>
-            <li>Everything in Premium</li>
-            <li>All future updates</li>
-            <li>Support development</li>
-          </ul>
+      <div class="pricing">
+        <table class="plans">
+          <caption class="visually-hidden">What the free and Premium plans include</caption>
+          <thead>
+            <tr><td></td><th scope="col">Free</th><th scope="col">Premium</th></tr>
+          </thead>
+          <tbody>
+            {planRows.map((row) => (
+              <tr>
+                <th scope="row">{row.feature}</th>
+                <td>{row.free}</td>
+                <td class:list={{ better: row.free !== row.premium }}>{row.premium}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div class="prices">
+          <h3>Three ways to pay for Premium</h3>
+          <dl>
+            <div>
+              <dt>Yearly<span>{annualPerMonth} a month, {annualSaving} less than monthly</span></dt>
+              <dd>{usd(PRICES.annual)}</dd>
+            </div>
+            <div>
+              <dt>Monthly<span>Cancel in your store account</span></dt>
+              <dd>{usd(PRICES.monthly)}</dd>
+            </div>
+            <div>
+              <dt>Lifetime<span>Pay once, nothing renews</span></dt>
+              <dd>{usd(PRICES.lifetime)}</dd>
+            </div>
+          </dl>
+          <p>US list prices. The app always shows the price in your own store and currency before you pay.</p>
         </div>
       </div>
-    </div>
+    </Container>
   </section>
 
-  <!-- FAQ -->
-  <section id="faq" class="faq">
-    <div class="container">
-      <h2>Frequently asked questions</h2>
-      <div class="faq-grid">
-        {faqItems.map((item) => (
-          <details class="faq-item">
-            <summary>{item.question}</summary>
-            <p>{item.answer}</p>
-          </details>
-        ))}
+  <section id="faq" class="band">
+    <Container>
+      <div class="split faq-split">
+        <h2>Questions people ask first</h2>
+        <div>
+          {faq.map((item, index) => (
+            <details open={index === 0}>
+              <summary>{item.question}</summary>
+              <p>{item.answer}</p>
+            </details>
+          ))}
+        </div>
       </div>
-    </div>
+    </Container>
   </section>
 
-  <!-- Final CTA -->
-  <section class="final-cta">
-    <div class="container">
-      <h2>Never forget the things that matter</h2>
-      <p>Download Last Logged free and start tracking today.</p>
-      <div class="hero-badges" style="justify-content: center;">
-        <a href={appStoreUrl} class="app-store-badge" aria-label="Download on the App Store" target="_blank" rel="noopener noreferrer">
-          <img
-            src="/app-store-badge.svg"
-            alt="Download Last Logged on the App Store"
-            width="180"
-            height="60"
-          />
-        </a>
-        <a href={playStoreUrl} class="play-store-badge" aria-label="Get it on Google Play" target="_blank" rel="noopener noreferrer">
-          Get on Google Play
-        </a>
-      </div>
-    </div>
+  <section class="field closing">
+    <Container>
+      <h2>You&rsquo;ll do it again. Log it this time.</h2>
+      <StoreButtons onField />
+    </Container>
   </section>
-
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <span class="logo">Last Logged</span>
-        <p>&copy; {new Date().getFullYear()} Pearson Media LLC</p>
-      </div>
-      <nav class="footer-links">
-        <a href="/use-cases">Use Cases</a>
-        <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Service</a>
-        <a href="mailto:support@lastlogged.com">Contact</a>
-      </nav>
-    </div>
-  </footer>
 </BaseLayout>
 
 <style>
-  /* Header */
-  .header {
-    position: sticky;
-    top: 0;
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--color-border);
-    z-index: 100;
-  }
-
-  .header .container {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    max-width: var(--max-width);
-    margin: 0 auto;
-    padding: 1rem 1.5rem;
-  }
-
-  .logo {
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: var(--color-primary);
-  }
-
-  .logo:hover {
-    text-decoration: none;
-  }
-
-  .header nav {
-    display: flex;
-    gap: 1.5rem;
-  }
-
-  .header nav a {
-    color: var(--color-text-muted);
-    font-weight: 500;
-    font-size: 0.95rem;
-  }
-
-  .header nav a:hover {
-    color: var(--color-primary);
-    text-decoration: none;
-  }
-
-  /* Container */
-  .container {
-    max-width: var(--max-width);
-    margin: 0 auto;
-    padding: 0 1.5rem;
-  }
-
-  /* Hero */
   .hero {
-    padding: 5rem 0 4rem;
-    background: linear-gradient(135deg, #f0f0ff 0%, #e8faf0 100%);
+    overflow: hidden;
   }
 
-  .hero-inner {
-    display: flex;
-    align-items: center;
-    gap: 3rem;
-  }
-
-  .hero-text {
-    flex: 1;
-  }
-
-  .hero-text h1 {
-    font-size: 3rem;
-    font-weight: 800;
-    line-height: 1.15;
-    margin-bottom: 1rem;
-    color: var(--color-text);
-  }
-
-  .hero-tagline {
-    font-size: 1.25rem;
-    color: var(--color-text-muted);
-    margin-bottom: 2rem;
-    max-width: 480px;
-  }
-
-  .hero-badges {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-
-  .app-store-badge img {
-    display: block;
-  }
-
-  .play-store-badge {
-    display: inline-block;
-    padding: 0.7rem 1.5rem;
-    background: var(--color-text);
-    color: #fff !important;
-    border-radius: 0.5rem;
-    font-weight: 600;
-    font-size: 0.95rem;
-    transition: opacity 0.15s;
-  }
-
-  .play-store-badge:hover {
-    opacity: 0.85;
-    text-decoration: none;
-  }
-
-  .hero-image {
-    flex: 1;
-    display: flex;
-    justify-content: center;
-  }
-
-  /* Social Proof */
-  .social-proof {
-    padding: 1.5rem 0;
-    background: var(--color-bg-alt);
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .social-proof-inner {
-    text-align: center;
-  }
-
-  .social-proof p {
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-    font-weight: 500;
-  }
-
-  /* Features */
-  .features {
-    padding: 5rem 0;
-  }
-
-  .features h2 {
-    text-align: center;
-    font-size: 2rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
-  }
-
-  .features-subtitle {
-    text-align: center;
-    color: var(--color-text-muted);
-    margin-bottom: 3rem;
-    font-size: 1.1rem;
-  }
-
-  .features-grid {
+  .hero-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2rem;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 3rem 5rem;
+    align-items: center;
+    padding-block: clamp(3rem, 5vw, 4.5rem);
   }
 
-  .feature-card {
-    background: var(--color-bg-alt);
-    border-radius: 1rem;
-    padding: 2rem 1.5rem;
-    text-align: center;
+  h1 {
+    font-size: clamp(3.25rem, 8.6vw, 7rem);
+    line-height: 0.95;
+    letter-spacing: -0.03em;
   }
 
-  .feature-icon {
-    font-size: 2.5rem;
-    margin-bottom: 1rem;
+  .hero .lede {
+    max-width: 34ch;
+    margin-block: 1.75rem 2.25rem;
+    font-size: clamp(1.1875rem, 2vw, 1.4375rem);
+    color: var(--on-field-2);
   }
 
-  .feature-card h3 {
-    font-size: 1.15rem;
-    font-weight: 600;
-    margin-bottom: 0.5rem;
+  .status {
+    margin-top: 1.25rem;
+    max-width: 46ch;
+    color: var(--on-field-2);
   }
 
-  .feature-card p {
-    font-size: 0.95rem;
-    color: var(--color-text-muted);
-    line-height: 1.5;
-  }
-
-  /* How It Works */
-  .how-it-works {
-    padding: 5rem 0;
-    background: var(--color-bg-alt);
-  }
-
-  .how-it-works h2 {
-    text-align: center;
-    font-size: 2rem;
-    font-weight: 700;
-    margin-bottom: 3rem;
-  }
-
-  .steps-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2rem;
-  }
-
-  .step {
-    text-align: center;
-    padding: 1.5rem;
-  }
-
-  .step-number {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: var(--color-primary);
+  .status a {
     color: #fff;
-    font-weight: 700;
-    font-size: 1.25rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 1rem;
   }
 
-  .step h3 {
-    font-size: 1.15rem;
-    font-weight: 600;
-    margin-bottom: 0.5rem;
-  }
-
-  .step p {
-    font-size: 0.95rem;
-    color: var(--color-text-muted);
-    line-height: 1.6;
-  }
-
-  /* Use Cases Preview */
-  .use-cases-preview {
-    padding: 4rem 0;
-  }
-
-  .use-cases-preview h2 {
-    text-align: center;
-    font-size: 2rem;
-    font-weight: 700;
-    margin-bottom: 2rem;
-  }
-
-  .use-cases-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    justify-content: center;
-  }
-
-  .use-case-chip {
-    background: var(--color-bg-alt);
-    border: 1px solid var(--color-border);
-    border-radius: 2rem;
-    padding: 0.6rem 1.25rem;
-    font-size: 0.95rem;
-    font-weight: 500;
-    color: var(--color-text);
-  }
-
-  .use-cases-cta {
-    text-align: center;
-    margin-top: 1.5rem;
-  }
-
-  .use-cases-cta a {
-    font-weight: 600;
-    font-size: 1rem;
-  }
-
-  /* Pricing */
-  .pricing {
-    padding: 5rem 0;
-    background: var(--color-bg-alt);
-  }
-
-  .pricing h2 {
-    text-align: center;
-    font-size: 2rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
-  }
-
-  .pricing-subtitle {
-    text-align: center;
-    color: var(--color-text-muted);
-    margin-bottom: 3rem;
-    font-size: 1.1rem;
-  }
-
-  .pricing-grid {
+  .hero-phone {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 1.5rem;
+    justify-items: center;
+    gap: 1rem;
+  }
+
+  .try {
+    font-size: 0.9375rem;
+    color: var(--on-field-2);
+    text-align: center;
+  }
+
+  .band {
+    padding-block: var(--section);
+  }
+
+  .tinted {
+    background: var(--tint);
+  }
+
+  .split {
+    display: grid;
+    gap: 2.5rem 6rem;
+    align-items: center;
+  }
+
+  .chart-split,
+  .starter-split {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+
+  .widget-split {
+    grid-template-columns: minmax(0, 36rem) minmax(0, 1fr);
+    gap: 3rem 4.5rem;
+  }
+
+  .faq-split {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
     align-items: start;
   }
 
-  .pricing-card {
-    background: var(--color-bg);
-    border-radius: 1rem;
-    padding: 2rem 1.5rem;
-    border: 1px solid var(--color-border);
-    position: relative;
+  .copy h2 {
+    margin-bottom: 1.25rem;
   }
 
-  .pricing-card.featured {
-    border: 2px solid var(--color-primary);
-    box-shadow: 0 8px 30px rgba(79, 70, 229, 0.12);
+  .copy p {
+    max-width: 52ch;
+    color: var(--ink-2);
   }
 
-  .popular-badge {
-    position: absolute;
-    top: -0.75rem;
-    left: 50%;
-    transform: translateX(-50%);
-    background: var(--color-primary);
-    color: #fff;
-    font-size: 0.75rem;
-    font-weight: 600;
-    padding: 0.25rem 0.75rem;
-    border-radius: 1rem;
-    white-space: nowrap;
-  }
-
-  .pricing-card h3 {
-    font-size: 1.15rem;
-    font-weight: 600;
-    margin-bottom: 0.5rem;
-  }
-
-  .price {
-    font-size: 2.25rem;
-    font-weight: 800;
-    margin-bottom: 0.25rem;
-  }
-
-  .price span {
-    font-size: 1rem;
-    font-weight: 400;
-    color: var(--color-text-muted);
-  }
-
-  .trial-badge {
-    font-size: 0.85rem;
-    color: var(--color-accent);
-    font-weight: 500;
-    margin-bottom: 0.75rem;
-  }
-
-  .pricing-card ul {
-    list-style: none;
+  .copy p + p {
     margin-top: 1rem;
   }
 
-  .pricing-card li {
-    padding: 0.35rem 0;
-    font-size: 0.95rem;
-    color: var(--color-text-muted);
+  .field .copy p {
+    color: var(--on-field-2);
   }
 
-  .pricing-card li::before {
-    content: '\2713';
-    color: var(--color-accent);
-    font-weight: 700;
-    margin-right: 0.5rem;
+  .log-split {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 3rem 5rem;
+    align-items: center;
   }
 
-  /* FAQ */
-  .faq {
-    padding: 5rem 0;
+  .log-intro .lede {
+    margin-top: 1rem;
   }
 
-  .faq h2 {
+  .screens {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 20rem));
+    gap: 2.5rem 2rem;
+    justify-content: end;
+  }
+
+  .screens figcaption {
+    max-width: 30ch;
+    margin: 0.9rem auto 0;
     text-align: center;
-    font-size: 2rem;
-    font-weight: 700;
-    margin-bottom: 2.5rem;
+    color: var(--ink-2);
   }
 
-  .faq-grid {
-    max-width: 720px;
-    margin: 0 auto;
+  .screens-note {
+    margin-top: 2.25rem;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    line-height: 1.3;
+    max-width: 26ch;
   }
 
-  .faq-item {
-    border-bottom: 1px solid var(--color-border);
-    padding: 1.25rem 0;
+  table {
+    width: 100%;
+    border-collapse: collapse;
   }
 
-  .faq-item summary {
-    font-size: 1.05rem;
+  .starter-split tbody tr {
+    border-top: 1px solid var(--line);
+  }
+
+  .starter-split tbody tr:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .starter-split th {
+    padding-block: 0.85rem;
+    text-align: left;
+    font-family: var(--font-display);
+    font-size: 1.25rem;
     font-weight: 600;
+  }
+
+  .starter-split th span {
+    margin-left: 0.75rem;
+    font-family: var(--font-text);
+    font-size: 0.9375rem;
+    font-weight: 400;
+    color: var(--ink-2);
+  }
+
+  .starter-split td {
+    text-align: right;
+    white-space: nowrap;
+    color: var(--ink-2);
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.25rem 6rem;
+    margin-top: clamp(4rem, 7vw, 6rem);
+  }
+
+  dt {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .facts dd {
+    margin-top: 0.35rem;
+    max-width: 48ch;
+    color: var(--ink-2);
+  }
+
+  .pricing-intro {
+    max-width: 44rem;
+  }
+
+  .pricing-intro .lede {
+    margin-top: 1rem;
+  }
+
+  .pricing {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 3rem 4rem;
+    align-items: start;
+    margin-top: 3rem;
+  }
+
+  .plans th,
+  .plans td {
+    padding: 0.95rem 1rem 0.95rem 0;
+    text-align: left;
+    font-weight: 400;
+    vertical-align: baseline;
+  }
+
+  .plans thead th {
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    font-weight: 700;
+  }
+
+  .plans tbody tr {
+    border-top: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  }
+
+  .plans .better {
+    font-weight: 700;
+    color: var(--teal-text);
+  }
+
+  .prices {
+    padding: 1.75rem;
+    border-radius: 1rem;
+    background: var(--surface);
+  }
+
+  .prices dl {
+    margin-block: 1rem 1.25rem;
+  }
+
+  .prices dl > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.95rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .prices dt span {
+    display: block;
+    margin-top: 0.1rem;
+    font-family: var(--font-text);
+    font-size: 0.9375rem;
+    font-weight: 400;
+    color: var(--ink-2);
+  }
+
+  .prices dd {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prices p {
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+  }
+
+  details {
+    border-top: 1px solid var(--line);
+  }
+
+  details:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+
+  summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding-block: 1.1rem;
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
     cursor: pointer;
     list-style: none;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
   }
 
-  .faq-item summary::after {
-    content: '+';
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: '+' / '';
+    font-weight: 400;
     font-size: 1.5rem;
-    font-weight: 300;
-    color: var(--color-text-muted);
-    transition: transform 0.2s;
+    line-height: 1;
+    color: var(--teal-text);
   }
 
-  .faq-item[open] summary::after {
-    transform: rotate(45deg);
+  details[open] summary::after {
+    content: '\2212' / '';
   }
 
-  .faq-item p {
-    margin-top: 0.75rem;
-    font-size: 0.95rem;
-    color: var(--color-text-muted);
-    line-height: 1.7;
+  summary:hover {
+    color: var(--teal-text);
   }
 
-  /* Final CTA */
-  .final-cta {
-    padding: 5rem 0;
-    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
-    text-align: center;
-    color: #fff;
+  details p {
+    padding-bottom: 1.4rem;
+    color: var(--ink-2);
   }
 
-  .final-cta h2 {
-    font-size: 2rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
+  .closing {
+    padding-block: clamp(4rem, 8vw, 6.5rem);
   }
 
-  .final-cta p {
-    font-size: 1.1rem;
-    opacity: 0.9;
+  .closing h2 {
+    max-width: 16ch;
     margin-bottom: 2rem;
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    line-height: 1;
+    letter-spacing: -0.025em;
   }
 
-  .final-cta .play-store-badge {
-    background: rgba(255, 255, 255, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.4);
-  }
-
-  /* Footer */
-  .footer {
-    padding: 2.5rem 0;
-    border-top: 1px solid var(--color-border);
-  }
-
-  .footer-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .footer-brand p {
-    font-size: 0.85rem;
-    color: var(--color-text-muted);
-    margin-top: 0.25rem;
-  }
-
-  .footer-links {
-    display: flex;
-    gap: 1.5rem;
-  }
-
-  .footer-links a {
-    color: var(--color-text-muted);
-    font-size: 0.9rem;
-  }
-
-  .footer-links a:hover {
-    color: var(--color-primary);
-  }
-
-  /* Responsive */
-  @media (max-width: 768px) {
-    .hero-inner {
-      flex-direction: column;
-      text-align: center;
+  @media (max-width: 1080px) {
+    .widget-split {
+      grid-template-columns: minmax(0, 1fr);
     }
-
-    .hero-text h1 {
-      font-size: 2.25rem;
+    .widget-split .copy {
+      order: -1;
     }
+  }
 
-    .hero-tagline {
-      margin-left: auto;
-      margin-right: auto;
+  @media (max-width: 860px) {
+    .hero-grid,
+    .log-split,
+    .chart-split,
+    .starter-split,
+    .faq-split,
+    .pricing {
+      grid-template-columns: minmax(0, 1fr);
     }
-
-    .hero-badges {
+    .screens {
       justify-content: center;
     }
-
-    .features-grid {
-      grid-template-columns: repeat(2, 1fr);
+    .facts {
+      grid-template-columns: minmax(0, 1fr);
     }
+  }
 
-    .steps-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .pricing-grid {
-      grid-template-columns: 1fr 1fr;
-    }
-
-    .footer-inner {
-      flex-direction: column;
-      gap: 1rem;
-      text-align: center;
+  @media (max-width: 560px) {
+    .screens {
+      grid-template-columns: minmax(0, 20rem);
     }
   }
 
   @media (max-width: 480px) {
-    .hero {
-      padding: 3rem 0 2.5rem;
+    .starter-split th span {
+      display: block;
+      margin-left: 0;
     }
-
-    .hero-text h1 {
-      font-size: 1.85rem;
+    .prices {
+      padding: 1.35rem;
     }
-
-    .features-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .pricing-grid {
-      grid-template-columns: 1fr;
+    .plans th,
+    .plans td {
+      padding-right: 0.6rem;
+      font-size: 1rem;
     }
   }
 </style>

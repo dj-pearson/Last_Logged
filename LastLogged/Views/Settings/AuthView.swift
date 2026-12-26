@@ -3,15 +3,25 @@ import SwiftData
 import AuthenticationServices
 
 struct AuthView: View {
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    /// Follows the text size, within the range Apple allows for its button.
+    @ScaledMetric(relativeTo: .body) private var buttonHeight = 50.0
     @State private var viewModel: AuthViewModel?
+    @State private var account = SupabaseService.shared
+    @State private var isResolvingConflict = false
+
+    init(viewModel: AuthViewModel? = nil) {
+        _viewModel = State(initialValue: viewModel)
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if let viewModel {
-                    if viewModel.isSignedIn {
+                    if let conflict = account.accountConflict {
+                        conflictView(conflict)
+                    } else if viewModel.isSignedIn {
                         signedInView(viewModel: viewModel)
                     } else {
                         signInView(viewModel: viewModel)
@@ -30,7 +40,7 @@ struct AuthView: View {
         }
         .onAppear {
             if viewModel == nil {
-                viewModel = AuthViewModel(modelContext: modelContext)
+                viewModel = AuthViewModel()
             }
         }
     }
@@ -43,7 +53,7 @@ struct AuthView: View {
                 HStack {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.largeTitle)
-                        .foregroundStyle(.accent)
+                        .foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading) {
                         Text("Signed In")
                             .font(.headline)
@@ -57,27 +67,45 @@ struct AuthView: View {
             }
 
             Section {
-                Text("Your data is being synced to the cloud. You can access it on any device by signing in with the same account.")
+                Text("Your trackers are backed up to this account. Sign in on another device to see them there. If you sign out, they are removed from this device and stay in your account.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    // MARK: - Another Account's Changes
+
+    private func conflictView(_ conflict: SupabaseService.AccountConflict) -> some View {
+        Form {
+            Section {
+                Text("This device has \(conflict.unsentCount) unsynced changes from the account that was signed in before. Nothing has been mixed together or uploaded.")
+            }
 
             Section {
-                Button("Sign Out", role: .destructive) {
-                    viewModel.signOut()
+                Button("Keep Them and Sign Out") {
+                    resolve { await account.resolveConflictByKeeping() }
                 }
-                .disabled(viewModel.isLoading)
             } footer: {
-                Text("Signing out will stop cloud sync, but your local data will be preserved.")
+                Text("Sign in with the earlier account to sync those changes first.")
             }
 
-            if let error = viewModel.errorMessage {
-                Section {
-                    Text(error)
-                        .foregroundStyle(.red)
-                        .font(.caption)
+            Section {
+                Button("Remove Them and Continue", role: .destructive) {
+                    resolve { await account.resolveConflictByReplacing() }
                 }
+            } footer: {
+                Text("The unsynced changes are deleted. Anything that account had already synced stays in that account.")
             }
+        }
+        .disabled(isResolvingConflict)
+    }
+
+    private func resolve(_ action: @escaping @MainActor () async -> Void) {
+        isResolvingConflict = true
+        Task {
+            await action()
+            isResolvingConflict = false
         }
     }
 
@@ -95,9 +123,10 @@ struct AuthView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "icloud.fill")
                         .font(.system(size: 48))
-                        .foregroundStyle(.accent)
+                        .foregroundStyle(Color.accentColor)
                     Text("Sign In to Sync")
                         .font(.title2.bold())
+                        .multilineTextAlignment(.center)
                     Text("Back up your data and access it across all your devices. Signing in is optional.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -112,12 +141,23 @@ struct AuthView: View {
                 } onCompletion: { result in
                     viewModel.handleAppleSignInCompletion(result)
                 }
-                .signInWithAppleButtonStyle(.black)
-                .frame(height: 50)
-                .cornerRadius(10)
+                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                // The style is read once, when the button is made.
+                .id(colorScheme)
+                .frame(height: min(max(buttonHeight, 44), 64))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal)
                 .accessibilityLabel("Sign in with Apple")
-                .accessibilityHint("Use your Apple ID to sign in")
+                .accessibilityHint("Use your Apple Account to sign in")
+
+                // Apple makes the account on first use, so the agreement is stated here.
+                Text("By continuing with Apple you agree to our [Terms of Service](https://lastlogged.com/terms) and [Privacy Policy](https://lastlogged.com/privacy).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .tint(Color.accentColor)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal)
 
                 // Divider
                 HStack {
@@ -142,10 +182,11 @@ struct AuthView: View {
                             Image(systemName: "envelope.fill")
                             Text("Continue with Email")
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(.fill.tertiary)
-                        .cornerRadius(10)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal)
@@ -156,8 +197,9 @@ struct AuthView: View {
                 // Error
                 if let error = viewModel.errorMessage {
                     Text(error)
-                        .foregroundStyle(.red)
-                        .font(.caption)
+                        .foregroundStyle(UrgencyLevel.overdue.color)
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
 
@@ -176,14 +218,14 @@ struct AuthView: View {
     private func emailFormView(viewModel: AuthViewModel) -> some View {
         VStack(spacing: 16) {
             // Sign up / Sign in toggle
-            Picker("Mode", selection: $viewModel.isSignUp) {
+            Picker("Mode", selection: Bindable(viewModel).isSignUp) {
                 Text("Sign In").tag(false)
                 Text("Sign Up").tag(true)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal)
 
-            TextField("Email", text: $viewModel.email)
+            TextField("Email", text: Bindable(viewModel).email)
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .autocapitalization(.none)
@@ -195,15 +237,16 @@ struct AuthView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.caption2)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(UrgencyLevel.overdue.color)
                     Text(emailError)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
             }
 
-            SecureField("Password", text: $viewModel.password)
+            SecureField("Password", text: Bindable(viewModel).password)
                 .textContentType(viewModel.isSignUp ? .newPassword : .password)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal)
@@ -215,7 +258,7 @@ struct AuthView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.caption2)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(UrgencyLevel.overdue.color)
                             Text(message)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -225,13 +268,14 @@ struct AuthView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.caption2)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(UrgencyLevel.onSchedule.color)
                             Text("Password meets requirements")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
             }
 
@@ -242,7 +286,7 @@ struct AuthView: View {
                         viewModel.hasAgreedToTerms.toggle()
                     } label: {
                         Image(systemName: viewModel.hasAgreedToTerms ? "checkmark.square.fill" : "square")
-                            .foregroundStyle(viewModel.hasAgreedToTerms ? .accent : .secondary)
+                            .foregroundStyle(viewModel.hasAgreedToTerms ? Color.accentColor : .secondary)
                             .font(.title3)
                     }
                     .buttonStyle(.plain)
@@ -258,9 +302,10 @@ struct AuthView: View {
                                 .underline())
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .tint(.accent)
+                        .tint(Color.accentColor)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
             }
 
@@ -268,10 +313,10 @@ struct AuthView: View {
             if viewModel.isLockedOut {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(UrgencyLevel.approaching.color)
                     Text("Try again in \(viewModel.cooldownSecondsRemaining)s")
                         .font(.subheadline)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(UrgencyLevel.approaching.color)
                 }
                 .padding(.horizontal)
             }
@@ -281,9 +326,9 @@ struct AuthView: View {
             } label: {
                 Text(viewModel.isSignUp ? "Create Account" : "Sign In")
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                    .frame(minHeight: 50)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(!viewModel.isFormValid || viewModel.isLoading || viewModel.isLockedOut)
             .padding(.horizontal)
             .accessibilityLabel(viewModel.isSignUp ? "Create account" : "Sign in")
@@ -294,11 +339,12 @@ struct AuthView: View {
                 Button {
                     withAnimation {
                         viewModel.showingForgotPassword = true
+                        viewModel.errorMessage = nil
                     }
                 } label: {
                     Text("Forgot Password?")
                         .font(.subheadline)
-                        .foregroundStyle(.accent)
+                        .foregroundStyle(Color.accentColor)
                 }
                 .padding(.top, 4)
                 .accessibilityLabel("Forgot password")
@@ -313,13 +359,15 @@ struct AuthView: View {
         VStack(spacing: 20) {
             Image(systemName: "envelope.badge.fill")
                 .font(.system(size: 48))
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
                 .padding(.top, 32)
 
             Text("Confirm Your Email")
                 .font(.title2.bold())
 
-            Text("We've sent a confirmation link to:")
+            Text(viewModel.confirmationWasSent
+                ? "We've sent a confirmation link to:"
+                : "This address hasn't been confirmed yet:")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -327,7 +375,7 @@ struct AuthView: View {
                 .font(.subheadline.bold())
                 .foregroundStyle(.primary)
 
-            Text("Check your inbox and tap the link to activate your account. Then come back here to sign in.")
+            Text("Open the link in that email, then come back here and sign in. If it has expired or was already used, send a new one.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -340,11 +388,11 @@ struct AuthView: View {
                 if viewModel.resendCooldownSeconds > 0 {
                     Text("Resend in \(viewModel.resendCooldownSeconds)s")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                 } else {
                     Text("Resend Confirmation Email")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                 }
             }
             .buttonStyle(.bordered)
@@ -360,13 +408,14 @@ struct AuthView: View {
             } label: {
                 Text("Back to Sign In")
                     .font(.subheadline)
-                    .foregroundStyle(.accent)
+                    .foregroundStyle(Color.accentColor)
             }
 
             if let error = viewModel.errorMessage {
                 Text(error)
-                    .foregroundStyle(.red)
-                    .font(.caption)
+                    .foregroundStyle(UrgencyLevel.overdue.color)
+                    .font(.subheadline)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal)
             }
 
@@ -384,35 +433,46 @@ struct AuthView: View {
                 // Success state
                 Image(systemName: "envelope.badge.fill")
                     .font(.system(size: 48))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(UrgencyLevel.onSchedule.color)
                     .padding(.top, 24)
 
                 Text("Check Your Email")
                     .font(.title2.bold())
 
-                Text("We've sent a password reset link to your email address. Follow the link to reset your password.")
+                Text("If \(viewModel.email.trimmingCharacters(in: .whitespaces)) has an account, a password reset link is on its way. It opens a page where you choose a new one. Then come back here and sign in. If the link has expired, send another.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
 
                 Button {
-                    withAnimation {
-                        viewModel.showingForgotPassword = false
-                        viewModel.resetPasswordSent = false
-                    }
+                    withAnimation { viewModel.dismissPasswordReset() }
                 } label: {
                     Text("Back to Sign In")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .padding(.horizontal)
+
+                Button {
+                    viewModel.resetPassword()
+                } label: {
+                    if viewModel.resendCooldownSeconds > 0 {
+                        Text("Send again in \(viewModel.resendCooldownSeconds)s")
+                    } else {
+                        Text("Send Another Link")
+                    }
+                }
+                .frame(minHeight: 44)
+                .disabled(viewModel.resendCooldownSeconds > 0 || viewModel.isLoading)
+
+                resetStatus(viewModel: viewModel)
             } else {
                 // Input state
                 Image(systemName: "lock.rotation")
                     .font(.system(size: 48))
-                    .foregroundStyle(.accent)
+                    .foregroundStyle(Color.accentColor)
                     .padding(.top, 24)
 
                 Text("Reset Password")
@@ -424,7 +484,7 @@ struct AuthView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
 
-                TextField("Email", text: $viewModel.email)
+                TextField("Email", text: Bindable(viewModel).email)
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
                     .autocapitalization(.none)
@@ -434,10 +494,10 @@ struct AuthView: View {
                 if viewModel.isLockedOut {
                     HStack(spacing: 8) {
                         Image(systemName: "lock.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(UrgencyLevel.approaching.color)
                         Text("Try again in \(viewModel.cooldownSecondsRemaining)s")
                             .font(.subheadline)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(UrgencyLevel.approaching.color)
                     }
                 }
 
@@ -446,28 +506,36 @@ struct AuthView: View {
                 } label: {
                     Text("Send Reset Link")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(viewModel.email.trimmingCharacters(in: .whitespaces).isEmpty || viewModel.isLoading || viewModel.isLockedOut)
+                .buttonStyle(.primary)
+                .disabled(!viewModel.isEmailValid || viewModel.isLoading || viewModel.isLockedOut)
                 .padding(.horizontal)
                 .accessibilityLabel("Send reset link")
                 .accessibilityHint("Send a password reset email")
 
-                Button {
-                    withAnimation {
-                        viewModel.showingForgotPassword = false
-                    }
-                } label: {
-                    Text("Back to Sign In")
-                        .font(.subheadline)
-                        .foregroundStyle(.accent)
+                Button("Back to Sign In") {
+                    withAnimation { viewModel.dismissPasswordReset() }
                 }
+                .font(.subheadline)
+                .frame(minHeight: 44)
 
-                if viewModel.isLoading {
-                    ProgressView()
-                }
+                resetStatus(viewModel: viewModel)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func resetStatus(viewModel: AuthViewModel) -> some View {
+        if let error = viewModel.errorMessage {
+            Text(error)
+                .font(.subheadline)
+                .foregroundStyle(UrgencyLevel.overdue.color)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+        }
+        if viewModel.isLoading {
+            ProgressView()
         }
     }
 }

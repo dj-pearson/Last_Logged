@@ -1,317 +1,274 @@
 ---
+/**
+ * Has to agree with store-listing/app-privacy.md, LastLogged/PrivacyInfo.xcprivacy
+ * and the code. scripts/check-dist.mjs checks that every service provider listed
+ * in app-privacy.md is named here.
+ */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Container from '../components/Container.astro';
+import { owner } from '../config/owner';
+import { COMPANY, LEGAL_UPDATED, SUPPORT_EMAIL, TOMBSTONE_DAYS } from '../config/site';
 
-const title = 'Privacy Policy — Last Logged';
-const description =
-  'Privacy policy for Last Logged. Learn how we handle your data with a privacy-first approach.';
+const mail = `mailto:${SUPPORT_EMAIL}?subject=Privacy`;
+const providers = [
+  {
+    name: 'Apple',
+    policy: 'https://www.apple.com/legal/privacy/',
+    gets: 'what you do in the App Store; that you signed in, and that you deleted your account, if you use Sign in with Apple; and for server reminders on iPhone, your push token and the message text',
+    why: 'Payments, sign-in and delivering notifications',
+  },
+  {
+    name: 'Google',
+    policy: 'https://policies.google.com/privacy',
+    gets: 'what you do in Google Play; that you signed in, if you use Google Sign-In; and on Android, a Firebase installation ID and, for server reminders, your push token and the message text',
+    why: 'Google Play billing, sign-in and delivering notifications (Firebase Cloud Messaging)',
+  },
+  {
+    name: 'RevenueCat',
+    policy: 'https://www.revenuecat.com/privacy',
+    gets: 'your account ID, or a random ID if you have no account; what you bought and when; device model, system version, country and IP address',
+    why: 'Working out who has Premium, on either store',
+  },
+  {
+    name: 'TelemetryDeck',
+    policy: 'https://telemetrydeck.com/privacy/',
+    gets: 'event names such as \u201citem logged\u201d, a hashed ID, app version, device model and system version',
+    why: 'Counting which features get used',
+  },
+  {
+    name: 'Sentry',
+    policy: 'https://sentry.io/privacy/',
+    gets: 'crash details and timings, with device model, system and app version. Before it\u2019s sent we strip user details, screenshots and anything you typed',
+    why: 'Finding and fixing crashes',
+  },
+  {
+    name: 'Cloudflare',
+    policy: 'https://www.cloudflare.com/privacypolicy/',
+    gets: 'the IP address and browser details of people who visit lastlogged.com',
+    why: 'Serving and protecting this website',
+  },
+];
 ---
 
-<BaseLayout title={title} description={description}>
-  <!-- Header -->
-  <header class="header">
-    <div class="container">
-      <a href="/" class="logo">Last Logged</a>
-      <nav>
-        <a href="/#features">Features</a>
-        <a href="/#pricing">Pricing</a>
-      </nav>
-    </div>
-  </header>
-
-  <!-- Content -->
-  <main class="legal">
-    <div class="container">
-      <h1>Privacy Policy</h1>
-      <p class="last-updated">Last updated: March 24, 2026</p>
+<BaseLayout
+  title="Privacy policy: Last Logged"
+  description="What Last Logged stores on your phone, what reaches our server and our service providers, how long it's kept, and how to see or delete it."
+>
+  <Container>
+    <article class="prose">
+      <h1>Privacy policy</h1>
+      <p class="updated">Last updated: {LEGAL_UPDATED}</p>
 
       <p>
-        Pearson Media LLC (&ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;) operates the
-        Last Logged mobile application and the lastlogged.com website. This Privacy Policy explains
-        how we collect, use, and protect your information when you use our services.
+        {COMPANY} makes Last Logged and runs lastlogged.com. We decide how the data described here is used, which
+        makes us its &ldquo;controller&rdquo; under European law. Questions go to <a href={mail}>{SUPPORT_EMAIL}</a>.
       </p>
       <p>
-        We are committed to a <strong>privacy-first approach</strong>. Last Logged is designed to
-        work fully offline, and we collect as little data as possible.
+        In short: without an account, your trackers stay on your phone. With one, they also go to our
+        server so your devices can sync. There are no ads, we don&rsquo;t sell data, and we don&rsquo;t follow you into
+        other apps or websites.
       </p>
 
-      <h2>Data Collection</h2>
+      <h2>What stays on your phone</h2>
       <p>
-        Last Logged collects <strong>minimal data</strong>. Your tracker items, completion logs, and
-        categories are stored locally on your device using Apple&rsquo;s SwiftData framework. We do
-        not have access to this data unless you explicitly opt in to cloud sync.
+        Your categories, trackers, log and notes are stored in the app&rsquo;s own database on the phone
+        (SwiftData on iPhone and iPad, Room on Android). Sign-in tokens are kept in the iOS
+        Keychain or in Android&rsquo;s encrypted storage. Reminders are scheduled by the phone itself. Face,
+        fingerprint and passcode checks are done by the phone, and we never see them.
       </p>
-      <h3>Analytics</h3>
       <p>
-        We use <a href="https://telemetrydeck.com" target="_blank" rel="noopener noreferrer">TelemetryDeck</a> for privacy-first analytics.
-        TelemetryDeck does not collect personally identifiable information (PII). We track anonymous,
-        aggregated events such as:
+        If you back up your iPhone, Apple&rsquo;s backup includes the app&rsquo;s data. On Android we leave the tracker
+        database out of Google&rsquo;s backup.
       </p>
+
+      <h2>What we collect</h2>
+      <h3>When you make an account</h3>
       <ul>
-        <li>Tracker items created</li>
-        <li>Completions logged</li>
-        <li>Widget interactions</li>
-        <li>Onboarding completion</li>
-        <li>Paywall impressions</li>
+        <li>Your email address, and your name if Apple or Google passes it on. With an email sign-up, a password, stored only in hashed form.</li>
+        <li>When you accepted the terms.</li>
+        <li>Your categories, trackers, log dates and notes. People write all sorts of things in notes, so please leave out what you wouldn&rsquo;t want on a server.</li>
+        <li>Your time zone, reminder hour, and whether reminders are on, so a server reminder comes at the right time or not at all.</li>
+        <li>Your plan and a record of the purchases behind it. Card details stay with Apple or Google.</li>
       </ul>
+      <h3>When you allow notifications and are signed in</h3>
       <p>
-        These events contain no names, email addresses, or device identifiers that could identify you
-        personally.
+        A push token, which is the address Apple or Google gives your phone for messages, and the name or
+        model of the device. The name can include your own, as in &ldquo;Sam&rsquo;s iPhone&rdquo;.
       </p>
+      <h3>When your phone contacts our server</h3>
+      <p>
+        Your IP address. We count requests and sign-in attempts per address to stop password guessing and
+        abuse. Our own service shortens it before logging it; the web server and sign-in software may log it in full.
+      </p>
+      <h3>While you use the app</h3>
+      <p>
+        We count events: a tracker created, an entry logged, a starter tracker picked, setup finished, the widget
+        tapped, the Premium screen opened or closed, Premium bought or a trial started, a session that ran out,
+        an account deleted, two devices changing the same tracker at once, an error and its type. Each comes with a hashed ID, so we can
+        tell one person using a feature ten times from ten people. On Android it&rsquo;s a hash of your
+        account ID, or a random ID if you aren&rsquo;t signed in. On iPhone it&rsquo;s a hash of an ID that belongs to the
+        installation. It can&rsquo;t be turned back into your name or email address.
+      </p>
+      <p>
+        You can turn this off: open Settings in the app and switch off <strong>Share Usage Statistics</strong>.
+        Nothing is counted from then on.
+      </p>
+      <p>
+        If the app crashes, and for a sample of sessions, we get technical details about what went wrong
+        and how fast it ran. This doesn&rsquo;t depend on the switch above. Neither kind contains tracker names, notes or email addresses.
+      </p>
+      <h3>When you visit this website</h3>
+      <p>
+        There are no cookies, analytics or third-party scripts here. Cloudflare handles your IP address to
+        send you the page. The password reset page sends your new password only to our account server.
+      </p>
+      <h3>When you email us</h3>
+      <p>Your address and what you write.</p>
 
-      <h2>Data Storage</h2>
-      <h3>Local Storage</h3>
-      <p>
-        By default, all your data is stored locally on your device using SwiftData. This data never
-        leaves your device unless you enable cloud sync by signing in to an account.
-      </p>
-      <h3>Cloud Sync (Optional)</h3>
-      <p>
-        If you choose to sign in with Apple or email, your data is synced to our cloud database
-        hosted on <a href="https://supabase.com" target="_blank" rel="noopener noreferrer">Supabase</a>. Supabase provides secure,
-        encrypted storage with Row Level Security (RLS) policies that ensure only you can access your
-        data. Cloud sync is entirely optional &mdash; the app is fully functional without it.
-      </p>
-
-      <h2>Third-Party Services</h2>
-      <p>Last Logged integrates with the following third-party services:</p>
+      <h2>Why we may use it</h2>
+      <p>Where the GDPR or UK GDPR applies, these are our legal bases:</p>
       <ul>
-        <li>
-          <strong>RevenueCat</strong> &mdash; Manages in-app subscriptions and purchases. RevenueCat
-          processes transaction data as required by Apple. See the
-          <a href="https://www.revenuecat.com/privacy/" target="_blank" rel="noopener noreferrer">RevenueCat Privacy Policy</a>.
-        </li>
-        <li>
-          <strong>TelemetryDeck</strong> &mdash; Privacy-first analytics. No PII collected. See the
-          <a href="https://telemetrydeck.com/privacy/" target="_blank" rel="noopener noreferrer">TelemetryDeck Privacy Policy</a>.
-        </li>
-        <li>
-          <strong>Supabase</strong> &mdash; Cloud database and authentication (only if you opt in to
-          sync). See the
-          <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase Privacy Policy</a>.
-        </li>
-        <li>
-          <strong>Apple Sign In</strong> &mdash; Authentication service (only if you choose to sign
-          in). Governed by
-          <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener noreferrer">Apple&rsquo;s Privacy Policy</a>.
-        </li>
+        <li><strong>Our contract with you:</strong> your account, sync, server reminders, purchases and answering support requests.</li>
+        <li><strong>Our legitimate interests:</strong> rate limits and security, fixing crashes, and learning which features get used. You can object to these.</li>
+        <li><strong>Your consent:</strong> notifications. Withdraw it in your phone&rsquo;s settings at any time.</li>
+        <li><strong>Legal duty:</strong> keeping records the law requires, and answering valid legal demands.</li>
       </ul>
+      <p>We make no automated decisions about you that have legal or similar effects.</p>
 
-      <h2>Data Deletion</h2>
-      <p>You have full control over your data:</p>
+      <h2>Who else handles it</h2>
+      <p>
+        We run the sync database and account server ourselves.
+        {owner.dataHost
+          ? <>The machine is rented from {owner.dataHost}{owner.dataCountry && <>, in {owner.dataCountry}</>}, which stores everything in your account on our behalf.</>
+          : <>They&rsquo;re on a machine rented from a hosting company, which stores everything in your account on our behalf. Ask us and we&rsquo;ll tell you which one and where.</>}
+        The rest of our service providers:
+      </p>
+      <dl>
+        {providers.map((provider) => (
+          <div>
+            <dt>{provider.name}</dt>
+            <dd>{provider.why}.</dd>
+            <dd>Gets: {provider.gets}.</dd>
+            <dd><a href={provider.policy}>{provider.name}&rsquo;s privacy policy</a></dd>
+          </div>
+        ))}
+      </dl>
+      <p>
+        We also hand over data if the law compels us to, and it would pass to a new owner if the business
+        were sold; we&rsquo;d tell you first. Nobody gets it for advertising.
+      </p>
+
+      <h2>Where it goes</h2>
+      <p>
+        We&rsquo;re a company in the United States, and several of these providers are too, so your data may be
+        handled outside your country. Where European law requires it, transfers rest on the European
+        Commission&rsquo;s standard contractual clauses or an adequacy decision such as the EU-US Data Privacy Framework.
+      </p>
+
+      <h2>How long we keep it</h2>
       <ul>
-        <li>
-          <strong>Local data:</strong> You can clear all local data at any time from
-          Settings &gt; Data &gt; Clear All Data within the app.
-        </li>
-        <li>
-          <strong>Cloud data:</strong> If you have cloud sync enabled, you can request deletion of
-          your cloud data by contacting us at
-          <a href="mailto:support@lastlogged.com">support@lastlogged.com</a>. We will delete your
-          account and all associated data within 30 days.
-        </li>
-        <li>
-          <strong>Data export:</strong> You can export all your data in JSON or CSV format from the
-          app&rsquo;s Settings screen before deleting it.
-        </li>
+        <li><strong>Account, trackers and log:</strong> until you delete them. Archived trackers are kept until you do.</li>
+        <li><strong>Things you delete in the app:</strong> marked as deleted for {TOMBSTONE_DAYS} days so your other devices can remove them too, then erased by a job that runs every day.</li>
+        <li><strong>Push tokens:</strong> until you sign out, delete the account, or Apple or Google says the token is dead. One that hasn&rsquo;t been used for 180 days is removed too.</li>
+        <li><strong>IP addresses in our rate-limit counters:</strong> cleared by the same daily job once they&rsquo;ve run out, which takes a day at most.</li>
+        <li><strong>Server logs:</strong> {owner.serverLogRetention ? <>{owner.serverLogRetention}.</> : <>only as long as we need them to find faults and stop abuse.</>}</li>
+        <li><strong>Purchases:</strong> what you own, as long as the account exists. The store messages behind it, 400 days.</li>
+        <li><strong>A note that a server reminder went out:</strong> 30 days.</li>
+        <li><strong>Backups:</strong> a deleted item stays in backups made before the deletion until those are replaced{owner.backupRetention && <>, at most {owner.backupRetention} later</>}.</li>
+        <li><strong>Usage counts and crash reports:</strong> for the period TelemetryDeck and Sentry set in the policies linked above.</li>
       </ul>
 
-      <h2>Children&rsquo;s Privacy</h2>
+      <h2 id="deletion">Deleting your data</h2>
       <p>
-        Last Logged is not directed at children under 13. We do not knowingly collect information
-        from children under 13. If you believe we have inadvertently collected such information,
-        please contact us so we can promptly remove it.
+        Signed in: <strong>Settings, then Delete Account</strong>. It removes your account and everything in it from
+        our server at once. If you signed up with Apple, the app also asks Apple to end that sign-in. If Apple can&rsquo;t be
+        reached, the account is still deleted, and you can remove Last Logged under Sign in with Apple in your Apple Account.
+      </p>
+      <p>
+        To start over without deleting the account, use <strong>Clear All Data</strong> in Settings. Signed in, that clears your
+        account and your other devices too. No account: <strong>Clear All Data</strong> in Settings, or remove the app.
+      </p>
+      <p>
+        No longer have the app? <a href="/delete-account/">Ask us by email</a>. That page also lists what is
+        deleted and what is kept.
       </p>
 
-      <h2>Changes to This Policy</h2>
+      <h2>Your rights</h2>
       <p>
-        We may update this Privacy Policy from time to time. We will notify you of any material
-        changes by updating the &ldquo;Last updated&rdquo; date at the top of this page. Your
-        continued use of the app after changes constitutes acceptance of the updated policy.
+        You can ask us for a copy of your data, to correct it, to delete it, to limit how we use it, or to
+        send it to you in a form another service can read. You can also object to uses based on our
+        legitimate interests. The app covers the common ones: edit anything, use <strong>Export Data</strong> for a
+        copy that either app can import, or delete the account. For the rest, <a href={mail}>email us</a>. We answer within a month and
+        don&rsquo;t charge. We may ask you to write from your account&rsquo;s address so we know it&rsquo;s you.
+      </p>
+      <p>
+        In the EU, EEA or UK you can complain to your data protection authority;
+        <a href="https://www.edpb.europa.eu/about-edpb/our-members_en">this list has the EU ones</a>, and in the UK it&rsquo;s
+        the Information Commissioner&rsquo;s Office.
+      </p>
+      <h3>California and other US states</h3>
+      <p>
+        You have the right to know, correct and delete the personal information we hold, and we won&rsquo;t treat you
+        differently for using it. In the law&rsquo;s own terms, we collect identifiers (email address, account ID, IP
+        address, push token), purchase history, app activity, and what you write in the app. We don&rsquo;t sell
+        personal information or share it for cross-context behavioral advertising, and haven&rsquo;t in the past 12
+        months. An agent can ask for you with your written permission. If we turn a request down you can
+        appeal by replying to our answer.
       </p>
 
-      <h2>Contact Us</h2>
+      <h2>Children</h2>
       <p>
-        If you have any questions about this Privacy Policy, please contact us at:
+        Last Logged isn&rsquo;t meant for children under 13, or under the age at which your country lets someone
+        agree to online services alone, and we don&rsquo;t knowingly collect their data. If a child has made
+        an account, <a href={mail}>tell us</a> and we&rsquo;ll delete it.
       </p>
-      <p>
-        <strong>Pearson Media LLC</strong><br />
-        Email: <a href="mailto:support@lastlogged.com">support@lastlogged.com</a>
-      </p>
-    </div>
-  </main>
 
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <span class="logo">Last Logged</span>
-        <p>&copy; {new Date().getFullYear()} Pearson Media LLC</p>
-      </div>
-      <nav class="footer-links">
-        <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Service</a>
-        <a href="mailto:support@lastlogged.com">Contact</a>
-      </nav>
-    </div>
-  </footer>
+      <h2>Security</h2>
+      <p>
+        Everything travels over an encrypted connection. The database checks on every request that an account can reach
+        only its own rows, and the key that can bypass that check never leaves our server. No system is
+        perfectly safe. If a breach puts you at risk, we&rsquo;ll tell you and the authorities as the law requires.
+        Found a hole? <a href="/support/#security">Here&rsquo;s how to report it.</a>
+      </p>
+
+      <h2>Changes to this policy</h2>
+      <p>
+        We&rsquo;ll change the date at the top when the text changes. If a change affects how we use data we already
+        have, we&rsquo;ll tell you in the app or by email before it takes effect.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        {COMPANY}<br />
+        {owner.postalAddress && <>{owner.postalAddress}<br /></>}
+        <a href={mail}>{SUPPORT_EMAIL}</a>
+      </p>
+    </article>
+  </Container>
 </BaseLayout>
 
 <style>
-  /* Header */
-  .header {
-    position: sticky;
-    top: 0;
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--color-border);
-    z-index: 100;
+  dl {
+    margin-block: 1.25rem;
   }
 
-  .header .container {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    max-width: var(--max-width);
-    margin: 0 auto;
-    padding: 1rem 1.5rem;
+  dl > div {
+    padding-block: 1rem;
+    border-top: 1px solid var(--line);
   }
 
-  .logo {
+  dl > div:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+
+  dt {
+    font-family: var(--font-display);
     font-size: 1.25rem;
-    font-weight: 700;
-    color: var(--color-primary);
-  }
-
-  .logo:hover {
-    text-decoration: none;
-  }
-
-  .header nav {
-    display: flex;
-    gap: 1.5rem;
-  }
-
-  .header nav a {
-    color: var(--color-text-muted);
-    font-weight: 500;
-    font-size: 0.95rem;
-  }
-
-  .header nav a:hover {
-    color: var(--color-primary);
-    text-decoration: none;
-  }
-
-  /* Container */
-  .container {
-    max-width: var(--max-width);
-    margin: 0 auto;
-    padding: 0 1.5rem;
-  }
-
-  /* Legal Content */
-  .legal {
-    padding: 4rem 0;
-  }
-
-  .legal h1 {
-    font-size: 2.5rem;
-    font-weight: 800;
-    margin-bottom: 0.5rem;
-  }
-
-  .last-updated {
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-    margin-bottom: 2.5rem;
-  }
-
-  .legal h2 {
-    font-size: 1.5rem;
-    font-weight: 700;
-    margin-top: 2.5rem;
-    margin-bottom: 1rem;
-  }
-
-  .legal h3 {
-    font-size: 1.15rem;
     font-weight: 600;
-    margin-top: 1.5rem;
-    margin-bottom: 0.75rem;
   }
 
-  .legal p {
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-    line-height: 1.7;
-    margin-bottom: 1rem;
-    max-width: 720px;
-  }
-
-  .legal ul {
-    margin: 0.5rem 0 1.5rem 1.5rem;
-    max-width: 720px;
-  }
-
-  .legal li {
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-    line-height: 1.7;
-    padding: 0.2rem 0;
-  }
-
-  /* Footer */
-  .footer {
-    padding: 2.5rem 0;
-    border-top: 1px solid var(--color-border);
-  }
-
-  .footer-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .footer-brand p {
-    font-size: 0.85rem;
-    color: var(--color-text-muted);
-    margin-top: 0.25rem;
-  }
-
-  .footer-links {
-    display: flex;
-    gap: 1.5rem;
-  }
-
-  .footer-links a {
-    color: var(--color-text-muted);
-    font-size: 0.9rem;
-  }
-
-  .footer-links a:hover {
-    color: var(--color-primary);
-  }
-
-  /* Responsive */
-  @media (max-width: 768px) {
-    .legal h1 {
-      font-size: 2rem;
-    }
-
-    .footer-inner {
-      flex-direction: column;
-      gap: 1rem;
-      text-align: center;
-    }
-  }
-
-  @media (max-width: 480px) {
-    .legal {
-      padding: 2.5rem 0;
-    }
-
-    .legal h1 {
-      font-size: 1.75rem;
-    }
+  dd {
+    max-width: 57ch;
+    margin-top: 0.2rem;
   }
 </style>

@@ -1,80 +1,116 @@
 import Foundation
 import TelemetryDeck
 
+/// Anonymous usage counts. Off means nothing is sent and the SDK isn't running.
+@MainActor
+@Observable
 final class AnalyticsService {
-    static let shared = AnalyticsService()
+    static let shared = AnalyticsService(defaults: .standard, sender: TelemetryDeckSender())
 
-    private init() {}
+    private static let optOutKey = "analyticsOptedOut"
 
-    // MARK: - Configuration
+    var isEnabled: Bool {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            defaults.set(!isEnabled, forKey: Self.optOutKey)
+            if isEnabled { sender.start() } else { sender.stop() }
+        }
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let sender: any AnalyticsSender
+
+    init(defaults: UserDefaults, sender: any AnalyticsSender) {
+        self.defaults = defaults
+        self.sender = sender
+        isEnabled = !defaults.bool(forKey: Self.optOutKey)
+    }
 
     func configure() {
-        let config = TelemetryDeck.Config(appID: AppSecrets.telemetryDeckAppID)
-        TelemetryDeck.initialize(config: config)
+        if isEnabled { sender.start() }
+    }
+
+    private func signal(_ name: String, _ parameters: [String: String] = [:]) {
+        guard isEnabled else { return }
+        sender.send(name, parameters)
     }
 
     // MARK: - Events
 
     func trackItemCreated() {
-        TelemetryDeck.signal("item_created")
+        signal("item_created")
     }
 
     func trackItemLogged() {
-        TelemetryDeck.signal("item_logged")
-    }
-
-    func trackWidgetTapped() {
-        TelemetryDeck.signal("widget_tapped")
+        signal("item_logged")
     }
 
     func trackOnboardingCompleted() {
-        TelemetryDeck.signal("onboarding_completed")
+        signal("onboarding_completed")
     }
 
     func trackPaywallPresented() {
-        TelemetryDeck.signal("paywall_presented")
+        signal("paywall_presented")
     }
 
     func trackPaywallDismissed() {
-        TelemetryDeck.signal("paywall_dismissed")
+        signal("paywall_dismissed")
     }
 
     func trackPaywallConverted() {
-        TelemetryDeck.signal("paywall_converted")
+        signal("paywall_converted")
     }
 
     func trackTrialStarted() {
-        TelemetryDeck.signal("trial_started")
+        signal("trial_started")
     }
 
-    func trackCategorySelected() {
-        TelemetryDeck.signal("category_selected")
-    }
-
-    func trackSyncConflict(itemId: UUID) {
-        TelemetryDeck.signal(
-            "sync_conflict",
-            parameters: ["itemId": itemId.uuidString]
-        )
+    func trackStarterPicked() {
+        signal("starter_picked")
     }
 
     func trackAccountDeleted() {
-        TelemetryDeck.signal("account_deleted")
+        signal("account_deleted")
     }
 
     func trackEvent(_ name: String) {
-        TelemetryDeck.signal(name)
+        signal(name)
     }
 
     // MARK: - Error Tracking
 
-    func trackError(_ context: String, error: Error) {
-        TelemetryDeck.signal(
-            "app_error",
-            parameters: [
-                "context": context,
-                "error": error.localizedDescription,
-            ]
-        )
+    /// Every error the app handles comes through here. Crash reports have nothing to do
+    /// with the usage statistics switch, so Sentry hears about it either way.
+    func trackError(_ context: String, error: any Error) {
+        CrashReportingService.capture(error, context: context)
+        signal("app_error", Self.parameters(context: context, error: error))
+    }
+
+    /// Domain and code only. A description can hold a file path, an email address or
+    /// a tracker's name.
+    nonisolated static func parameters(context: String, error: any Error) -> [String: String] {
+        let error = error as NSError
+        return ["context": context, "domain": error.domain, "code": String(error.code)]
+    }
+}
+
+@MainActor
+protocol AnalyticsSender {
+    func start()
+    func stop()
+    func send(_ name: String, _ parameters: [String: String])
+}
+
+struct TelemetryDeckSender: AnalyticsSender {
+    func start() {
+        TelemetryDeck.initialize(config: TelemetryDeck.Config(appID: AppSecrets.telemetryDeckAppID))
+    }
+
+    func stop() {
+        TelemetryDeck.terminate()
+    }
+
+    func send(_ name: String, _ parameters: [String: String]) {
+        TelemetryDeck.signal(name, parameters: parameters)
     }
 }

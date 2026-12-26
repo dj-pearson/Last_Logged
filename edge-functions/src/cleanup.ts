@@ -1,99 +1,54 @@
 import { Hono } from "hono";
 import { supabase } from "./supabase.js";
-import { log, logError } from "./logger.js";
+import { cronAuth } from "./middleware.js";
+import { log } from "./logger.js";
+import { captureError } from "./crash-reporting.js";
 
 export const cleanup = new Hono();
 
-// Retention periods
-const SOFT_DELETE_RETENTION_DAYS = 90;
-const ARCHIVED_ITEM_RETENTION_DAYS = 180;
+// Tombstones must outlive a device's longest time offline: once one is purged, a
+// device that never pulled it keeps showing the deleted row.
+const TOMBSTONE_RETENTION_DAYS = 90;
+const BATCH = 1000;
 
-export async function runCleanup(): Promise<{
-  deletedSoftDeletedLogs: number;
-  deletedArchivedItems: number;
-  prunedRateLimits: number;
-}> {
-  const stats = {
-    deletedSoftDeletedLogs: 0,
-    deletedArchivedItems: 0,
-    prunedRateLimits: 0,
-  };
+/**
+ * Calls a purge function until no table fills a batch, and adds the counts up.
+ * Short transactions, so nobody waits long for a lock.
+ */
+async function purge(name: string, args: Record<string, number>): Promise<Record<string, number>> {
+  const total: Record<string, number> = {};
+  for (;;) {
+    const { data, error } = await supabase.rpc(name, { ...args, p_batch: BATCH });
+    if (error) throw new Error(`${name}: ${error.message}`);
 
-  // 1. Permanently delete soft-deleted completion_logs older than 90 days
-  const softDeleteCutoff = new Date();
-  softDeleteCutoff.setDate(softDeleteCutoff.getDate() - SOFT_DELETE_RETENTION_DAYS);
+    const batch = (Array.isArray(data) ? data[0] : data) as Record<string, number> | undefined;
+    if (!batch) throw new Error(`${name} returned no row`);
 
-  const { data: deletedLogs, error: logsError } = await supabase
-    .from("completion_logs")
-    .delete()
-    .not("deleted_at", "is", null)
-    .lt("deleted_at", softDeleteCutoff.toISOString())
-    .select("id");
-
-  if (logsError) {
-    logError("cleanup_soft_deleted_logs_failed", logsError.message);
-  } else {
-    stats.deletedSoftDeletedLogs = deletedLogs?.length ?? 0;
+    for (const [table, count] of Object.entries(batch)) total[table] = (total[table] ?? 0) + count;
+    if (Math.max(...Object.values(batch)) < BATCH) return total;
   }
-
-  // 2. Permanently delete archived tracker_items with no recent completion_logs
-  const archivedCutoff = new Date();
-  archivedCutoff.setDate(archivedCutoff.getDate() - ARCHIVED_ITEM_RETENTION_DAYS);
-
-  // Find archived items with no completion logs newer than the cutoff
-  const { data: archivedItems, error: archivedError } = await supabase
-    .from("tracker_items")
-    .select("id")
-    .eq("is_archived", true)
-    .lt("updated_at", archivedCutoff.toISOString());
-
-  if (archivedError) {
-    logError("cleanup_fetch_archived_items_failed", archivedError.message);
-  } else if (archivedItems && archivedItems.length > 0) {
-    // For each archived item, check if it has recent completion logs
-    for (const item of archivedItems) {
-      const { count } = await supabase
-        .from("completion_logs")
-        .select("id", { count: "exact", head: true })
-        .eq("tracker_item_id", item.id)
-        .gte("completed_at", archivedCutoff.toISOString());
-
-      if (count === 0) {
-        // No recent logs — safe to delete
-        const { error: deleteError } = await supabase
-          .from("tracker_items")
-          .delete()
-          .eq("id", item.id);
-
-        if (deleteError) {
-          logError("cleanup_delete_archived_item_failed", deleteError.message, { itemId: item.id });
-        } else {
-          stats.deletedArchivedItems++;
-        }
-      }
-    }
-  }
-
-  // 3. Prune expired shared rate-limit buckets so the table stays bounded.
-  const { data: prunedCount, error: pruneError } = await supabase.rpc("prune_rate_limits");
-
-  if (pruneError) {
-    logError("cleanup_prune_rate_limits_failed", pruneError.message);
-  } else {
-    stats.prunedRateLimits = Number(prunedCount ?? 0);
-  }
-
-  return stats;
 }
 
-cleanup.post("/cleanup-old-data", async (c) => {
-  log("cleanup_start", {}, c);
+/**
+ * Removes deleted rows past retention and expired operational rows. The periods
+ * for the latter are in purge_operational_rows(). Archived trackers are never
+ * removed: only their owner deletes them.
+ *
+ * Any failure rejects, so the job and the endpoint both report it.
+ */
+export async function runCleanup() {
+  const tombstones = await purge("purge_tombstones", { p_retention_days: TOMBSTONE_RETENTION_DAYS });
+  const operational = await purge("purge_operational_rows", {});
+  return { tombstones, operational };
+}
+
+cleanup.post("/cleanup-old-data", cronAuth(), async (c) => {
   try {
     const stats = await runCleanup();
     log("cleanup_complete", stats, c);
     return c.json({ success: true, stats });
   } catch (err) {
-    logError("cleanup_error", err, {}, c);
+    captureError(err, "cleanup");
     return c.json({ error: "Cleanup failed" }, 500);
   }
 });

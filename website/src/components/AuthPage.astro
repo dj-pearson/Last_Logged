@@ -1,0 +1,80 @@
+---
+/** Shell for the pages an auth email opens. States are sections with data-state and data-heading. */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Container from './Container.astro';
+import { authServer } from '../config/auth-server';
+import { SUPPORT_EMAIL } from '../config/site';
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+---
+
+<BaseLayout title={`${title}: Last Logged`} description={description} noindex>
+  <Container>
+    <div class="auth" data-auth data-url={authServer?.url} data-key={authServer?.anonKey}>
+      <h1 tabindex="-1">{title}</h1>
+      <noscript><p>This page needs JavaScript. Turn it on for lastlogged.com, then open the link in the email again.</p></noscript>
+      <slot />
+      <section data-state="unavailable" data-heading="Not available right now" hidden>
+        <p>
+          This page isn&rsquo;t connected to our account server, which is our mistake. Email
+          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we&rsquo;ll sort out your account.
+        </p>
+      </section>
+    </div>
+  </Container>
+</BaseLayout>
+
+<style>
+  .auth {
+    max-width: 34rem;
+    min-height: 62vh;
+    padding-block: clamp(3rem, 9vh, 6rem);
+  }
+
+  h1 {
+    font-size: clamp(2.25rem, 6vw, 3.5rem);
+  }
+
+  h1:focus {
+    outline: none;
+  }
+
+  .auth :global(p) {
+    margin-top: 1.1rem;
+    max-width: 50ch;
+    color: var(--ink-2);
+    font-size: 1.125rem;
+  }
+
+  .auth :global(button) {
+    min-height: 3.25rem;
+    margin-top: 1.75rem;
+    padding: 0.5rem 1.6rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: var(--action);
+    color: var(--on-action);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .auth :global(button:hover) {
+    background: var(--action-hover);
+  }
+
+  .auth :global(button:disabled) {
+    cursor: progress;
+  }
+
+  .auth :global([role='alert']) {
+    min-height: 1.6em;
+    color: var(--over);
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+</style>

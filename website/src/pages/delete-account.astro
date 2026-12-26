@@ -1,0 +1,86 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Container from '../components/Container.astro';
+import { links } from '../config/links';
+import { owner } from '../config/owner';
+import { COMPANY, SUPPORT_EMAIL, deletionMailto } from '../config/site';
+---
+
+<BaseLayout
+  title="Delete your Last Logged account"
+  description="How to delete your Last Logged account and data, in the app or by email, and what is deleted and kept."
+>
+  <Container>
+    <article class="prose">
+      <h1>Delete your Last Logged account</h1>
+      <p class="updated">Last Logged is made by {COMPANY}.</p>
+
+      <p>
+        <strong>Paying for Premium? Cancel that first</strong>, in your
+        <a href={links.appleSubscriptions}>Apple subscriptions</a> or in
+        <a href={links.googleSubscriptions}>Google Play</a>. Deleting the account doesn&rsquo;t stop the store from
+        charging you, and we can&rsquo;t cancel it for you.
+      </p>
+      <p>If you want a copy of your data, use <strong>Export Data</strong> in Settings before you start.</p>
+
+      <h2>In the app</h2>
+      <h3>iPhone and iPad</h3>
+      <ol>
+        <li>Open Settings in Last Logged and find the Account section.</li>
+        <li>Tap <strong>Delete Account</strong>.</li>
+        <li>Type DELETE and tap <strong>Delete Permanently</strong>.</li>
+        <li>If you signed up with Apple, confirm with Apple so that the sign-in ends there too.</li>
+      </ol>
+      <h3>Android</h3>
+      <ol>
+        <li>Open Settings in Last Logged and scroll to the Data section.</li>
+        <li>Tap <strong>Delete account</strong>.</li>
+        <li>Type DELETE and tap <strong>Delete</strong>.</li>
+      </ol>
+      <p>
+        It happens straight away and can&rsquo;t be undone. If you never signed in, there is no account:
+        <strong>Clear All Data</strong> in Settings, or removing the app, deletes what&rsquo;s on the phone.
+      </p>
+
+      <h2>Without the app</h2>
+      <p>
+        <a href={deletionMailto}>Email {SUPPORT_EMAIL}</a> from the address you signed up with and ask us to delete
+        your account. If you hid your email when signing in with Apple, include the relay address shown
+        for Last Logged in your Apple Account settings. We may write back to check that it&rsquo;s you, and we
+        finish within 30 days.
+      </p>
+      <p>
+        You can ask us to delete part of your data instead, such as your push tokens. Trackers and single
+        entries you can delete yourself in the app.
+      </p>
+
+      <h2>What is deleted</h2>
+      <ul>
+        <li>Your account: email address, name, password and sign-in links to Apple or Google</li>
+        <li>All categories, trackers, log entries and notes on our server</li>
+        <li>Push tokens and device names</li>
+        <li>Our own record of which Premium purchases the account had</li>
+        <li>With in-app deletion, the copy on that phone. Other phones keep theirs until you clear them or remove the app.</li>
+      </ul>
+
+      <h2>What is kept</h2>
+      <ul>
+        <li>
+          <strong>Purchase records at Apple, Google and RevenueCat.</strong> They keep these under their own
+          policies, for tax and accounting. RevenueCat&rsquo;s copy has a random account ID, not your name or
+          email. Tell us if you want us to ask RevenueCat to erase it.
+        </li>
+        <li>
+          <strong>Database backups.</strong> A backup made before the deletion still holds your data until that
+          backup is replaced{owner.backupRetention && <>, at most {owner.backupRetention} later</>}. We use backups only to recover from a failure.
+        </li>
+        <li>
+          <strong>Usage counts and crash reports.</strong> They never held your name, email address or anything you
+          typed. Usage counts carry a hashed ID, which matches no account once yours is gone.
+        </li>
+        <li><strong>Emails you sent us,</strong> including the deletion request.</li>
+      </ul>
+      <p>The <a href="/privacy/">privacy policy</a> has the details for each kind of data.</p>
+    </article>
+  </Container>
+</BaseLayout>

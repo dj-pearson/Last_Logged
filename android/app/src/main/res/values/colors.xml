@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The brand teal from docs/platform-contract.md. -->
+    <color name="brand">#1A8A7A</color>
+    <!-- What the window shows before Compose has drawn: the theme's background in Color.kt. -->
+    <color name="window_background">#F3F8F6</color>
+
+    <!-- The widget preview, which can't read the Compose theme. Same values as Color.kt. -->
+    <color name="widget_background">#FCFEFD</color>
+    <color name="widget_title">#137465</color>
+    <color name="widget_text">#14211E</color>
+    <color name="widget_overdue">#B3261E</color>
+</resources>

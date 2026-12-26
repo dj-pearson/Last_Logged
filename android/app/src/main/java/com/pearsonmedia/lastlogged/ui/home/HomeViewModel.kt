@@ -1,161 +1,154 @@
 package com.pearsonmedia.lastlogged.ui.home
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pearsonmedia.lastlogged.R
-import com.pearsonmedia.lastlogged.data.local.entity.CompletionLog
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
 import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
+import com.pearsonmedia.lastlogged.data.repository.TrackerQuota
 import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
-import com.pearsonmedia.lastlogged.service.SuccessSoundService
-import com.pearsonmedia.lastlogged.service.SupabaseService
-import com.pearsonmedia.lastlogged.util.StreakUtil
+import com.pearsonmedia.lastlogged.service.ErrorReporter
+import com.pearsonmedia.lastlogged.service.NotificationService
+import com.pearsonmedia.lastlogged.service.SecureStorageService
+import com.pearsonmedia.lastlogged.service.SyncService
+import com.pearsonmedia.lastlogged.ui.components.LogRecorder
+import com.pearsonmedia.lastlogged.ui.components.UndoOffer
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class UndoState(
-    val logId: String,
-    val trackerItemId: String,
-    val previousCompletedAt: Long?
-)
+/** What there is to show. Loading and failing are never mistaken for having no trackers. */
+sealed interface HomeData {
+    data object Loading : HomeData
+    data object Failed : HomeData
+    data class Ready(val items: List<TrackerItem>, val categories: List<TrackerCategory>) : HomeData
+}
 
-data class MilestoneEvent(
-    val trackerName: String,
-    val milestone: Int,
-    val label: String
-)
-
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: TrackerRepository,
-    private val supabaseService: SupabaseService,
-    private val successSoundService: SuccessSoundService,
-    @ApplicationContext private val context: Context
+    private val syncService: SyncService,
+    private val quota: TrackerQuota,
+    private val notificationService: NotificationService,
+    private val recorder: LogRecorder,
+    private val storage: SecureStorageService,
+    private val errors: ErrorReporter
 ) : ViewModel() {
 
-    private val _undoState = MutableStateFlow<UndoState?>(null)
-    val undoState: StateFlow<UndoState?> = _undoState.asStateFlow()
+    val undoOffer: StateFlow<UndoOffer?> = recorder.undoOffer
+    val error: StateFlow<String?> = recorder.error
 
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
+    private val permissionAnswered = MutableStateFlow(false)
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
-    /**
-     * Fires exactly once per milestone hit (3, 7, 14, 30, 100 logs).
-     * HomeScreen observes and shows a celebration overlay, then calls clearMilestone().
-     */
-    private val _milestoneEvent = MutableStateFlow<MilestoneEvent?>(null)
-    val milestoneEvent: StateFlow<MilestoneEvent?> = _milestoneEvent.asStateFlow()
+    val sessionExpired: StateFlow<Boolean> = syncService.uiState
+        .map { it.sessionExpired }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    fun clearMilestone() { _milestoneEvent.value = null }
+    private val attempt = MutableStateFlow(0)
 
-    val trackerItems: StateFlow<List<TrackerItem>> = repository.getActiveItems()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val data: StateFlow<HomeData> = attempt.flatMapLatest { read() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeData.Loading)
 
-    val categories: StateFlow<List<TrackerCategory>> = repository.getAllCategories()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private fun read(): Flow<HomeData> =
+        combine(repository.getActiveItems(), repository.getAllCategories()) { items, categories ->
+            HomeData.Ready(items, categories) as HomeData
+        }.catch {
+            errors.capture(it, "database")
+            emit(HomeData.Failed)
+        }
 
-    val itemsByCategory: StateFlow<Map<TrackerCategory?, List<TrackerItem>>> =
-        combine(trackerItems, categories) { items, cats ->
-            val catMap = cats.associateBy { it.id }
-            items.groupBy { item -> item.categoryId?.let { catMap[it] } }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    fun retry() {
+        attempt.value++
+    }
+
+    private val _view = MutableStateFlow(loadView())
+    val view: StateFlow<HomeView> = _view.asStateFlow()
+
+    private fun loadView() = HomeView(
+        sort = HomeSort.entries.firstOrNull { it.name == storage.getString(KEY_SORT) } ?: HomeSort.MOST_OVERDUE,
+        overdueOnly = storage.getBoolean(KEY_OVERDUE_ONLY),
+        categoryId = storage.getString(KEY_CATEGORY)?.ifEmpty { null }
+    )
+
+    fun setView(view: HomeView) {
+        _view.value = view
+        storage.setString(KEY_SORT, view.sort.name)
+        storage.setBoolean(KEY_OVERDUE_ONLY, view.overdueOnly)
+        storage.setString(KEY_CATEGORY, view.categoryId.orEmpty())
+    }
+
+    /** From the reminder summary: what's due, whatever was filtered before. */
+    fun showOverdue() = setView(_view.value.copy(overdueOnly = true, categoryId = null))
+
+    /** Whether to explain notifications now: there's a reminder, and nobody has asked yet. */
+    val askForNotifications: StateFlow<Boolean> = combine(data, permissionAnswered) { data, answered ->
+        !answered && data is HomeData.Ready && data.items.any { it.reminderIntervalDays != null } &&
+            notificationService.shouldAskForPermission()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun onNotificationsAnswered() {
+        notificationService.markPermissionAsked()
+        permissionAnswered.value = true
+    }
+
+    /** False sends the user to the plans instead. The repository has the final say. */
+    fun canAddTracker(): Boolean =
+        quota.canCreateTracker((data.value as? HomeData.Ready)?.items.orEmpty().size)
 
     fun logCompletion(item: TrackerItem, completedAt: Long? = null, notes: String? = null) {
-        viewModelScope.launch {
-            try {
-                val log = if (completedAt != null) {
-                    repository.logCompletionAt(item.id, completedAt, notes)
-                } else {
-                    repository.logCompletion(item.id, notes)
-                }
-                _undoState.value = UndoState(
-                    logId = log.id,
-                    trackerItemId = item.id,
-                    previousCompletedAt = item.lastCompletedAt
-                )
-
-                // Optional opt-in success chime (off by default, respects silent mode).
-                successSoundService.playIfEnabled()
-
-                // Check for streak milestone (3/7/14/30/100 total logs)
-                val count = repository.getLogCountForTracker(item.id)
-                StreakUtil.milestoneFor(count)?.let { milestone ->
-                    _milestoneEvent.value = MilestoneEvent(
-                        trackerName = item.name,
-                        milestone = milestone,
-                        label = StreakUtil.labelFor(milestone)
-                    )
-                }
-
-                // Auto-dismiss undo after 4 seconds
-                delay(4000)
-                if (_undoState.value?.logId == log.id) {
-                    _undoState.value = null
-                }
-            } catch (e: Exception) {
-                _error.value = context.getString(R.string.error_log_failed, e.message.orEmpty())
-            }
-        }
+        viewModelScope.launch { recorder.log(item.id, completedAt, notes) }
     }
 
-    fun undoLastLog() {
-        val state = _undoState.value ?: return
-        viewModelScope.launch {
-            try {
-                repository.undoLog(state.logId, state.trackerItemId, state.previousCompletedAt)
-                _undoState.value = null
-            } catch (e: Exception) {
-                _error.value = context.getString(R.string.error_undo_failed, e.message.orEmpty())
-            }
-        }
+    fun undo() {
+        viewModelScope.launch { recorder.undo() }
     }
+
+    fun onUndoExpired(offer: UndoOffer) = recorder.expire(offer)
 
     fun archiveItem(item: TrackerItem) {
-        viewModelScope.launch {
-            try {
-                repository.archiveItem(item.id)
-            } catch (e: Exception) {
-                _error.value = context.getString(R.string.error_archive_failed, e.message.orEmpty())
-            }
-        }
+        viewModelScope.launch { recorder.archive(item.id, item.name) }
     }
 
-    fun dismissError() {
-        _error.value = null
+    /** Moves a tracker [by] places within its category in the custom order. */
+    fun move(item: TrackerItem, by: Int) {
+        val ready = data.value as? HomeData.Ready ?: return
+        val order = HomeList.moved(ready.items, ready.categories, item.id, by) ?: return
+        viewModelScope.launch { recorder.attempt(R.string.error_save_failed) { repository.reorderItems(order) } }
     }
 
-    /**
-     * Pull-to-refresh: kicks off a sync and holds isRefreshing=true until
-     * SupabaseService reports isSyncing=false (or a safety timeout).
-     */
+    fun dismissError() = recorder.dismissError()
+
+    /** Pull-to-refresh: spins until the pass ends. Problems show in Settings. */
     fun refresh() {
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                supabaseService.syncOnForeground()
-                // Wait briefly for sync to begin, then wait for it to finish.
-                delay(200)
-                runCatching {
-                    supabaseService.isSyncing.first { syncing -> !syncing }
-                }
+                syncService.syncNow()
             } finally {
                 _isRefreshing.value = false
             }
         }
+    }
+
+    private companion object {
+        const val KEY_SORT = "home_sort"
+        const val KEY_OVERDUE_ONLY = "home_overdue_only"
+        const val KEY_CATEGORY = "home_category"
     }
 }

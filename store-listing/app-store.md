@@ -1,117 +1,103 @@
-# App Store Connect metadata
+# App Store Connect
 
-## Basics
+Limits are checked by `scripts/check-store-listing.py`, and so is guideline 2.3.10: nothing Apple shows may name another mobile platform. Every claim in the description has a row in [claims.md](claims.md).
+
+## Listing
 
 | Field | Value |
-|-------|-------|
-| App Name | Last Logged |
-| Subtitle (30 char) | When did I last…? |
-| Primary Category | Productivity |
-| Secondary Category | Lifestyle |
+|---|---|
+| App name (30) | Last Logged |
+| Subtitle (30) | When did I last do that? |
+| Primary category | Productivity |
+| Secondary category | Lifestyle |
 | Bundle ID | com.pearsonmedia.lastlogged |
 | SKU | lastlogged-ios-001 |
-| Price | Free (with IAP) |
-| Availability | All territories |
-
-## Promotional Text (170 char — editable without review)
-
-Track recurring life events with one tap. Smart reminders for everything you keep meaning to get around to — so nothing slips through the cracks.
-
-## Description (4,000 char max)
-
-When did I last change the HVAC filter? Call my parents? Get the car serviced?
-
-Last Logged answers those questions in one tap.
-
-Instead of digging through calendars, receipts, or memory, you keep a running log of the small things that matter. Tap once to record a completion. The app tracks how long it's been and reminds you when it's time again.
-
-**Track anything recurring:**
-• Home maintenance — filters, smoke detectors, gutters, water heater flushing
-• Car care — oil changes, tire rotations, registration renewals, inspections
-• Health — doctor visits, dental cleanings, prescription refills, vision checks
-• Pet care — vet appointments, flea medication, grooming, vaccinations
-• Personal — haircuts, calls to family, date nights, backups
-
-**What makes Last Logged different:**
-• Single-tap logging from the home screen or a widget — no forms, no friction
-• Smart urgency colors so overdue items surface instantly
-• Customizable reminders (daily, weekly, monthly, or any interval you pick)
-• Home screen widgets in Small / Medium / Large sizes
-• Live Activities and Dynamic Island support for recent logs (iOS 16.1+)
-• Cloud sync across your iPhone, iPad, and Mac (via iCloud-equivalent sync)
-• Full completion history so you can look back years
-• Offline-first — log anywhere, sync when you're back online
-• Private by design — your data is yours; we don't sell anything
-
-**Free forever includes:**
-• Up to 3 trackers
-• Core reminders
-• One widget size
-• 100 most-recent completion entries
-
-**Premium unlocks ($3.99/mo, $24.99/yr, or $59.99 lifetime):**
-• Unlimited trackers
-• Full completion history (forever)
-• All widget sizes
-• Priority sync
-• Export to JSON
-• Support a tiny indie team
-
-No ads. No tracking across apps. Face ID lock for your data if you want it.
-
-Ready to stop wondering "when did I last…?" — download Last Logged.
-
-## Keywords (100 char — comma-separated, no spaces)
-
-tracker,reminder,habits,maintenance,car,home,health,hvac,oil,vet,log,recurring,todo,schedule
-
-## URLs
-
-| Field | Value |
-|-------|-------|
+| Price | Free, with in-app purchases |
 | Support URL | https://lastlogged.com/support |
+| Account deletion page | https://lastlogged.com/delete-account (in the description; deletion itself is in the app) |
 | Marketing URL | https://lastlogged.com |
-| Privacy Policy URL | https://lastlogged.com/privacy |
-| Terms of Use URL | https://lastlogged.com/terms |
+| Privacy policy URL | https://lastlogged.com/privacy |
+| License agreement | https://lastlogged.com/terms |
+| Copyright | 2026 Pearson Media LLC |
 
-## Copyright
+### Promotional text (170)
 
-© 2026 Pearson Media
+```text
+Furnace filter, oil change, flea tablet, the call you keep meaning to make. Log it with one tap, see how long it's been, and get a reminder when it's due again.
+```
 
-## App Review notes (internal)
+### Keywords (100)
 
-- Test account: `review@lastlogged.com` / (set fresh password before submission)
-- IAP may be tested without payment using StoreKit testing; no sandbox
-  account needed for review reviewer.
-- All data entered by the reviewer can be deleted via Settings → Account →
-  Delete Account (typing DELETE).
+```text
+reminder,tracker,habit,maintenance,chores,home,car,pet,recurring,routine,filter,log,household,days
+```
+
+### Description (4000)
+
+```text
+When did you last change the furnace filter? Get the car serviced? Call your brother?
+
+Last Logged keeps the answer. Tap once when you do something, and it counts the days from there. Choose an interval, and it reminds you when it's time to do it again.
+
+WHAT PEOPLE TRACK
+• Home: HVAC filters, smoke detector batteries, gutters
+• Car: oil changes, tire rotation, brake checks
+• Pets: vet checkups, flea and tick treatment, heartworm pills
+• Yourself: haircuts, dentist, eye exams
+• People: a call to your parents, a date night
+
+Start from a list of templates or type your own.
+
+HOW IT WORKS
+• One tap logs it. Add a note or pick an earlier date if you need to
+• An icon and a few words say what's on track, due soon or overdue
+• Reminders at any interval from one day up
+• Home Screen widgets show what's due next, and log it with a tap
+• Lock Screen widgets, with Premium, keep the next one in view
+• A Live Activity confirms what you just logged
+• The history of each tracker, with your notes and the usual gap between logs
+
+YOURS TO KEEP
+• Works without a connection and without an account
+• Sign in, and your trackers sync between your devices
+• Export everything to a file and import it again, or save your history as a spreadsheet (CSV)
+• Lock the app with Face ID or Touch ID
+• No ads
+
+FREE
+Five active trackers, the last ten entries for each, reminders, the small widget, sync, export and import.
+
+PREMIUM
+Unlimited trackers, the full history of each one, and every widget size. If you go back to the free plan nothing is deleted: older entries are hidden, and you keep every tracker you have.
+
+Premium is a subscription, monthly ($3.99) or yearly ($24.99), or a single payment of $59.99 for good. These are US prices; the app shows yours before you buy. Payment is charged to your Apple Account. A subscription renews automatically unless you cancel at least 24 hours before the end of the current period, in your Apple Account settings.
+
+Help: https://lastlogged.com/support
+Delete your account: https://lastlogged.com/delete-account
+Terms: https://lastlogged.com/terms
+Privacy: https://lastlogged.com/privacy
+```
+
+## App Review
+
+- Sign-in is optional, so most of the app can be reviewed without an account.
+- For the parts that need one, the owner creates a review account before submission and types its address and password straight
+  into App Store Connect. **Never write the password in this repository.**
+- Purchases: tap the plus button until five trackers exist, then once more, or open Settings and tap See Premium.
+- Account deletion: Settings, Account, Delete Account. With Sign in with Apple the app asks Apple to confirm, and the server then
+  revokes the token (DEPLOYMENT.md, Apple token revocation).
 - Contact: support@lastlogged.com
 
-## Submission answers
+| Question | Answer | Why |
+|---|---|---|
+| Uses encryption? | Exempt | `ITSAppUsesNonExemptEncryption` is false in `LastLogged/Info.plist`: only HTTPS and Apple's own encryption |
+| Third-party content? | No | All text and artwork is original |
+| Advertising identifier? | No | There's no ad SDK and no tracking prompt |
+| Account needed? | No | It only turns on sync |
+| Account deletion in the app? | Yes | Settings, Account |
+| Privacy answers | | [app-privacy.md](app-privacy.md) |
+| Age rating | | [age-rating.md](age-rating.md) |
 
-Recorded here so every release answers App Store Connect the same way.
-
-| Question | Answer | Source of truth |
-|----------|--------|-----------------|
-| Does your app use encryption? | **No** (exempt) | `ITSAppUsesNonExemptEncryption = false` in `LastLogged/Info.plist`. The app only uses HTTPS/TLS and Apple's Keychain — both exempt under the standard exemption, so no annual self-classification report is required. |
-| Export compliance documentation | Not required | Follows from the above. |
-| Content rights — third-party content | No | All copy and imagery is original. |
-| Advertising identifier (IDFA) | No | No ad SDKs. TelemetryDeck receives a salted hash, never the IDFA. |
-| Third-party analytics | Yes — TelemetryDeck | See `app-privacy.md`. |
-| Account required to use the app? | No | Sign-in is optional and only enables cross-device sync. |
-| Account deletion available in-app? | Yes | Settings → Account → Delete Account (requires typing `DELETE`). |
-
-### Capabilities the provisioning profile must include
-
-Keep this list in sync with `LastLogged/LastLogged.entitlements`:
-
-- App Groups — `group.com.pearsonmedia.lastlogged` (widget + Live Activity share the store)
-- Push Notifications — `aps-environment` (server reminder digest)
-- Associated Domains — `applinks:lastlogged.com`, `webcredentials:lastlogged.com`
-
-A missing capability on the profile fails the archive in `deploy-ios.yml`, not
-at review time.
-
-### Declared background modes
-
-- `remote-notification` — the reminder digest delivers alerts to a backgrounded app.
+The provisioning profiles need these capabilities, which match `LastLogged/LastLogged.entitlements`: App Groups
+(`group.com.pearsonmedia.lastlogged`), Push Notifications, Associated Domains (`lastlogged.com`) and Sign in with Apple.
+A missing one fails the archive, before review.

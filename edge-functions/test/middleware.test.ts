@@ -80,17 +80,14 @@ describe('rateLimit', () => {
     }
   });
 
-  it('uses the first entry of a comma-separated x-forwarded-for', async () => {
+  it('counts by the entry our proxy appended to x-forwarded-for', async () => {
     const app = appWith(rateLimit({ windowMs: 60_000, max: 1, keyPrefix: 'xff' }));
+    const via = (claimed: string, client: string) => req(`${claimed}, ${client}`);
 
-    const chained = (client: string) =>
-      new Request('http://localhost/', {
-        headers: { 'x-forwarded-for': `${client}, 172.16.0.1, 172.16.0.2` },
-      });
-
-    expect((await app.fetch(chained('10.0.0.6'))).status).toBe(200);
-    expect((await app.fetch(chained('10.0.0.6'))).status).toBe(429);
-    expect((await app.fetch(chained('10.0.0.7'))).status).toBe(200);
+    expect((await app.fetch(via('1.1.1.1', '10.0.0.6'))).status).toBe(200);
+    // A new made-up address does not buy a new budget.
+    expect((await app.fetch(via('2.2.2.2', '10.0.0.6'))).status).toBe(429);
+    expect((await app.fetch(via('1.1.1.1', '10.0.0.7'))).status).toBe(200);
   });
 });
 
@@ -121,6 +118,19 @@ describe('bodyLimit', () => {
     );
 
     expect(res.status).toBe(200);
+  });
+
+  it('counts the bytes of a body that declares no length', async () => {
+    const app = appWith(bodyLimit(100));
+    const stream = (bytes: number) =>
+      new Request('http://localhost/', {
+        method: 'POST',
+        body: new Blob(['x'.repeat(bytes)]).stream(),
+        duplex: 'half',
+      } as RequestInit);
+
+    expect((await app.fetch(stream(101))).status).toBe(413);
+    expect((await app.fetch(stream(100))).status).toBe(200);
   });
 
   it('allows a request with no content-length header', async () => {

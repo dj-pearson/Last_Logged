@@ -6,15 +6,28 @@ on:
     paths:
       - 'LastLogged/**'
       - 'LastLoggedWidget/**'
+      - 'LastLoggedTests/**'
+      - 'LastLoggedUITests/**'
+      - 'scripts/check-ios-strings.sh'
       - 'LastLogged.xcodeproj/**'
       - '.github/workflows/ios-ci.yml'
   pull_request:
     paths:
       - 'LastLogged/**'
       - 'LastLoggedWidget/**'
+      - 'LastLoggedTests/**'
+      - 'LastLoggedUITests/**'
+      - 'scripts/check-ios-strings.sh'
       - 'LastLogged.xcodeproj/**'
       - '.github/workflows/ios-ci.yml'
   workflow_dispatch:
+    inputs:
+      only_testing:
+        description: "Run one test, e.g. LastLoggedTests/PaywallTests"
+        default: ""
+
+permissions:
+  contents: read
 
 concurrency:
   group: ios-ci-${{ github.ref }}
@@ -23,23 +36,59 @@ concurrency:
 env:
   SCHEME: LastLogged
   PROJECT: LastLogged.xcodeproj
-  DESTINATION: 'platform=iOS Simulator,name=iPhone 16,OS=latest'
 
 jobs:
   build:
     name: Build & Test (no signing)
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: macos-26
+    timeout-minutes: 75
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Pinning an exact Xcode point release breaks whenever GitHub rotates the
+      # image (that is why this job was red). Take the newest stable Xcode 26,
+      # which is also the SDK App Store Connect requires.
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+        run: |
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "::error::No Xcode 26 on this runner"; ls /Applications; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      # Device names change with every image too, so ask simctl what exists.
+      - name: Pick a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          key = lambda r: tuple(int(p) for p in r.rsplit("iOS-", 1)[1].split("-"))
+          ios = sorted((r for r in runtimes if ".iOS-" in r), key=key, reverse=True)
+          first = lambda kind: next((d["udid"] for r in ios for d in runtimes[r] if d["name"].startswith(kind)), "")
+          print(first("iPhone"), first("iPad"))
+          ')
+          read -r PHONE PAD <<< "$UDID"
+          [ -n "$PHONE" ] && [ -n "$PAD" ] || { echo "::error::No iPhone and iPad simulator available"; xcrun simctl list; exit 1; }
+          {
+            echo "PHONE=$PHONE"
+            echo "PAD=$PAD"
+            echo "DESTINATION=platform=iOS Simulator,id=$PHONE"
+            echo "IPAD=platform=iOS Simulator,id=$PAD"
+          } >> "$GITHUB_ENV"
+          # Starts one simulator afresh and stops the others: two at once slow the runner until
+          # launches time out, and an app left over from the last step can't be terminated.
+          # Some of the pictures go on the website, so the status bar is a tidy one.
+          cat > "$RUNNER_TEMP/fresh-simulator.sh" <<'EOF'
+          set -e
+          xcrun simctl shutdown all || true
+          xcrun simctl bootstatus "$1" -b
+          xcrun simctl status_bar "$1" override --time 9:41 --batteryState discharging --batteryLevel 100 \
+            --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4
+          EOF
 
       - name: Cache SwiftPM
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Developer/Xcode/DerivedData/**/SourcePackages
@@ -50,6 +99,18 @@ jobs:
 
       - name: Check localization invariants
         run: ./scripts/check-ios-strings.sh
+
+      # Without the entitlement the button is there and always fails.
+      - name: Check the Sign in with Apple entitlement
+        run: |
+          grep -rq 'SignInWithAppleButton' LastLogged --include='*.swift' || exit 0
+          python3 - <<'EOF'
+          import plistlib, sys
+          with open("LastLogged/LastLogged.entitlements", "rb") as f:
+              value = plistlib.load(f).get("com.apple.developer.applesignin")
+          if value != ["Default"]:
+              sys.exit(f"::error::The app shows Sign in with Apple without the entitlement; got {value!r}")
+          EOF
 
       - name: Seed Secrets.xcconfig
         run: |
@@ -64,26 +125,168 @@ jobs:
             -project "$PROJECT" \
             -scheme "$SCHEME"
 
-      # build-for-testing compiles both the app and LastLoggedTests, so a
-      # separate build step would just duplicate the work.
-      - name: Build & Run Tests
+      # The example file is included first so a fresh checkout builds; the real
+      # file has to win. It once lost, and every release got placeholders.
+      - name: Check that Secrets.xcconfig overrides the example
+        run: |
+          cp LastLogged/Config/Secrets.xcconfig "$RUNNER_TEMP/secrets.bak"
+          # shellcheck disable=SC2016 # $() is xcconfig's way to write //
+          echo 'EDGE_FUNCTIONS_URL = https:/$()/override.invalid' >> LastLogged/Config/Secrets.xcconfig
+          VALUE=$(xcodebuild -showBuildSettings -project "$PROJECT" -target "$SCHEME" -configuration Release 2>/dev/null \
+            | sed -n 's/^ *EDGE_FUNCTIONS_URL = //p' | head -1)
+          cp "$RUNNER_TEMP/secrets.bak" LastLogged/Config/Secrets.xcconfig
+          [ "$VALUE" = "https://override.invalid" ] || { echo "::error::Secrets.xcconfig is ignored; got '$VALUE'"; exit 1; }
+
+      # Signed to run locally: without a signature the simulator drops the entitlements,
+      # and with them the app group the app and widget share.
+      - name: Build
+        id: build
         run: |
           set -o pipefail
-          xcodebuild test \
+          xcodebuild build-for-testing \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
             -destination "$DESTINATION" \
             -configuration Debug \
+            -enableThreadSanitizer YES \
+            -enableCodeCoverage YES \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            2>&1 | tee "$RUNNER_TEMP/build.log" | xcbeautify --renderer github-actions || exit $?
+
+      # Strict concurrency reports data races as warnings in Swift 5 mode.
+      - name: Fail on warnings in our own code
+        run: |
+          FOUND=$(grep -E "^$GITHUB_WORKSPACE/LastLogged(Widget)?/.*: warning:" "$RUNNER_TEMP/build.log" | sort -u || true)
+          [ -z "$FOUND" ] || { echo "$FOUND"; echo "::error::The app or widget has compiler warnings"; exit 1; }
+
+      - name: Unit tests
+        if: ${{ !inputs.only_testing }}
+        env:
+          # xcodebuild hands this to the tests as SCREENSHOT_DIR.
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          xcodebuild test-without-building \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination "$DESTINATION" \
+            -enableThreadSanitizer YES \
+            -enableCodeCoverage YES \
+            -only-testing:LastLoggedTests \
             -resultBundlePath "$RUNNER_TEMP/LastLogged.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            | xcbeautify --renderer github-actions || exit $?
+            2>&1 | tee -a "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions || exit $?
+
+      - name: Report coverage
+        if: ${{ !inputs.only_testing }}
+        run: |
+          xcrun xccov view --report --json "$RUNNER_TEMP/LastLogged.xcresult" > "$RUNNER_TEMP/coverage.json"
+          python3 - "$RUNNER_TEMP/coverage.json" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          print("| Code | Lines covered |\n| --- | --- |")
+          for target in json.load(open(sys.argv[1]))["targets"]:
+              if not target["name"].endswith((".app", ".appex")):
+                  continue
+              print(f"| {target['name']} | {target['lineCoverage']:.0%} |")
+              folders = {}
+              for file in target["files"]:
+                  if "/LastLogged/" not in file["path"]:
+                      continue
+                  folder = folders.setdefault(file["path"].rsplit("/", 2)[1], [0, 0])
+                  folder[0] += file["coveredLines"]
+                  folder[1] += file["executableLines"]
+              for name, (covered, lines) in sorted(folders.items()):
+                  print(f"| {name} | {covered / max(lines, 1):.0%} of {lines} |")
+          EOF
+
+      - name: One test
+        if: ${{ inputs.only_testing }}
+        env:
+          # xcodebuild hands this to the tests as SCREENSHOT_DIR.
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+          ONLY_TESTING: ${{ inputs.only_testing }}
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          xcodebuild test-without-building \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination "$DESTINATION" \
+            -enableThreadSanitizer YES \
+            -only-testing:"$ONLY_TESTING" \
+            -resultBundlePath "$RUNNER_TEMP/one-test.xcresult" \
+            2>&1 | tee -a "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions || exit $?
+
+      - name: UI tests and screenshots on iPhone
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.only_testing }}
+        env:
+          # xcodebuild hands this to the tests as SCREENSHOT_DIR.
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          bash "$RUNNER_TEMP/fresh-simulator.sh" "$PHONE"
+          xcodebuild test-without-building \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination "$DESTINATION" \
+            -enableThreadSanitizer YES \
+            -only-testing:LastLoggedUITests \
+            -resultBundlePath "$RUNNER_TEMP/ui-iphone.xcresult" \
+            2>&1 | tee -a "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions || exit $?
+
+      - name: UI tests and screenshots on iPad
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.only_testing }}
+        env:
+          # xcodebuild hands this to the tests as SCREENSHOT_DIR.
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          bash "$RUNNER_TEMP/fresh-simulator.sh" "$PAD"
+          xcodebuild test-without-building \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination "$IPAD" \
+            -enableThreadSanitizer YES \
+            -only-testing:LastLoggedUITests/IPadTests \
+            -resultBundlePath "$RUNNER_TEMP/ui-ipad.xcresult" \
+            2>&1 | tee -a "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions || exit $?
+
+      # xcbeautify drops these, and a crashed test otherwise just goes missing.
+      - name: Show crashes
+        if: failure()
+        run: |
+          grep -nE "Fatal error|Terminating app|Restarting after|WARNING: ThreadSanitizer|Testing failed|crashed" -B12 -A6 "$RUNNER_TEMP/xcodebuild.log" | head -120 || true
+          sleep 20 # the report is written after the process is gone
+          python3 - <<'EOF'
+          import json
+          from pathlib import Path
+          folder = Path.home() / "Library/Logs/DiagnosticReports"
+          reports = sorted(folder.glob("*"), key=lambda p: p.stat().st_mtime, reverse=True)
+          print(*(r.name for r in reports[:5]), sep="\n")
+          for report in [r for r in reports if r.match("LastLogged*.ips")][:2]:
+              body = json.loads(report.read_text().split("\n", 1)[1])
+              print(body.get("exception"), body.get("asi"), body.get("lastExceptionBacktrace") and "NSException")
+              for thread in body["threads"]:
+                  if thread.get("triggered"):
+                      for frame in thread["frames"][:25]:
+                          print(body["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
+          EOF
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xcresult
-          path: ${{ runner.temp }}/LastLogged.xcresult
+          path: ${{ runner.temp }}/*.xcresult
           if-no-files-found: ignore

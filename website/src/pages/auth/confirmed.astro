@@ -1,0 +1,47 @@
+---
+import AuthPage from '../../components/AuthPage.astro';
+---
+
+<AuthPage title="Confirm your email" description="Confirm the email address for your Last Logged account.">
+  <section data-state="confirm" data-heading="Confirm your email" hidden>
+    <p>One tap and your account is ready. If you didn&rsquo;t sign up for Last Logged, close this page and nothing happens.</p>
+    <p role="alert"></p>
+    <button type="button">Confirm my email</button>
+  </section>
+
+  <section data-state="done" data-heading="Your email is confirmed" hidden>
+    <p>Go back to Last Logged and sign in. You can close this page.</p>
+  </section>
+
+  <section data-state="expired" data-heading="This link no longer works" hidden>
+    <p>
+      Each link works once, and only for a short time. If you&rsquo;ve already confirmed, you&rsquo;re
+      done: go back to the app and sign in.
+    </p>
+    <p>
+      If signing in says your address isn&rsquo;t confirmed yet, use the app&rsquo;s option to send the
+      email again and open the newest one.
+    </p>
+  </section>
+
+  <section data-state="invalid" data-heading="This link isn&rsquo;t complete" hidden>
+    <p>
+      Part of the address is missing, which can happen when an email app breaks a long link in two.
+      Tap the button in the email again, or have the app send you a new one.
+    </p>
+  </section>
+</AuthPage>
+
+<script>
+  import '../../scripts/confirm-email';
+</script>
+
+<style>
+  section [role='alert'] {
+    margin-top: 0.75rem;
+  }
+
+  section button {
+    margin-top: 0.5rem;
+  }
+</style>

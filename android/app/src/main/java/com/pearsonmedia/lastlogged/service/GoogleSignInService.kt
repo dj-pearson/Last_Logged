@@ -1,15 +1,17 @@
 package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
-import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.pearsonmedia.lastlogged.BuildConfig
+import com.pearsonmedia.lastlogged.util.AppLog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,8 +49,12 @@ class GoogleSignInService @Inject constructor() {
 
         val response = try {
             credentialManager.getCredential(activityContext, request)
+        } catch (e: GetCredentialCancellationException) {
+            throw GoogleSignInCancelledException(e)
+        } catch (e: NoCredentialException) {
+            throw NoGoogleAccountException(e)
         } catch (e: GetCredentialException) {
-            Log.w(TAG, "Credential request failed: ${e.message}")
+            AppLog.w(TAG, "Credential request failed", e)
             throw GoogleSignInException(e.message ?: "Credential request failed", e)
         }
 
@@ -67,4 +73,9 @@ class GoogleSignInService @Inject constructor() {
     }
 }
 
-class GoogleSignInException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class GoogleSignInException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** The user closed the account picker. Not an error. */
+class GoogleSignInCancelledException(cause: Throwable? = null) : GoogleSignInException("Cancelled", cause)
+
+class NoGoogleAccountException(cause: Throwable? = null) : GoogleSignInException("No Google account", cause)

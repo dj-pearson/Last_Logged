@@ -1,36 +1,16 @@
-# Release notes templates
+# Release notes
 
-Keep entries short (500 char max for Play, no cap for App Store). Lead with
-the thing a returning user will care about most.
+Play allows 500 characters, the App Store 4000. Use one text for both unless a change is on one platform only.
 
----
+## 1.0.0
 
-## 1.0.0 — Launch
+```text
+The first release. Log the jobs that come round again, see how long it's been since each one, and get a reminder when it's due. Works without an account; sign in to keep your devices in step.
+```
 
-Welcome to Last Logged! Track recurring life events with one tap. Smart reminders, widgets, streak celebrations, Material You on Android, Live Activities and Dynamic Island on iOS, and cloud sync that just works.
+## Writing them
 
----
-
-## 1.0.x template (patch — bug fixes only)
-
-Bug fixes and polish — thanks for the feedback.
-
----
-
-## 1.x.0 template (feature release)
-
-What's new in this release:
-• {headline feature}
-• {secondary improvement}
-• {fix worth shouting about}
-
-Keep the things you track; stop wondering when you last did them.
-
----
-
-## Tone guide
-
-- Second person ("you"), present tense.
-- Headline feature first, then bullets.
-- No exclamation points (save them for launch-only releases).
-- Avoid jargon ("SwiftData", "Compose", "RevenueCat") — users don't care.
+- Start with what someone can do now that they couldn't before. One short line per change.
+- Name fixes people would have noticed: "Reminders now arrive after a restart", not "Bug fixes and improvements".
+- Don't name the other platform. Apple rejects text that mentions Android (guideline 2.3.10).
+- No code names (SwiftData, Compose, RevenueCat), no exclamation marks, no emoji.

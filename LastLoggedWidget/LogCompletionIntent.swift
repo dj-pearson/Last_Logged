@@ -1,11 +1,16 @@
 import AppIntents
 import SwiftData
-import TelemetryDeck
 import WidgetKit
 
 struct LogCompletionIntent: AppIntent {
-    static var title: LocalizedStringResource = "Log Completion"
-    static var description = IntentDescription("Log a completion for a tracked item")
+    struct Unavailable: Error, CustomLocalizedStringResourceConvertible {
+        var localizedStringResource: LocalizedStringResource { "Open Last Logged once, then try again." }
+    }
+
+    static let title: LocalizedStringResource = "Log Completion"
+    static let description = IntentDescription("Log a completion for a tracked item")
+    /// Only the widget's button needs it. Shortcuts has "Log a Tracker", which asks by name.
+    static let isDiscoverable = false
 
     @Parameter(title: "Tracker Item ID")
     var trackerItemIdString: String
@@ -16,33 +21,30 @@ struct LogCompletionIntent: AppIntent {
         self.trackerItemIdString = trackerItemId.uuidString
     }
 
+    /// Throws rather than returning quietly, so a tap that saved nothing isn't
+    /// reported as done.
     func perform() async throws -> some IntentResult {
-        guard let trackerItemId = UUID(uuidString: trackerItemIdString) else {
-            return .result()
-        }
-
-        guard let container = WidgetDataProvider.shared.makeSharedModelContainer() else {
-            return .result()
+        guard let trackerItemId = UUID(uuidString: trackerItemIdString),
+              let container = WidgetDataProvider.shared.makeSharedModelContainer() else {
+            throw Unavailable()
         }
 
         let context = ModelContext(container)
-        let descriptor = FetchDescriptor<TrackerItem>(
-            predicate: #Predicate { $0.id == trackerItemId }
-        )
+        // Deleted since the widget was drawn: the reload below removes the row.
+        if let item = try TrackerStore.tracker(id: trackerItemId, in: context) {
+            // Leaves the log pending. The app sends it when it next becomes active.
+            TrackerStore.logCompletion(for: item, in: context)
+            try context.save()
 
-        guard let item = try? context.fetch(descriptor).first else {
-            return .result()
+            // The reminder it answers would otherwise stay until the app opens.
+            let preferences = ReminderPreferences.shared
+            let trackers = try ReminderScheduler.trackers(in: context, preferences: preferences)
+            await ReminderScheduler.apply(
+                trackers, isEnabled: preferences.isEnabled, time: preferences.time, to: SystemReminderCenter()
+            )
         }
 
-        let log = CompletionLog(trackerItemId: item.id)
-        context.insert(log)
-        item.lastCompletedAt = log.completedAt
-        try? context.save()
-
         WidgetCenter.shared.reloadAllTimelines()
-
-        TelemetryDeck.signal("widget_tapped")
-
         return .result()
     }
 }

@@ -1,222 +1,125 @@
 import { Hono } from "hono";
-import type apn from "@parse/node-apn";
 import { supabase } from "./supabase.js";
-import { log, logError, logWarn } from "./logger.js";
-import {
-  buildDigestNotification,
-  sendApnsNotification,
-  OverdueItem,
-} from "./apns.js";
-import { buildDigestPayload, sendFcmNotification, PushResult } from "./fcm.js";
-
-const LOCAL_NOTIFICATION_LIMIT = 64;
+import { cronAuth } from "./middleware.js";
+import { log, logError } from "./logger.js";
+import { captureError } from "./crash-reporting.js";
+import { stopping } from "./lifecycle.js";
+import { ApnsEnvironment, apnsEnvironment, buildDigestNotification, sendApnsNotification } from "./apns.js";
+import { buildDigestPayload, isFcmConfigured, PushResult, sendFcmNotification } from "./fcm.js";
+import type { OverdueItem } from "./digest-message.js";
 
 export const reminderDigest = new Hono();
 
-interface DeviceRow {
+/** Users per claim. Small, because a crash costs a claimed user that day's digest. */
+const PAGE_SIZE = 50;
+const SEND_CONCURRENCY = 20;
+
+interface Device {
   id: string;
+  token: string;
+  platform: "ios" | "android";
+  apns_environment: ApnsEnvironment | null;
+}
+
+interface ClaimedDigest {
   user_id: string;
-  device_token: string;
-  device_name: string | null;
-  platform: string | null;
-  last_seen_at: string;
+  overdue_count: number;
+  top_items: { name: string; days: number | null }[];
+  devices: Device[];
 }
 
-interface TrackerItemRow {
-  id: string;
-  name: string;
-  last_completed_at: string | null;
-  reminder_interval_days: number | null;
-  is_archived: boolean;
-}
-
-const STALE_DEVICE_DAYS = 90;
-
-async function getActiveDevices(): Promise<DeviceRow[]> {
-  const staleCutoff = new Date();
-  staleCutoff.setDate(staleCutoff.getDate() - STALE_DEVICE_DAYS);
-
-  const { data, error } = await supabase
-    .from("user_devices")
-    .select("id, user_id, device_token, device_name, platform, last_seen_at")
-    .gte("last_seen_at", staleCutoff.toISOString());
-
-  if (error) {
-    logError("digest_fetch_devices_failed", error.message);
-    return [];
-  }
-
-  return data ?? [];
-}
-
-async function getOverdueItemsForUser(userId: string): Promise<OverdueItem[]> {
-  const { data, error } = await supabase
-    .from("tracker_items")
-    .select("id, name, last_completed_at, reminder_interval_days, is_archived")
-    .eq("user_id", userId)
-    .eq("is_archived", false)
-    .not("reminder_interval_days", "is", null)
-    .not("last_completed_at", "is", null);
-
-  if (error) {
-    logError("digest_fetch_items_failed", error.message, { userId });
-    return [];
-  }
-
-  const now = Date.now();
-  const overdueItems: OverdueItem[] = [];
-
-  for (const item of (data ?? []) as TrackerItemRow[]) {
-    if (!item.last_completed_at || !item.reminder_interval_days) continue;
-
-    const lastCompleted = new Date(item.last_completed_at).getTime();
-    const daysSince = Math.floor((now - lastCompleted) / (1000 * 60 * 60 * 24));
-
-    if (daysSince > item.reminder_interval_days) {
-      overdueItems.push({
-        name: item.name,
-        daysSinceCompletion: daysSince,
-      });
-    }
-  }
-
-  // Sort by most overdue first
-  overdueItems.sort((a, b) => b.daysSinceCompletion - a.daysSinceCompletion);
-
-  return overdueItems;
-}
-
-async function countUserTrackers(userId: string): Promise<number> {
-  const { count, error } = await supabase
-    .from("tracker_items")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("is_archived", false)
-    .not("reminder_interval_days", "is", null);
-
-  if (error) return 0;
-  return count ?? 0;
+/** Runs `work` over `items`, at most `limit` at a time. */
+export async function forEachLimit<T>(
+  items: T[],
+  limit: number,
+  work: (item: T) => Promise<void>
+): Promise<void> {
+  const queue = items.values();
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      for (const item of queue) await work(item);
+    })
+  );
 }
 
 /**
- * Deletes a device row whose token the push provider reported as permanently
- * dead. Left in place, these accumulate forever and every future digest run
- * burns a request on them.
+ * Sends the digest to everyone whose reminder hour it is. Who that is, what is
+ * overdue and the once-a-day rule all live in claim_reminder_digests(), so
+ * running this twice, or on two instances, sends nothing twice.
+ *
+ * A database error rejects. A push that fails is counted and the run goes on.
+ * Aborting `signal` stops it after the current page.
  */
-async function pruneDeadDevice(deviceId: string, userId: string): Promise<void> {
-  const { error } = await supabase.from("user_devices").delete().eq("id", deviceId);
-  if (error) {
-    logError("digest_prune_device_failed", error.message, { userId, deviceId });
-    return;
-  }
-  log("digest_pruned_dead_device", { userId, deviceId });
-}
+export async function sendReminderDigests(signal?: AbortSignal) {
+  const stats = { users: 0, sent: 0, errors: 0, pruned: 0, skippedAndroid: 0 };
+  const fcmConfigured = isFcmConfigured();
 
-export async function sendReminderDigests(): Promise<{
-  sent: number;
-  skipped: number;
-  errors: number;
-  pruned: number;
-  unsupportedPlatform: number;
-}> {
-  const stats = {
-    sent: 0,
-    skipped: 0,
-    errors: 0,
-    pruned: 0,
-    unsupportedPlatform: 0,
-  };
+  while (!signal?.aborted) {
+    const { data, error } = await supabase.rpc("claim_reminder_digests", { p_limit: PAGE_SIZE });
+    if (error) throw new Error(`claim_reminder_digests: ${error.message}`);
+    const page = (data ?? []) as ClaimedDigest[];
+    if (page.length === 0) break;
+    stats.users += page.length;
 
-  const devices = await getActiveDevices();
-
-  // Group devices by user_id
-  const devicesByUser = new Map<string, DeviceRow[]>();
-  for (const device of devices) {
-    const existing = devicesByUser.get(device.user_id) ?? [];
-    existing.push(device);
-    devicesByUser.set(device.user_id, existing);
-  }
-
-  for (const [userId, userDevices] of devicesByUser) {
-    try {
-      const totalTrackers = await countUserTrackers(userId);
-
-      // Only send digest to users who exceed the local notification limit
-      if (totalTrackers <= LOCAL_NOTIFICATION_LIMIT) {
-        stats.skipped++;
-        continue;
+    const sends = page.flatMap((digest) => digest.devices.map((device) => ({ digest, device })));
+    await forEachLimit(sends, SEND_CONCURRENCY, async ({ digest, device }) => {
+      if (device.platform === "android" && !fcmConfigured) {
+        stats.skippedAndroid++;
+        return;
       }
-
-      const overdueItems = await getOverdueItemsForUser(userId);
-      if (overdueItems.length === 0) {
-        stats.skipped++;
-        continue;
+      const context = { userId: digest.user_id, deviceId: device.id, platform: device.platform };
+      const result = await send(digest, device);
+      if (result.ok) {
+        stats.sent++;
+        await rememberApnsEnvironment(device);
+        return;
       }
-
-      // Built lazily per platform so an all-Android user never touches APNs.
-      let apnsNotification: apn.Notification | null = null;
-
-      // Send to all of the user's active devices, routed by platform. Sending
-      // an FCM token to APNs (the previous behaviour) always fails.
-      for (const device of userDevices) {
-        const platform = (device.platform ?? "").toLowerCase();
-        let result: PushResult;
-
-        if (platform === "ios") {
-          apnsNotification ??= buildDigestNotification(overdueItems);
-          result = await sendApnsNotification(device.device_token, apnsNotification);
-        } else if (platform === "android") {
-          result = await sendFcmNotification(
-            device.device_token,
-            buildDigestPayload(overdueItems)
-          );
-        } else {
-          // Unknown platform: skip rather than guessing a provider, which
-          // would guarantee a failure and could prune a valid token.
-          logWarn("digest_unsupported_platform", {
-            userId,
-            deviceId: device.id,
-            platform: device.platform,
-          });
-          stats.unsupportedPlatform++;
-          continue;
-        }
-
-        if (result.ok) {
-          log("digest_send_success", {
-            userId,
-            deviceId: device.id,
-            platform,
-            overdueCount: overdueItems.length,
-          });
-          stats.sent++;
-          continue;
-        }
-
-        logError("digest_send_failed", result.error, {
-          userId,
-          deviceId: device.id,
-          platform,
-        });
-        stats.errors++;
-
-        if (result.unregistered) {
-          await pruneDeadDevice(device.id, userId);
-          stats.pruned++;
-        }
-      }
-    } catch (err) {
-      logError("digest_user_error", err, { userId });
       stats.errors++;
-    }
+      logError("digest_send_failed", result.error, context);
+      if (result.unregistered && (await pruneDevice(device.id))) {
+        stats.pruned++;
+        log("digest_pruned_dead_device", context);
+      }
+    });
   }
 
   return stats;
 }
 
-reminderDigest.post("/send-reminder-digest", async (c) => {
-  log("digest_start", {}, c);
-  const stats = await sendReminderDigests();
-  log("digest_complete", stats, c);
-  return c.json({ success: true, stats });
+function send(digest: ClaimedDigest, device: Device): Promise<PushResult> {
+  const items: OverdueItem[] = digest.top_items.map((i) => ({ name: i.name, daysSinceCompletion: i.days }));
+  return device.platform === "ios"
+    ? sendApnsNotification(
+        device.token,
+        buildDigestNotification(items, digest.overdue_count),
+        device.apns_environment
+      )
+    : sendFcmNotification(device.token, buildDigestPayload(items, digest.overdue_count));
+}
+
+// A failure of either write below costs one wasted push tomorrow, not the run.
+async function rememberApnsEnvironment(device: Device): Promise<void> {
+  if (device.platform !== "ios" || device.apns_environment === apnsEnvironment()) return;
+  const { error } = await supabase
+    .from("user_devices")
+    .update({ apns_environment: apnsEnvironment() })
+    .eq("id", device.id);
+  if (error) logError("digest_device_update_failed", error.message, { deviceId: device.id });
+}
+
+async function pruneDevice(deviceId: string): Promise<boolean> {
+  const { error } = await supabase.from("user_devices").delete().eq("id", deviceId);
+  if (error) logError("digest_prune_device_failed", error.message, { deviceId });
+  return !error;
+}
+
+reminderDigest.post("/send-reminder-digest", cronAuth(), async (c) => {
+  try {
+    const stats = await sendReminderDigests(stopping.signal);
+    log("digest_complete", stats, c);
+    return c.json({ success: true, stats });
+  } catch (err) {
+    captureError(err, "reminder_digest");
+    return c.json({ error: "Digest failed" }, 500);
+  }
 });

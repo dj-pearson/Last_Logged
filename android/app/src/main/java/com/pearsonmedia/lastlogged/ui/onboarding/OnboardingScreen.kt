@@ -1,157 +1,173 @@
 package com.pearsonmedia.lastlogged.ui.onboarding
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Celebration
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
+import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
+import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.ui.components.IconBadge
+import com.pearsonmedia.lastlogged.ui.components.TrackerIcons
+import com.pearsonmedia.lastlogged.ui.components.contentWidth
+import com.pearsonmedia.lastlogged.ui.components.groupShape
+import com.pearsonmedia.lastlogged.ui.components.rememberNotificationPermissionRequest
+import com.pearsonmedia.lastlogged.ui.home.UrgencyLabel
+import com.pearsonmedia.lastlogged.ui.templates.templateChecklist
+import com.pearsonmedia.lastlogged.ui.widget.LastLoggedWidgetReceiver
 import com.pearsonmedia.lastlogged.util.AccessibilityUtil
+import com.pearsonmedia.lastlogged.util.AppClock
+import com.pearsonmedia.lastlogged.util.CategoryTemplates
+import com.pearsonmedia.lastlogged.util.TemplateChoice
+import com.pearsonmedia.lastlogged.util.TimeFormatUtil
+import com.pearsonmedia.lastlogged.util.TrackerTemplate
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+private enum class Page { WELCOME, TEMPLATES, NOTIFICATIONS, WIDGET }
+
 @Composable
 fun OnboardingScreen(
     onComplete: () -> Unit,
     viewModel: OnboardingViewModel = hiltViewModel()
 ) {
-    val selectedCategories by viewModel.selectedCategories.collectAsState()
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val state by viewModel.state.collectAsState()
+    val selected by viewModel.selected.collectAsState()
+    val added by viewModel.added.collectAsState()
+    val limitReached by viewModel.limitReached.collectAsState()
+    val pages = remember { Page.entries.filter { it != Page.NOTIFICATIONS || viewModel.asksForNotifications } }
+    val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
     val reduceMotion = AccessibilityUtil.rememberReduceMotion()
+    val busy = state == SetupState.SAVING || state == SetupState.DONE
+    val isLast = pagerState.currentPage == pages.lastIndex
 
-    val progress by animateFloatAsState(
-        targetValue = (pagerState.currentPage + 1) / 3f,
-        animationSpec = if (reduceMotion) tween(0) else tween(400),
-        label = "onboardingProgress"
-    )
+    LaunchedEffect(state) { if (state == SetupState.DONE) onComplete() }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Progress + Skip header
+    fun goTo(page: Int) {
+        scope.launch {
+            if (reduceMotion) pagerState.scrollToPage(page) else pagerState.animateScrollToPage(page)
+        }
+    }
+    BackHandler(enabled = pagerState.currentPage > 0) { goTo(pagerState.currentPage - 1) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(4.dp)
+                progress = { (pagerState.currentPage + 1f) / pages.size },
+                modifier = Modifier.weight(1f),
+                drawStopIndicator = {}
             )
-            if (pagerState.currentPage < 2) {
-                TextButton(onClick = {
-                    viewModel.completeOnboarding()
-                    onComplete()
-                }) {
-                    Text(stringResource(R.string.skip))
-                }
-            } else {
-                Spacer(modifier = Modifier.size(48.dp))
+            if (!isLast) {
+                TextButton(onClick = viewModel::finish, enabled = !busy) { Text(stringResource(R.string.skip)) }
             }
         }
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.weight(1f)
-        ) { page ->
-            val isVisible = pagerState.currentPage == page
-            when (page) {
-                0 -> WelcomePage(isVisible = isVisible, reduceMotion = reduceMotion)
-                1 -> CategorySelectionPage(
-                    selectedCategories = selectedCategories,
-                    onToggleCategory = { viewModel.toggleCategory(it) },
-                    isVisible = isVisible,
-                    reduceMotion = reduceMotion
+        HorizontalPager(state = pagerState, userScrollEnabled = !busy, modifier = Modifier.weight(1f)) { index ->
+            when (pages[index]) {
+                Page.WELCOME -> InfoPage(
+                    illustration = { ExampleTrackers() },
+                    title = stringResource(R.string.onboarding_welcome_headline),
+                    body = stringResource(R.string.onboarding_welcome_body)
                 )
-                2 -> WidgetPromptPage(isVisible = isVisible, reduceMotion = reduceMotion)
+                Page.TEMPLATES -> TemplatesPage(
+                    selected, added, viewModel.hasLimit, limitReached, enabled = !busy, onToggle = viewModel::toggle
+                )
+                Page.NOTIFICATIONS -> NotificationsPage(viewModel::onNotificationsAnswered)
+                Page.WIDGET -> WidgetPage()
             }
         }
 
-        // Navigation buttons
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Page indicators
-            PageIndicator(
-                pageCount = 3,
-                currentPage = pagerState.currentPage
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (pagerState.currentPage < 2) {
-                Button(
-                    onClick = {
-                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.continue_action))
-                }
-            } else {
-                Button(
-                    onClick = {
-                        viewModel.completeOnboarding()
-                        onComplete()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.get_started))
-                }
+            if (state == SetupState.FAILED) {
+                Text(
+                    stringResource(R.string.error_generic),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
             }
-
+            Button(
+                onClick = { if (isLast) viewModel.finish() else goTo(pagerState.currentPage + 1) },
+                enabled = !busy,
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+            ) {
+                Text(stringResource(if (isLast) R.string.get_started else R.string.continue_action))
+            }
             if (pagerState.currentPage > 0) {
-                TextButton(
-                    onClick = {
-                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                    }
-                ) {
+                TextButton(onClick = { goTo(pagerState.currentPage - 1) }, enabled = !busy) {
                     Text(stringResource(R.string.back))
                 }
             }
@@ -160,196 +176,194 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun OnboardingIcon(
-    isVisible: Boolean,
-    reduceMotion: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
+private fun InfoPage(
+    illustration: @Composable () -> Unit,
+    title: String,
+    body: String,
+    action: @Composable () -> Unit = {}
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (isVisible) 1f else 0.6f,
-        animationSpec = if (reduceMotion) tween(0) else spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "iconScale"
-    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        illustration()
+        Spacer(Modifier.height(32.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() }
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(max = 440.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+        action()
+    }
+}
+
+@Composable
+private fun PageIcon(icon: ImageVector) {
     Box(
         modifier = Modifier
-            .size(140.dp)
-            .scale(scale)
-            .background(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = CircleShape
-            ),
+            .size(96.dp)
+            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(24.dp)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(72.dp)
+            modifier = Modifier.size(48.dp)
         )
     }
 }
 
+/** What the app looks like in use, made of the same parts as the real list. */
 @Composable
-private fun WelcomePage(isVisible: Boolean, reduceMotion: Boolean) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        OnboardingIcon(isVisible, reduceMotion, Icons.Outlined.Celebration)
-        Spacer(modifier = Modifier.height(32.dp))
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = stringResource(R.string.onboarding_welcome_headline),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Text(
-            text = stringResource(R.string.onboarding_welcome_body),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+private fun ExampleTrackers() {
+    val examples = remember {
+        // One late, one soon, one fine.
+        CategoryTemplates.examples.zip(listOf(94, 38, 3)) { (category, template), days ->
+            Example(template, category.colorHex, days)
+        }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CategorySelectionPage(
-    selectedCategories: Set<String>,
-    onToggleCategory: (String) -> Unit,
-    isVisible: Boolean,
-    reduceMotion: Boolean
-) {
-    val categories = listOf(
-        "Home Maintenance" to "home",
-        "Health & Wellness" to "favorite",
-        "Car Care" to "directions_car",
-        "Personal Care" to "person",
-        "Social & Family" to "group",
-        "Pet Care" to "pets"
-    )
-
+    val now = AppClock.now()
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        Modifier
+            .widthIn(max = 360.dp)
+            .fillMaxWidth()
+            .clearAndSetSemantics { },
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
-        OnboardingIcon(isVisible, reduceMotion, Icons.Outlined.Category)
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.onboarding_categories_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.onboarding_categories_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(32.dp))
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            categories.forEach { (name, _) ->
-                // Read outside the semantics {} lambda — stringResource() is @Composable.
-                val chipA11y = stringResource(R.string.category_chip_a11y, name)
-
-                FilterChip(
-                    selected = selectedCategories.contains(name),
-                    onClick = { onToggleCategory(name) },
-                    label = { Text(name) },
-                    modifier = Modifier.semantics {
-                        contentDescription = chipA11y
-                    }
-                )
+        examples.forEachIndexed { index, (template, color, days) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, groupShape(index, examples.size))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                IconBadge(TrackerIcons.vector(template.iconName), color)
+                Column {
+                    Text(template.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        TimeFormatUtil.elapsed(LocalResources.current, now - days * 86_400_000L, now),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    UrgencyLabel(
+                        TrackerItem(
+                            id = template.name,
+                            name = template.name,
+                            lastCompletedAt = now - days * 86_400_000L,
+                            reminderIntervalDays = template.reminderIntervalDays
+                        ),
+                        now
+                    )
+                }
             }
         }
     }
 }
 
+private data class Example(val template: TrackerTemplate, val color: String, val days: Int)
+
 @Composable
-private fun WidgetPromptPage(isVisible: Boolean, reduceMotion: Boolean) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        OnboardingIcon(isVisible, reduceMotion, Icons.Outlined.Widgets)
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.onboarding_widget_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.onboarding_widget_subtitle),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.onboarding_widget_steps),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Start,
-            modifier = Modifier.fillMaxWidth()
-        )
+private fun TemplatesPage(
+    selected: Set<TemplateChoice>,
+    added: Set<TemplateChoice>,
+    hasLimit: Boolean,
+    limitReached: Boolean,
+    enabled: Boolean,
+    onToggle: (TemplateChoice) -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .contentWidth()
+                .padding(vertical = 8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_categories_title),
+                style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() }
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (hasLimit) {
+                    pluralStringResource(
+                        R.plurals.onboarding_pick_limited, FreeTierLimits.MAX_TRACKERS, FreeTierLimits.MAX_TRACKERS
+                    )
+                } else {
+                    stringResource(R.string.onboarding_pick_any)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (limitReached) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        LazyColumn(
+            Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) { templateChecklist(selected, added, enabled, onToggle) }
     }
 }
 
 @Composable
-private fun PageIndicator(pageCount: Int, currentPage: Int) {
-    androidx.compose.foundation.layout.Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun NotificationsPage(onAnswered: () -> Unit) {
+    var answered by rememberSaveable { mutableStateOf(false) }
+    val request = rememberNotificationPermissionRequest {
+        answered = true
+        onAnswered()
+    }
+    InfoPage(
+        illustration = { PageIcon(Icons.Outlined.NotificationsActive) },
+        title = stringResource(R.string.notifications_rationale_title),
+        body = stringResource(R.string.notifications_rationale_body)
     ) {
-        repeat(pageCount) { index ->
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .height(8.dp)
-                    .then(
-                        if (index == currentPage) Modifier
-                            .fillMaxWidth(0.08f)
-                            .height(8.dp)
-                        else Modifier
-                            .fillMaxWidth(0.04f)
-                            .height(8.dp)
-                    )
-                    .padding(0.dp)
-            ) {
-                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawCircle(
-                        color = if (index == currentPage)
-                            androidx.compose.ui.graphics.Color(0xFF4F46E5)
-                        else
-                            androidx.compose.ui.graphics.Color(0xFFD1D5DB),
-                        radius = size.minDimension / 2
+        FilledTonalButton(onClick = request, enabled = !answered) {
+            Text(stringResource(if (answered) R.string.notifications_answered else R.string.notifications_turn_on))
+        }
+    }
+}
+
+@Composable
+private fun WidgetPage() {
+    val context = LocalContext.current
+    val manager = remember { AppWidgetManager.getInstance(context) }
+    val canPin = remember { manager.isRequestPinAppWidgetSupported }
+    InfoPage(
+        illustration = { PageIcon(Icons.Outlined.Widgets) },
+        title = stringResource(R.string.onboarding_widget_title),
+        body = stringResource(R.string.onboarding_widget_subtitle)
+    ) {
+        if (canPin) {
+            FilledTonalButton(
+                onClick = {
+                    manager.requestPinAppWidget(
+                        ComponentName(context, LastLoggedWidgetReceiver::class.java), null, null
                     )
                 }
-            }
+            ) { Text(stringResource(R.string.onboarding_widget_add)) }
+        } else {
+            Text(
+                text = stringResource(R.string.onboarding_widget_steps),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

@@ -2,75 +2,87 @@ package com.pearsonmedia.lastlogged.ui.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pearsonmedia.lastlogged.data.local.entity.TrackerCategory
-import com.pearsonmedia.lastlogged.data.local.entity.TrackerItem
-import com.pearsonmedia.lastlogged.data.repository.TrackerRepository
+import com.pearsonmedia.lastlogged.data.repository.TrackerQuota
 import com.pearsonmedia.lastlogged.service.AnalyticsService
+import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.service.NotificationService
 import com.pearsonmedia.lastlogged.service.SecureStorageService
-import com.pearsonmedia.lastlogged.util.CategoryTemplates
+import com.pearsonmedia.lastlogged.ui.templates.TemplatePicker
+import com.pearsonmedia.lastlogged.util.AppLog
+import com.pearsonmedia.lastlogged.util.TemplateChoice
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
+
+enum class SetupState { CHOOSING, SAVING, DONE, FAILED }
 
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
-    private val repository: TrackerRepository,
+    private val picker: TemplatePicker,
+    quota: TrackerQuota,
+    private val notificationService: NotificationService,
     private val secureStorageService: SecureStorageService,
     private val analyticsService: AnalyticsService
 ) : ViewModel() {
 
-    private val _selectedCategories = MutableStateFlow<Set<String>>(emptySet())
-    val selectedCategories: StateFlow<Set<String>> = _selectedCategories.asStateFlow()
+    val selected: StateFlow<Set<TemplateChoice>> = picker.selected
+    val added: StateFlow<Set<TemplateChoice>> =
+        picker.added.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    fun toggleCategory(name: String) {
-        _selectedCategories.value = _selectedCategories.value.let { current ->
-            if (current.contains(name)) current - name else current + name
+    /** Someone setting up again after deleting an account may already have paid. */
+    val hasLimit: Boolean = !quota.canCreateTracker(FreeTierLimits.MAX_TRACKERS)
+
+    /** Fixed for the visit, so answering doesn't pull the page out from under the user. */
+    val asksForNotifications: Boolean = notificationService.shouldAskForPermission()
+
+    private val toggles = Mutex()
+    private val _limitReached = MutableStateFlow(false)
+    val limitReached: StateFlow<Boolean> = _limitReached.asStateFlow()
+
+    private val _state = MutableStateFlow(SetupState.CHOOSING)
+    val state: StateFlow<SetupState> = _state.asStateFlow()
+
+    fun toggle(choice: TemplateChoice) {
+        viewModelScope.launch {
+            // One at a time, so an earlier tap can't take back what a later one reported.
+            toggles.withLock {
+                val fits = picker.toggle(choice)
+                _limitReached.value = !fits
+                if (fits && choice in picker.selected.value) analyticsService.trackStarterPicked()
+            }
         }
     }
 
-    fun completeOnboarding() {
+    fun onNotificationsAnswered() = notificationService.markPermissionAsked()
+
+    /**
+     * Adds the chosen templates, then marks setup as done, then reports [SetupState.DONE]
+     * so the screen can leave. If the app dies in between, setup starts over and adds
+     * nothing twice.
+     */
+    fun finish() {
+        if (_state.value == SetupState.SAVING || _state.value == SetupState.DONE) return
+        _state.value = SetupState.SAVING
         viewModelScope.launch {
-            // Seed default categories
-            val categoryMap = mutableMapOf<String, String>()
-            CategoryTemplates.defaultCategories.forEachIndexed { index, template ->
-                val id = UUID.randomUUID().toString()
-                categoryMap[template.name] = id
-                repository.insertCategories(
-                    listOf(
-                        TrackerCategory(
-                            id = id,
-                            name = template.name,
-                            iconName = template.iconName,
-                            colorHex = template.colorHex,
-                            sortOrder = index,
-                            isDefault = true
-                        )
-                    )
-                )
+            _state.value = try {
+                picker.addSelected()
+                secureStorageService.setOnboardingCompleted(true)
+                analyticsService.trackOnboardingCompleted()
+                SetupState.DONE
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.w("OnboardingViewModel", "Setup failed", e)
+                SetupState.FAILED
             }
-
-            // Seed template items for selected categories
-            var sortOrder = 0
-            _selectedCategories.value.forEach { categoryName ->
-                val categoryId = categoryMap[categoryName] ?: return@forEach
-                val templates = CategoryTemplates.templatesFor(categoryName)
-                templates.forEach { template ->
-                    repository.createItem(
-                        name = template.name,
-                        categoryId = categoryId,
-                        reminderIntervalDays = template.reminderIntervalDays,
-                        iconName = template.iconName
-                    )
-                    sortOrder++
-                }
-            }
-
-            secureStorageService.setOnboardingCompleted(true)
-            analyticsService.trackOnboardingCompleted()
         }
     }
 }

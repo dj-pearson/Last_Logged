@@ -44,8 +44,12 @@ final class WidgetDataProviderTests: XCTestCase {
     }
 
     func testExactlyAtTheIntervalIsStillApproaching() {
-        // Boundary: ratio == 1.0 is not yet > 1.0.
-        XCTAssertEqual(item(daysAgo: 30, intervalDays: 30).urgencyLevel, .approaching)
+        // Boundary: ratio == 1.0 is not yet > 1.0. Needs a fixed clock, or the
+        // moments between creating the item and asking push it over.
+        let item = item(daysAgo: 30, intervalDays: 30)
+        let due = item.lastCompletedAt!.addingTimeInterval(30 * day)
+        XCTAssertEqual(item.urgencyLevel(at: due), .approaching)
+        XCTAssertEqual(item.urgencyLevel(at: due.addingTimeInterval(1)), .overdue)
     }
 
     func testNeverLoggedItemIsOverdue() {

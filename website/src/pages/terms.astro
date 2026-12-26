@@ -1,317 +1,191 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-
-const title = 'Terms of Service — Last Logged';
-const description =
-  'Terms of service for Last Logged. Review the terms that govern your use of our app and services.';
+import Container from '../components/Container.astro';
+import { links } from '../config/links';
+import { owner } from '../config/owner';
+import { COMPANY, FREE_HISTORY, FREE_TRACKERS, LEGAL_UPDATED, PRICES, SUPPORT_EMAIL, usd } from '../config/site';
 ---
 
-<BaseLayout title={title} description={description}>
-  <!-- Header -->
-  <header class="header">
-    <div class="container">
-      <a href="/" class="logo">Last Logged</a>
-      <nav>
-        <a href="/#features">Features</a>
-        <a href="/#pricing">Pricing</a>
-      </nav>
-    </div>
-  </header>
+<BaseLayout
+  title="Terms of service: Last Logged"
+  description="The agreement for using Last Logged: plans and prices, billing through Apple and Google, cancelling, refunds and ending your account."
+>
+  <Container>
+    <article class="prose">
+      <h1>Terms of service</h1>
+      <p class="updated">Last updated: {LEGAL_UPDATED}</p>
 
-  <!-- Content -->
-  <main class="legal">
-    <div class="container">
-      <h1>Terms of Service</h1>
-      <p class="last-updated">Last updated: March 24, 2026</p>
-
-      <h2>Acceptance of Terms</h2>
       <p>
-        By downloading, installing, or using the Last Logged application (&ldquo;the App&rdquo;)
-        or visiting lastlogged.com (&ldquo;the Website&rdquo;), you agree to be bound by these
-        Terms of Service (&ldquo;Terms&rdquo;). If you do not agree to these Terms, do not use the
-        App or Website.
-      </p>
-      <p>
-        These Terms constitute a legal agreement between you and Pearson Media LLC
-        (&ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;). We reserve the right to update
-        these Terms at any time. Continued use of the App after changes constitutes acceptance of the
-        revised Terms.
+        These terms are an agreement between you and {COMPANY} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). They cover
+        the Last Logged apps for iPhone, iPad and Android, the sync service and lastlogged.com (together, &ldquo;Last
+        Logged&rdquo;). By using Last Logged you accept them. If you don&rsquo;t, please don&rsquo;t use it.
       </p>
 
-      <h2>Subscription Terms</h2>
-      <h3>Free Tier</h3>
+      <h2>Who can use it</h2>
       <p>
-        Last Logged offers a free tier that includes up to 5 trackers, basic widget support, and the
-        last 10 completion history entries per item. The free tier is fully functional and does not
-        require an account or payment.
+        You have to be at least 13, or older if your country sets a higher age for agreeing to online
+        services alone. If you&rsquo;re under 18, a parent or guardian has to agree to these terms with you.
       </p>
-      <h3>Premium Subscriptions</h3>
+
+      <h2>Your account</h2>
       <p>
-        Premium features &mdash; including unlimited trackers, full completion history, all widget
-        styles, cloud sync, and data export &mdash; are available through the following paid plans:
+        You don&rsquo;t need an account to use the app. If you make one, give a real email address, keep your
+        password to yourself, and <a href={`mailto:${SUPPORT_EMAIL}`}>tell us</a> if you think someone else has got in.
+      </p>
+
+      <h2>Your content</h2>
+      <p>
+        What you put into Last Logged is yours. You allow us to store, copy and send it only as far as
+        we need to in order to run the service for you. The <a href="/privacy/">privacy policy</a> has the details.
+      </p>
+
+      <h2>Free and Premium</h2>
+      <p>
+        The free plan has up to {FREE_TRACKERS} active trackers, the last {FREE_HISTORY} history entries shown for each,
+        the small widget, reminders, cloud sync with an account, and data export. Premium adds unlimited
+        trackers, full history and all widget sizes. It&rsquo;s sold as:
       </p>
       <ul>
-        <li><strong>Monthly:</strong> $3.99 per month with a 7-day free trial</li>
-        <li><strong>Annual:</strong> $24.99 per year with a 7-day free trial</li>
-        <li><strong>Lifetime:</strong> $59.99 one-time purchase</li>
+        <li><strong>Monthly:</strong> {usd(PRICES.monthly)} per month, renews every month</li>
+        <li><strong>Annual:</strong> {usd(PRICES.annual)} per year, renews every year</li>
+        <li><strong>Lifetime:</strong> {usd(PRICES.lifetime)}, paid once, never renews</li>
       </ul>
-      <h3>Billing and Renewal</h3>
       <p>
-        Subscriptions are billed through your Apple ID account via the App Store. Monthly and annual
-        subscriptions automatically renew unless cancelled at least 24 hours before the end of the
-        current billing period. You can manage or cancel your subscription at any time through your
-        Apple ID settings.
+        These are US list prices. What you pay is the price the store shows, tax included where it
+        applies, before you confirm. Lifetime means for as long as we offer Last Logged.
       </p>
-      <h3>Free Trials</h3>
       <p>
-        Monthly and annual plans include a 7-day free trial. If you do not cancel before the trial
-        ends, you will be charged for the first billing period. Free trial eligibility is determined
-        by Apple and is typically limited to one trial per Apple ID.
+        If Premium ends, nothing is deleted. You keep every tracker and can log on all of them. History
+        beyond the last {FREE_HISTORY} entries is hidden, and you can&rsquo;t add or unarchive trackers until you have
+        fewer than {FREE_TRACKERS} active.
+      </p>
+
+      <h2>Billing and renewal</h2>
+      <p>
+        The store you buy from takes the payment: Apple&rsquo;s App Store on iPhone and iPad, Google Play on Android. The
+        charge goes to your Apple Account or Google account when you confirm. Monthly and annual
+        subscriptions renew automatically at the then current price unless you cancel at least 24
+        hours before the current period ends. If the price goes up, the store tells you beforehand and,
+        where its rules require, asks you to agree.
+      </p>
+      <h3>Free trials</h3>
+      <p>
+        There&rsquo;s a free trial only when the store shows one before you subscribe. The store decides who is
+        eligible. Unless you cancel at least 24 hours before the trial ends, it turns into a paid
+        subscription at the price shown.
+      </p>
+      <h3>Cancelling</h3>
+      <ul>
+        <li><strong>App Store:</strong> in your <a href={links.appleSubscriptions}>Apple subscriptions</a> (<a href={links.appleCancel}>how to</a>)</li>
+        <li><strong>Google Play:</strong> in <a href={links.googleSubscriptions}>Subscriptions</a> (<a href={links.googleCancel}>how to</a>)</li>
+      </ul>
+      <p>
+        Premium then lasts until the end of the period you&rsquo;ve paid for. Removing the app or deleting your
+        account doesn&rsquo;t cancel a subscription.
       </p>
       <h3>Refunds</h3>
       <p>
-        All purchases are processed by Apple. Refund requests must be submitted through Apple&rsquo;s
-        standard refund process. We do not have the ability to issue refunds directly.
+        Because the stores take the payment, they also handle refunds, under their own policies: ask
+        <a href={links.appleRefund}>Apple</a> or <a href={links.googleRefund}>Google</a>. This doesn&rsquo;t limit any
+        right to a refund or to withdraw that the law gives you.
       </p>
 
-      <h2>User Responsibilities</h2>
-      <p>When using Last Logged, you agree to:</p>
+      <h2>Fair use</h2>
+      <p>Please don&rsquo;t:</p>
       <ul>
-        <li>Use the App only for its intended purpose of tracking personal recurring events</li>
-        <li>Provide accurate information when creating an account (if applicable)</li>
-        <li>Keep your account credentials secure and confidential</li>
-        <li>Not attempt to reverse-engineer, decompile, or disassemble the App</li>
-        <li>Not use the App for any unlawful or unauthorized purpose</li>
-        <li>Not interfere with or disrupt the App&rsquo;s servers or infrastructure</li>
-        <li>Not attempt to access other users&rsquo; data or accounts</li>
+        <li>break the law with Last Logged, or use it to harm someone</li>
+        <li>try to reach other people&rsquo;s accounts or data</li>
+        <li>overload, disrupt or get around the limits of our servers</li>
+        <li>take the app apart to copy it, except where the law says you may</li>
+        <li>resell it or pass it off as your own</li>
       </ul>
       <p>
-        You are solely responsible for the data you store in the App. We recommend regularly backing
-        up important data using the export feature.
+        Good-faith security research that follows our <a href="/support/#security">reporting rules</a> is fine.
       </p>
 
-      <h2>Intellectual Property</h2>
+      <h2>Not a substitute for advice</h2>
       <p>
-        The App, Website, and all related content &mdash; including but not limited to the design,
-        code, graphics, and text &mdash; are the property of Pearson Media LLC and are protected by
-        copyright and intellectual property laws. You may not copy, modify, distribute, or create
-        derivative works based on our intellectual property without prior written consent.
+        The suggested intervals are rules of thumb. Follow your doctor, vet, manufacturer or local rules where
+        they differ. A phone can miss a reminder, so don&rsquo;t rely on Last Logged alone for medication, safety
+        equipment or anything else where a missed date could hurt someone.
       </p>
 
-      <h2>Limitation of Liability</h2>
+      <h2>What&rsquo;s ours</h2>
       <p>
-        To the maximum extent permitted by applicable law, Pearson Media LLC and its affiliates,
-        officers, directors, and employees shall not be liable for any indirect, incidental, special,
-        consequential, or punitive damages arising out of or related to your use of the App or
-        Website.
-      </p>
-      <p>
-        The App is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo; without warranties of
-        any kind, whether express or implied. We do not warrant that the App will be uninterrupted,
-        error-free, or free of harmful components.
-      </p>
-      <p>
-        In no event shall our total liability exceed the amount you have paid us in the twelve (12)
-        months preceding the claim, or $50.00, whichever is greater.
+        The app, its design, code and name, and this website belong to {COMPANY} or its licensors. We give you
+        a personal, non-exclusive, non-transferable right to use the app on devices you own or control, for
+        as long as these terms apply.
       </p>
 
-      <h2>Termination</h2>
+      <h2>Ending it</h2>
       <p>
-        We reserve the right to suspend or terminate your access to the App at any time for violation
-        of these Terms. Upon termination, your right to use the App ceases immediately. You may
-        export your data before termination using the App&rsquo;s data export feature.
+        You can stop at any time. <strong>Settings, then Delete Account</strong> erases your account from our server;
+        <a href="/delete-account/">this page</a> says what is deleted and kept, and how to ask without the app.
+      </p>
+      <p>
+        We can suspend or close an account that seriously or repeatedly breaks these terms. Unless there&rsquo;s a
+        legal or security reason not to, we&rsquo;ll email you first and give you time to export your data. If we
+        shut the service down, we&rsquo;ll give at least 30 days&rsquo; notice. The app goes on working on your
+        phone without an account.
       </p>
 
-      <h2>Governing Law</h2>
+      <h2>Warranty and liability</h2>
       <p>
-        These Terms shall be governed by and construed in accordance with the laws of the United
-        States, without regard to conflict of law principles. Any disputes arising under these Terms
-        shall be resolved in the courts of competent jurisdiction.
+        Last Logged is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo;. As far as the law allows, we
+        make no warranties, express or implied, including that it will be uninterrupted or free of errors, or fit for a
+        particular purpose.
+      </p>
+      <p>
+        As far as the law allows, {COMPANY} and its officers and employees aren&rsquo;t liable for indirect, incidental,
+        special, consequential or punitive damages, or for lost data or profits. Our total liability is
+        limited to what you paid for Last Logged in the twelve months before the claim, or $50, whichever is more.
+      </p>
+      <p>
+        Some places don&rsquo;t allow limits like these. Nothing here takes away rights you have as a consumer
+        that can&rsquo;t be waived, or limits liability that can&rsquo;t be limited by law.
       </p>
 
-      <h2>Contact Us</h2>
-      <p>
-        If you have any questions about these Terms, please contact us at:
-      </p>
-      <p>
-        <strong>Pearson Media LLC</strong><br />
-        Email: <a href="mailto:support@lastlogged.com">support@lastlogged.com</a>
-      </p>
-    </div>
-  </main>
+      <h2>If you got the app from the App Store</h2>
+      <ul>
+        <li>This agreement is between you and us, not Apple. Apple isn&rsquo;t responsible for the app or its content.</li>
+        <li>Your license is limited to Apple devices you own or control, as the App Store&rsquo;s usage rules allow, including through Family Sharing.</li>
+        <li>We provide support and maintenance. Apple has no obligation to.</li>
+        <li>If the app fails to meet a warranty that applies, you can tell Apple and it will refund the purchase price, if you paid one. As far as the law allows, Apple has no other warranty obligation.</li>
+        <li>We, not Apple, deal with claims about the app, including product liability, legal or regulatory compliance, consumer protection and privacy.</li>
+        <li>We, not Apple, handle any claim that the app infringes someone&rsquo;s intellectual property.</li>
+        <li>You confirm that you aren&rsquo;t in a country under a US government embargo or designated as supporting terrorism, and aren&rsquo;t on a US list of prohibited or restricted parties.</li>
+        <li>Keep to the terms of others that apply when you use the app, such as your mobile plan&rsquo;s.</li>
+        <li>Apple and its subsidiaries are third-party beneficiaries of these terms and can enforce them against you.</li>
+      </ul>
 
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <span class="logo">Last Logged</span>
-        <p>&copy; {new Date().getFullYear()} Pearson Media LLC</p>
-      </div>
-      <nav class="footer-links">
-        <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Service</a>
-        <a href="mailto:support@lastlogged.com">Contact</a>
-      </nav>
-    </div>
-  </footer>
+      <h2>Changes to these terms</h2>
+      <p>
+        If we change something that matters to you, we&rsquo;ll tell you in the app or by email at least 30 days
+        before it takes effect. If you don&rsquo;t agree, stop using Last Logged and cancel any subscription before then.
+        Small fixes, such as wording, take effect when we post them with a new date.
+      </p>
+
+      <h2>Governing law</h2>
+      <p>
+        {owner.governingState ? (
+          <>The law of the State of {owner.governingState}, USA, governs these terms, apart from its rules on conflict of laws. Disputes go to the state or federal courts {owner.governingCounty ? <>in {owner.governingCounty}, {owner.governingState}</> : <>in {owner.governingState}</>}.</>
+        ) : (
+          <>The law of the US state in which {COMPANY} is organized governs these terms, apart from its rules on conflict of laws. Disputes go to the state or federal courts in that state.</>
+        )}
+        If you&rsquo;re a consumer, you also keep the protection of the mandatory law where you live, and can bring a
+        claim there if that law lets you.
+      </p>
+      <p>
+        Please <a href={`mailto:${SUPPORT_EMAIL}`}>write to us</a> first. Most things can be sorted out faster than a
+        court could. If one part of these terms turns out to be unenforceable, the rest still applies.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        {COMPANY}<br />
+        {owner.postalAddress && <>{owner.postalAddress}<br /></>}
+        <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+      </p>
+    </article>
+  </Container>
 </BaseLayout>
-
-<style>
-  /* Header */
-  .header {
-    position: sticky;
-    top: 0;
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--color-border);
-    z-index: 100;
-  }
-
-  .header .container {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    max-width: var(--max-width);
-    margin: 0 auto;
-    padding: 1rem 1.5rem;
-  }
-
-  .logo {
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: var(--color-primary);
-  }
-
-  .logo:hover {
-    text-decoration: none;
-  }
-
-  .header nav {
-    display: flex;
-    gap: 1.5rem;
-  }
-
-  .header nav a {
-    color: var(--color-text-muted);
-    font-weight: 500;
-    font-size: 0.95rem;
-  }
-
-  .header nav a:hover {
-    color: var(--color-primary);
-    text-decoration: none;
-  }
-
-  /* Container */
-  .container {
-    max-width: var(--max-width);
-    margin: 0 auto;
-    padding: 0 1.5rem;
-  }
-
-  /* Legal Content */
-  .legal {
-    padding: 4rem 0;
-  }
-
-  .legal h1 {
-    font-size: 2.5rem;
-    font-weight: 800;
-    margin-bottom: 0.5rem;
-  }
-
-  .last-updated {
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-    margin-bottom: 2.5rem;
-  }
-
-  .legal h2 {
-    font-size: 1.5rem;
-    font-weight: 700;
-    margin-top: 2.5rem;
-    margin-bottom: 1rem;
-  }
-
-  .legal h3 {
-    font-size: 1.15rem;
-    font-weight: 600;
-    margin-top: 1.5rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .legal p {
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-    line-height: 1.7;
-    margin-bottom: 1rem;
-    max-width: 720px;
-  }
-
-  .legal ul {
-    margin: 0.5rem 0 1.5rem 1.5rem;
-    max-width: 720px;
-  }
-
-  .legal li {
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-    line-height: 1.7;
-    padding: 0.2rem 0;
-  }
-
-  /* Footer */
-  .footer {
-    padding: 2.5rem 0;
-    border-top: 1px solid var(--color-border);
-  }
-
-  .footer-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .footer-brand p {
-    font-size: 0.85rem;
-    color: var(--color-text-muted);
-    margin-top: 0.25rem;
-  }
-
-  .footer-links {
-    display: flex;
-    gap: 1.5rem;
-  }
-
-  .footer-links a {
-    color: var(--color-text-muted);
-    font-size: 0.9rem;
-  }
-
-  .footer-links a:hover {
-    color: var(--color-primary);
-  }
-
-  /* Responsive */
-  @media (max-width: 768px) {
-    .legal h1 {
-      font-size: 2rem;
-    }
-
-    .footer-inner {
-      flex-direction: column;
-      gap: 1rem;
-      text-align: center;
-    }
-  }
-
-  @media (max-width: 480px) {
-    .legal {
-      padding: 2.5rem 0;
-    }
-
-    .legal h1 {
-      font-size: 1.75rem;
-    }
-  }
-</style>

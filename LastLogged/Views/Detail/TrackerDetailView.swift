@@ -1,211 +1,284 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct TrackerDetailView: View {
-    @Environment(\.modelContext) private var modelContext
-    @State private var viewModel: TrackerDetailViewModel?
-    @State private var editingItem: TrackerItem?
-    @State private var showingPaywall = false
-
     let item: TrackerItem
+    private let actions: TrackerActions?
+    /// Clears the selection in the list, so the next tracker can be opened.
+    private let onClose: (() -> Void)?
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter
-    }()
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var viewModel: TrackerDetailViewModel?
+    @State private var reminders = NotificationService.shared
+    @State private var sheet: DetailSheet?
+    @State private var isConfirmingDelete = false
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d, yyyy 'at' h:mm a"
-        return formatter
-    }()
+    init(item: TrackerItem, actions: TrackerActions? = nil, onClose: (() -> Void)? = nil) {
+        self.item = item
+        self.actions = actions
+        self.onClose = onClose
+    }
+
+    private enum DetailSheet: Identifiable {
+        case edit, log, paywall
+        case editLog(CompletionLog)
+
+        var id: String {
+            switch self {
+            case .edit: return "edit"
+            case .log: return "log"
+            case .paywall: return "paywall"
+            case .editLog(let log): return log.id.uuidString
+            }
+        }
+    }
 
     var body: some View {
+        if viewModel?.isGone == true {
+            // Deleted, or signed out. Its fields can't be read.
+            Color.clear.onAppear(perform: close)
+        } else {
+            details
+        }
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
+    }
+
+    private var details: some View {
         List {
-            headerSection
-            historySection
+            if let viewModel {
+                statusSection(viewModel: viewModel)
+                if viewModel.stats.total > 0 { statsSection(viewModel: viewModel) }
+                historySection(viewModel: viewModel)
+                reminderSection
+                removalSection(viewModel: viewModel)
+            }
         }
         .listStyle(.insetGrouped)
         .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    editingItem = item
-                } label: {
-                    Text("Edit")
-                }
-                .accessibilityLabel("Edit tracker")
-                .accessibilityHint("Edit this tracker's details")
+                Button("Edit") { sheet = .edit }
+                    .accessibilityLabel("Edit tracker")
             }
         }
         .onAppear {
             if viewModel == nil {
-                viewModel = TrackerDetailViewModel(modelContext: modelContext, item: item)
-            } else {
-                viewModel?.fetchCompletionLogs()
+                viewModel = TrackerDetailViewModel(modelContext: modelContext, item: item, actions: actions)
             }
         }
-        .sheet(item: $editingItem) { _ in
-            EditTrackerSheet(item: item, modelContext: modelContext) {
-                viewModel?.fetchCompletionLogs()
+        .sheet(item: $sheet) { sheet in content(of: sheet) }
+        .confirmationDialog(
+            "Delete \(item.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible
+        ) {
+            Button("Delete Tracker and History", role: .destructive) {
+                viewModel?.actions.deletePermanently(item)
             }
-        }
-        .sheet(isPresented: $showingPaywall) {
-            PaywallView()
+        } message: {
+            Text("Its whole history goes with it, on every device you sync. This can't be undone.")
         }
     }
 
-    // MARK: - Header
+    @ViewBuilder
+    private func content(of sheet: DetailSheet) -> some View {
+        switch sheet {
+        case .edit:
+            EditTrackerSheet(item: item, modelContext: modelContext)
+        case .paywall:
+            PaywallView()
+        case .log:
+            QuickLogSheet(item: item) { completedAt, notes in
+                viewModel?.actions.log(item, at: completedAt, notes: notes) != nil
+            }
+        case .editLog(let log):
+            QuickLogSheet(item: item, editing: log) { completedAt, notes in
+                viewModel?.actions.edit(log, completedAt: completedAt, notes: notes) ?? false
+            }
+        }
+    }
 
-    private var headerSection: some View {
+    // MARK: - Status
+
+    private func statusSection(viewModel: TrackerDetailViewModel) -> some View {
         Section {
-            HStack {
-                Image(systemName: item.iconName)
-                    .font(.title2)
-                    .foregroundStyle(.accent)
-                    .frame(width: 36)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name)
-                        .font(.headline)
-
-                    if let category = viewModel?.category {
-                        Label(category.name, systemImage: category.iconName)
-                            .font(.subheadline)
-                            .foregroundStyle(Color(hex: category.colorHex) ?? .secondary)
+            VStack(alignment: .leading, spacing: 16) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+                layout {
+                    IconTile(iconName: item.iconName, colorHex: viewModel.category?.colorHex)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ElapsedText.string(since: item.lastCompletedAt, now: viewModel.now))
+                            .font(.title2.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        StatusLabel(due: viewModel.due)
+                            .font(.subheadline.weight(.medium))
                     }
                 }
-
-                Spacer()
-            }
-
-            if let interval = item.reminderIntervalDays {
-                LabeledContent("Reminder Interval") {
-                    Text(intervalText(days: interval))
-                        .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { logButtons(viewModel: viewModel) }
+                    VStack(spacing: 10) { logButtons(viewModel: viewModel) }
                 }
             }
+            .padding(.vertical, 8)
+        }
+    }
 
-            LabeledContent("Last Completed") {
-                Text(elapsedTimeText)
-                    .foregroundStyle(urgencyColor)
+    @ViewBuilder
+    private func logButtons(viewModel: TrackerDetailViewModel) -> some View {
+        Button { viewModel.actions.log(item) } label: {
+            Text("Log Now").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.primary)
+        Button { sheet = .log } label: {
+            Text("Date or Notes")
+                .fontWeight(.semibold)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    // MARK: - Stats
+
+    private func statsSection(viewModel: TrackerDetailViewModel) -> some View {
+        let stats = viewModel.stats
+        return Section {
+            if let dueOn = viewModel.due.dueOn {
+                LabeledContent("Next due", value: dueOn.formatted(date: .abbreviated, time: .omitted))
             }
+            LabeledContent("Times logged", value: stats.total.formatted())
+            LabeledContent("Usual gap") {
+                if let average = stats.averageDays {
+                    Text("\(average) days")
+                } else {
+                    Text("After two logs")
+                }
+            }
+            LabeledContent("On-time streak", value: stats.streak.formatted())
+            if stats.gaps.count >= 2 {
+                IntervalChart(gaps: stats.gaps, targetDays: item.reminderIntervalDays)
+            }
+        } header: {
+            Text("Overview")
+        } footer: {
+            Text("The streak counts logs in a row that came within one and a half times the interval.")
         }
     }
 
     // MARK: - History
 
-    private var historySection: some View {
-        Section {
-            if let viewModel {
-                if viewModel.isLoadingLogs {
-                    ProgressView("Loading history…")
-                } else if viewModel.completionLogs.isEmpty {
-                    ContentUnavailableView {
-                        Label("No History", systemImage: "clock")
-                    } description: {
-                        Text("Log your first completion from the home screen.")
+    private func historySection(viewModel: TrackerDetailViewModel) -> some View {
+        Section("History") {
+            if let error = viewModel.loadError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(UrgencyLevel.overdue.color)
+            } else if viewModel.completionLogs.isEmpty {
+                Text("Nothing logged yet.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(viewModel.completionLogs, id: \.id) { log in
+                Button { sheet = .editLog(log) } label: { HistoryRow(log: log, now: viewModel.now) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Edits the date and notes")
+                    .accessibilityIdentifier("history-row")
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Delete", systemImage: "trash", role: .destructive) { viewModel.actions.delete(log) }
                     }
-                } else {
-                    ForEach(viewModel.completionLogs, id: \.id) { log in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(Self.dateFormatter.string(from: log.completedAt))
-                                    .font(.subheadline)
-                                Text(Self.relativeFormatter.localizedString(for: log.completedAt, relativeTo: Date()))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                                .accessibilityHidden(true)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Completed \(Self.dateFormatter.string(from: log.completedAt)), \(Self.relativeFormatter.localizedString(for: log.completedAt, relativeTo: Date()))")
+                    .contextMenu {
+                        Button("Edit", systemImage: "pencil") { sheet = .editLog(log) }
+                        Button("Delete", systemImage: "trash", role: .destructive) { viewModel.actions.delete(log) }
                     }
-
-                    if !RevenueCatService.shared.isPremium && viewModel.totalLogCount > FreeTierLimits.maxHistoryPerItem {
-                        Button {
-                            showingPaywall = true
-                        } label: {
-                            HStack {
-                                Image(systemName: "lock.fill")
-                                    .foregroundStyle(.accent)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("See full history")
-                                        .font(.subheadline)
-                                        .fontWeight(.medium)
-                                    Text("\(viewModel.totalLogCount - FreeTierLimits.maxHistoryPerItem) more entries \u{2022} Upgrade to Premium")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+            }
+            if viewModel.hiddenLogCount > 0 {
+                Button { sheet = .paywall } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("See Full History")
+                            Text("\(viewModel.hiddenLogCount) older entries are kept for you. Premium shows them.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color(.secondaryLabel))
                         }
-                        .accessibilityLabel("See full history, \(viewModel.totalLogCount - FreeTierLimits.maxHistoryPerItem) more entries")
-                        .accessibilityHint("Upgrade to Premium to view all completion history")
+                    } icon: {
+                        Image(systemName: "lock")
                     }
                 }
-            } else {
-                ProgressView()
             }
-        } header: {
-            Text("Completion History")
         }
     }
 
-    // MARK: - Helpers
+    // MARK: - Reminder
 
-    private var elapsedTimeText: String {
-        guard let lastCompleted = item.lastCompletedAt else {
-            return "Never logged"
+    private var reminderSection: some View {
+        Section("Reminder") {
+            LabeledContent("Interval", value: ReminderInterval.text(days: item.reminderIntervalDays))
+            if item.reminderIntervalDays != nil {
+                Toggle("Remind Me on This Device", isOn: Binding(
+                    get: { !reminders.mutedIds.contains(item.id) },
+                    set: { reminders.setMuted(!$0, trackerId: item.id) }
+                ))
+                .tint(Color.accentColor)
+            }
         }
-        return Self.relativeFormatter.localizedString(for: lastCompleted, relativeTo: Date())
     }
 
-    private var urgencyColor: Color {
-        guard let lastCompleted = item.lastCompletedAt else {
-            return item.reminderIntervalDays != nil ? .red : .secondary
-        }
-        guard let interval = item.reminderIntervalDays, interval > 0 else {
-            return .secondary
-        }
-        let elapsed = Date().timeIntervalSince(lastCompleted)
-        let intervalSeconds = Double(interval) * 86400
-        let ratio = elapsed / intervalSeconds
-        if ratio > 1.0 { return .red }
-        if ratio >= 0.75 { return .yellow }
-        return .green
-    }
+    // MARK: - Archive and delete
 
-    private func intervalText(days: Int) -> String {
-        if days % 365 == 0 {
-            let years = days / 365
-            return years == 1 ? "Every year" : "Every \(years) years"
-        } else if days % 30 == 0 {
-            let months = days / 30
-            return months == 1 ? "Every month" : "Every \(months) months"
-        } else if days % 7 == 0 {
-            let weeks = days / 7
-            return weeks == 1 ? "Every week" : "Every \(weeks) weeks"
-        } else {
-            return days == 1 ? "Every day" : "Every \(days) days"
+    private func removalSection(viewModel: TrackerDetailViewModel) -> some View {
+        Section {
+            // A link can open one that is in the archive already.
+            if !item.isArchived {
+                Button("Archive", systemImage: "archivebox") {
+                    viewModel.actions.archive(item)
+                    if item.isArchived { close() }
+                }
+            }
+            Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                .foregroundStyle(UrgencyLevel.overdue.color)
+        } footer: {
+            Text("An archived tracker keeps its history but sends no reminders and doesn't count towards your plan. Find it again in Settings.")
         }
     }
 }
 
-// MARK: - Edit Tracker Sheet (wraps AddTrackerView pattern)
+private struct HistoryRow: View {
+    let log: CompletionLog
+    let now: Date
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(log.completedAt.formatted(date: .abbreviated, time: .shortened))
+                Text(ElapsedText.string(since: log.completedAt, now: now))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if let notes = log.notes, !notes.isEmpty {
+                    Text(notes)
+                        .font(.subheadline)
+                        .padding(.top, 2)
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "pencil")
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Edit
 
 private struct EditTrackerSheet: View {
     let item: TrackerItem
     let modelContext: ModelContext
-    let onDismiss: () -> Void
 
     @State private var viewModel: HomeViewModel?
 
@@ -221,9 +294,6 @@ private struct EditTrackerSheet: View {
             if viewModel == nil {
                 viewModel = HomeViewModel(modelContext: modelContext)
             }
-        }
-        .onDisappear {
-            onDismiss()
         }
     }
 }

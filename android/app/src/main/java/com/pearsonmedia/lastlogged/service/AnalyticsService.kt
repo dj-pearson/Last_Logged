@@ -1,8 +1,9 @@
 package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
-import android.util.Log
 import com.pearsonmedia.lastlogged.BuildConfig
+import com.pearsonmedia.lastlogged.data.repository.TrackerEvents
+import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -27,13 +28,14 @@ import javax.inject.Singleton
  * SDK, so this posts to the ingest endpoint directly.
  *
  * Every send is fire-and-forget: analytics must never block, slow, or crash a
- * user action, and it is a complete no-op when `TELEMETRYDECK_APP_ID` is blank.
+ * user action, and it is a complete no-op when `TELEMETRYDECK_APP_ID` is blank or the
+ * user has turned usage statistics off.
  */
 @Singleton
 class AnalyticsService @Inject constructor(
     @ApplicationContext private val context: Context,
     private val secureStorageService: SecureStorageService
-) {
+) : TrackerEvents {
     companion object {
         private const val TAG = "AnalyticsService"
         private const val INGEST_URL = "https://nom.telemetrydeck.com/v2/"
@@ -46,13 +48,18 @@ class AnalyticsService @Inject constructor(
         private const val KEY_ANONYMOUS_ID = "analytics_anonymous_id"
     }
 
-    private val appId: String = BuildConfig.TELEMETRYDECK_APP_ID
+    internal var appId: String = BuildConfig.TELEMETRYDECK_APP_ID
 
-    private val isEnabled: Boolean get() = appId.isNotBlank()
+    /** Sends one signal's body. Replaced in tests. */
+    internal var post: (String) -> Unit = ::postToTelemetryDeck
+
+    /** The user's switch in Settings. Off means nothing is sent, whatever the event. */
+    private val isEnabled: Boolean
+        get() = appId.isNotBlank() && secureStorageService.getShareUsageStatistics()
 
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
-            Log.w(TAG, "Analytics send failed: ${throwable.message}")
+            AppLog.w(TAG, "Analytics send failed", throwable)
         }
     )
 
@@ -61,11 +68,7 @@ class AnalyticsService @Inject constructor(
     private var hashedUserId: String? = null
 
     fun configure() {
-        if (!isEnabled) {
-            Log.d(TAG, "TELEMETRYDECK_APP_ID is blank — analytics disabled")
-            return
-        }
-        Log.d(TAG, "Analytics configured")
+        AppLog.d(TAG, if (appId.isBlank()) "TELEMETRYDECK_APP_ID is blank; analytics is off" else "Analytics configured")
     }
 
     /**
@@ -97,14 +100,12 @@ class AnalyticsService @Inject constructor(
         scope.launch { send(name, properties) }
     }
 
-    fun trackError(name: String, error: String, context: Map<String, String> = emptyMap()) {
-        Log.e(TAG, "Error event: $name - $error")
-        if (!isEnabled) return
-        // Mirrors the iOS "app_error" signal shape.
-        scope.launch {
-            send("app_error", context + mapOf("context" to name, "error" to error))
-        }
-    }
+    /**
+     * The kind of error only. A message can hold a file path, an email address or a tracker's
+     * name. [context] is a fixed label.
+     */
+    fun trackError(context: String, error: Throwable) =
+        trackEvent("app_error", mapOf("context" to context, "error" to error.javaClass.simpleName))
 
     /** Visible for testing: the exact JSON body posted for a signal. */
     internal fun buildPayload(
@@ -121,8 +122,15 @@ class AnalyticsService @Inject constructor(
     ).toString()
 
     private fun send(name: String, properties: Map<String, String>) {
-        val body = buildPayload(name, properties, hashedUserId ?: anonymousId())
+        try {
+            post(buildPayload(name, properties, hashedUserId ?: anonymousId()))
+        } catch (e: Exception) {
+            // Offline, DNS failure, ingest outage: none of these concern the user.
+            AppLog.w(TAG, "Failed to send '$name'", e)
+        }
+    }
 
+    private fun postToTelemetryDeck(body: String) {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(INGEST_URL).openConnection() as HttpURLConnection).apply {
@@ -137,17 +145,17 @@ class AnalyticsService @Inject constructor(
 
             val code = connection.responseCode
             if (code !in 200..299) {
-                Log.w(TAG, "Analytics rejected event '$name' with HTTP $code")
+                AppLog.w(TAG, "Analytics rejected an event with HTTP $code")
             }
-        } catch (e: Exception) {
-            // Offline, DNS failure, ingest outage — none of these concern the user.
-            Log.w(TAG, "Failed to send '$name': ${e.message}")
         } finally {
             connection?.disconnect()
         }
     }
 
     // Convenience methods matching iOS AnalyticsService — names must stay identical.
+    override fun onItemCreated() = trackItemCreated()
+    override fun onItemLogged() = trackItemLogged()
+
     fun trackItemCreated() = trackEvent("item_created")
     fun trackItemLogged() = trackEvent("item_logged")
     fun trackOnboardingCompleted() = trackEvent("onboarding_completed")
@@ -155,9 +163,8 @@ class AnalyticsService @Inject constructor(
     fun trackPaywallDismissed() = trackEvent("paywall_dismissed")
     fun trackPaywallConverted() = trackEvent("paywall_converted")
     fun trackTrialStarted() = trackEvent("trial_started")
-    fun trackCategorySelected() = trackEvent("category_selected")
+    fun trackStarterPicked() = trackEvent("starter_picked")
     fun trackAccountDeleted() = trackEvent("account_deleted")
     fun trackWidgetTapped() = trackEvent("widget_tapped")
-    fun trackSyncConflict(itemId: String? = null) =
-        trackEvent("sync_conflict", itemId?.let { mapOf("itemId" to it) } ?: emptyMap())
+    fun trackSyncConflict() = trackEvent("sync_conflict")
 }

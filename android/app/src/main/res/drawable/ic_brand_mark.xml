@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon as a picture, for use inside the app. Same shapes as lastlogged.com's favicon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:fillColor="#1A8A7A"
+        android:pathData="M7.5,0h17a7.5,7.5 0,0 1,7.5 7.5v17a7.5,7.5 0,0 1,-7.5 7.5h-17a7.5,7.5 0,0 1,-7.5 -7.5v-17a7.5,7.5 0,0 1,7.5 -7.5z" />
+    <path
+        android:fillColor="#EEF6F3"
+        android:pathData="M16,4a12,12 0,1 1,0 24a12,12 0,1 1,0 -24z" />
+    <path
+        android:pathData="M10.6,16.8l3.8,3.8l7,-8.2"
+        android:strokeColor="#1A8A7A"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

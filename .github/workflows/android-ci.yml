@@ -5,12 +5,27 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      # The wire-format test reads the migrations.
+      - 'supabase/migrations/**'
+      # Read by tests that compare the two apps.
+      - 'LastLoggedTests/stats-vectors.json'
+      - 'LastLoggedTests/data-file-sample.json'
+      - 'LastLogged/Utilities/CategoryTemplates.swift'
       - '.github/workflows/android-ci.yml'
   pull_request:
     paths:
       - 'android/**'
+      # The wire-format test reads the migrations.
+      - 'supabase/migrations/**'
+      # Read by tests that compare the two apps.
+      - 'LastLoggedTests/stats-vectors.json'
+      - 'LastLoggedTests/data-file-sample.json'
+      - 'LastLogged/Utilities/CategoryTemplates.swift'
       - '.github/workflows/android-ci.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -28,24 +43,24 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Confirms the committed wrapper JAR is an authentic Gradle release
       # artifact (checked against Gradle's published checksums).
       - name: Validate Gradle wrapper authenticity
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -55,16 +70,24 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Seed local.properties
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'placeholder-key' }}
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL || '' }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_ANDROID_API_KEY || 'placeholder-key' }}
+          TELEMETRYDECK_APP_ID: ${{ secrets.TELEMETRYDECK_APP_ID || '' }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID || '' }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN_ANDROID || '' }}
         run: |
-          cp local.properties.example local.properties
           {
             echo "sdk.dir=${ANDROID_SDK_ROOT}"
-            echo "SUPABASE_URL=${{ secrets.SUPABASE_URL || 'https://placeholder.supabase.co' }}"
-            echo "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY || 'placeholder-key' }}"
-            echo "REVENUECAT_API_KEY=${{ secrets.REVENUECAT_ANDROID_API_KEY || 'placeholder-key' }}"
-            echo "TELEMETRYDECK_APP_ID=${{ secrets.TELEMETRYDECK_APP_ID || '' }}"
-            echo "GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID || '' }}"
-            echo "SENTRY_DSN=${{ secrets.SENTRY_DSN_ANDROID || '' }}"
+            echo "SUPABASE_URL=${SUPABASE_URL}"
+            echo "SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+            echo "EDGE_FUNCTIONS_URL=${EDGE_FUNCTIONS_URL}"
+            echo "REVENUECAT_API_KEY=${REVENUECAT_API_KEY}"
+            echo "TELEMETRYDECK_APP_ID=${TELEMETRYDECK_APP_ID}"
+            echo "GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}"
+            echo "SENTRY_DSN=${SENTRY_DSN}"
           } > local.properties
 
       - name: Grant execute permission to gradlew
@@ -82,6 +105,11 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew test --stacktrace
+
+      # Compares each screen with the images in app/src/test/screenshots. After a change you
+      # meant, run recordRoborazziDebug, look at the new images and commit them.
+      - name: Compare screenshots
+        run: ./gradlew verifyRoborazziDebug --stacktrace
 
       - name: Check for hardcoded strings
         run: ./check-hardcoded-strings.sh
@@ -114,7 +142,7 @@ jobs:
 
       - name: Upload Room schemas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: room-schemas
           path: android/app/schemas/
@@ -122,7 +150,7 @@ jobs:
 
       - name: Upload lint report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lint-report
           path: android/app/build/reports/lint-results-*.html
@@ -130,15 +158,119 @@ jobs:
 
       - name: Upload unit test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-report
           path: android/app/build/reports/tests/
           if-no-files-found: ignore
 
+      - name: Upload screenshot differences
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-differences
+          path: |
+            android/app/build/reports/roborazzi/
+            android/app/build/outputs/roborazzi/
+          if-no-files-found: ignore
+
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-debug
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
+
+  device:
+    name: Release smoke test & device tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Cache Gradle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      # Placeholders only: this build is thrown away and must not reach a real backend.
+      - name: Seed local.properties
+        run: |
+          {
+            echo "sdk.dir=${ANDROID_SDK_ROOT}"
+            echo "SUPABASE_URL=https://placeholder.supabase.co"
+            echo "SUPABASE_ANON_KEY=placeholder-key"
+            echo "REVENUECAT_API_KEY=placeholder-key"
+          } > local.properties
+
+      # Minified, as it ships. There is no keystore here, so the result must be unsigned:
+      # a debug-signed release would be refused by Play, or worse, sideloaded.
+      - name: Build the minified release
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease assembleDebug assembleDebugAndroidTest --stacktrace
+          ls -l app/build/outputs/bundle/release/*.aab
+          signature="$(jarsigner -verify app/build/outputs/bundle/release/*.aab || true)"
+          if grep -q 'jar verified' <<<"$signature"; then
+            echo "::error::The release bundle is signed although no keystore was given."
+            exit 1
+          fi
+          test -f app/build/outputs/apk/release/app-release-unsigned.apk
+
+      # A key that exists for this job only, so that the emulator accepts the release build.
+      - name: Sign a copy for the emulator
+        run: |
+          tools="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smoke-test -alias smoke \
+            -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=CI smoke test'
+          "$tools/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/smoke.jks" --ks-pass pass:smoke-test \
+            --out "$RUNNER_TEMP/smoke.apk" "$RUNNER_TEMP/aligned.apk"
+
+      - name: Allow KVM
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start the release, then run the device tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          working-directory: android
+          script: |
+            ./smoke-test-release.sh "$RUNNER_TEMP/smoke.apk"
+            ./gradlew connectedDebugAndroidTest --stacktrace
+
+      - name: Upload device test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: device-test-report
+          path: android/app/build/reports/androidTests/
+          if-no-files-found: ignore

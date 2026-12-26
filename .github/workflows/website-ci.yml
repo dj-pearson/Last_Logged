@@ -1,0 +1,48 @@
+name: Website CI
+
+# No path filter, so that this can be a required check: a filtered workflow
+# that doesn't run leaves its required check waiting for ever.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: website-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    name: Build and test the website
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+      - name: Typecheck
+        run: npm run check
+      # Also checks links, metadata, images and the sitemap of the built site.
+      - name: Build
+        run: npm run build
+      - name: Compare the published plans with both apps
+        run: npm run check:plans
+      # axe in light and dark, phone widths, keyboard focus, console errors.
+      - name: Browser and accessibility tests
+        run: |
+          npx playwright install --with-deps chromium
+          npm run check:browser

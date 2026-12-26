@@ -7,50 +7,72 @@ on:
       - 'edge-functions/**'
   workflow_dispatch:
 
-env:
-  EDGE_FUNCTIONS_DIR: edge-functions
+concurrency:
+  group: edge-functions-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   verify:
-    name: Typecheck, Lint & Test
+    name: Typecheck, lint, test and build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: edge-functions
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 20
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: ${{ env.EDGE_FUNCTIONS_DIR }}/package-lock.json
-
-      - name: Install dependencies
-        working-directory: ${{ env.EDGE_FUNCTIONS_DIR }}
-        run: npm ci
-
-      - name: Typecheck
-        working-directory: ${{ env.EDGE_FUNCTIONS_DIR }}
-        run: npm run typecheck
-
-      - name: Lint
-        working-directory: ${{ env.EDGE_FUNCTIONS_DIR }}
-        run: npm run lint
-
-      - name: Test
-        working-directory: ${{ env.EDGE_FUNCTIONS_DIR }}
-        run: npm test
+          cache-dependency-path: edge-functions/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
 
   deploy:
     name: Deploy to Coolify
     needs: verify
+    # Coolify builds the main branch, so a run from any other ref would deploy
+    # something other than what was just verified.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: edge-production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Deploy via Coolify webhook
+      - name: Check configuration
+        env:
+          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL }}
+        run: scripts/require-env.sh COOLIFY_WEBHOOK_URL COOLIFY_API_TOKEN EDGE_FUNCTIONS_URL
+
+      - name: Trigger the Coolify build
+        env:
+          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
-          curl -f -X POST "${{ secrets.COOLIFY_WEBHOOK_URL }}" \
-            -H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}" \
+          curl --fail --silent --show-error --max-time 60 -X POST "$COOLIFY_WEBHOOK_URL" \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
             -H "Content-Type: application/json" \
             -d '{"force": true}'
 
-          echo "### Edge Functions Deployed" >> "$GITHUB_STEP_SUMMARY"
-          echo "Triggered Coolify rebuild for edge-functions service." >> "$GITHUB_STEP_SUMMARY"
+      # The webhook only queues a build. The deploy has worked when the running
+      # service reports this commit and can reach its database.
+      - name: Wait for this commit to be live
+        env:
+          EDGE_FUNCTIONS_URL: ${{ vars.EDGE_FUNCTIONS_URL }}
+        run: |
+          scripts/wait-for-version.sh "$EDGE_FUNCTIONS_URL" "$GITHUB_SHA" 900
+          echo "Edge functions are live at \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"

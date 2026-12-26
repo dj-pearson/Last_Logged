@@ -1,0 +1,89 @@
+---
+/**
+ * A phone outline holding either a real capture or, until one exists, the HTML
+ * rendering passed as the slot. Captures go in public/screenshots; website/README.md
+ * says how to make them. Dimensions are read from the file so nothing shifts.
+ */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import sharp from 'sharp';
+
+interface Props {
+  /** Base name of the capture, e.g. "home" for home.webp or home.png. */
+  capture: string;
+  /** Describes the capture. The HTML rendering is described by its own content. */
+  alt: string;
+  priority?: boolean;
+}
+
+const { capture, alt, priority = false } = Astro.props;
+
+async function find(name: string) {
+  for (const ext of ['webp', 'png']) {
+    const file = join(process.cwd(), 'public', 'screenshots', `${name}.${ext}`);
+    if (!existsSync(file)) continue;
+    const { width, height } = await sharp(file).metadata();
+    return { src: `/screenshots/${name}.${ext}`, width, height };
+  }
+  return null;
+}
+
+const light = await find(capture);
+const dark = light && (await find(`${capture}-dark`));
+---
+
+<div class="phone">
+  <div class:list={['screen', { captured: light }]}>
+    {light ? (
+      <picture>
+        {dark && <source srcset={dark.src} media="(prefers-color-scheme: dark)" />}
+        <img
+          src={light.src}
+          width={light.width}
+          height={light.height}
+          alt={alt}
+          loading={priority ? 'eager' : 'lazy'}
+          fetchpriority={priority ? 'high' : undefined}
+        />
+      </picture>
+    ) : (
+      <slot />
+    )}
+  </div>
+</div>
+{/* Only true of the HTML rendering. */}
+{!light && <slot name="caption" />}
+
+<style>
+  .phone {
+    width: 100%;
+    max-width: 23.5rem;
+    padding: 0.55rem;
+    border-radius: 2.9rem;
+    background: #0a1210;
+  }
+
+  .screen {
+    position: relative;
+    overflow: hidden;
+    border-radius: 2.4rem;
+    aspect-ratio: 9 / 16.8;
+  }
+
+  .captured {
+    aspect-ratio: auto;
+  }
+
+  picture,
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .phone {
+      background: #2b3b38;
+    }
+  }
+</style>

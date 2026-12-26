@@ -1,0 +1,61 @@
+name: Repository checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: repo-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Workflows, documents and store listings
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installed with go, which checks the module against the public checksum
+      # database.
+      - name: Lint workflows
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint"
+
+      - name: Lint shell scripts
+        run: shellcheck scripts/*.sh
+
+      - name: Set up Python packages
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.3 pillow==12.0.0
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      # Each check runs even if an earlier one failed, so one push shows
+      # everything there is to fix.
+      - name: Workflow rules
+        if: success() || failure()
+        run: python3 scripts/check-workflows.py
+
+      - name: DEPLOYMENT.md against the code
+        if: success() || failure()
+        run: python3 scripts/check-deployment-doc.py
+
+      - name: Store listings
+        if: success() || failure()
+        run: python3 scripts/check-store-listing.py
+
+      - name: One Node version
+        if: success() || failure()
+        run: scripts/check-node-version.sh
+
+      - name: Deploy script tests
+        if: success() || failure()
+        run: scripts/test-ci-scripts.sh

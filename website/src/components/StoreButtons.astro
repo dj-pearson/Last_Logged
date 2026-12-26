@@ -1,0 +1,88 @@
+---
+/**
+ * Store links. Before a platform launches its button says so and leads to the
+ * status page; afterwards it's the store's own badge, or a text button until
+ * the badge file is in public/badges.
+ */
+import { stores } from '../config/site';
+
+interface Props {
+  /** Set on the dark teal field, where the buttons invert. */
+  onField?: boolean;
+}
+const { onField = false } = Astro.props;
+---
+
+<ul class:list={['stores', { onField }]} role="list">
+  {Object.values(stores).map((store) => (
+    <li>
+      {store.launched && store.url ? (
+        store.badge ? (
+          <a class="badge" href={store.url}>
+            <img src={store.badge} alt={`Get Last Logged on ${store.label}`} height="52" />
+          </a>
+        ) : (
+          <a class="button" href={store.url}>Get it on {store.label}</a>
+        )
+      ) : (
+        <a class="button" href="/coming-soon/">Coming soon to {store.label}</a>
+      )}
+    </li>
+  ))}
+</ul>
+
+<style>
+  .stores {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 3.25rem;
+    padding: 0.5rem 1.35rem;
+    border-radius: 0.75rem;
+    background: var(--action);
+    color: var(--on-action);
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 150ms ease-out;
+  }
+
+  .button:hover {
+    background: var(--action-hover);
+    text-decoration: underline;
+  }
+
+  .onField .button {
+    background: #fff;
+    color: #0f5f55;
+  }
+
+  .onField .button:hover {
+    background: #dcefea;
+  }
+
+  .badge {
+    display: block;
+  }
+
+  .badge img {
+    display: block;
+    height: 52px;
+    width: auto;
+  }
+
+  @media (max-width: 480px) {
+    .stores {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .button {
+      display: flex;
+      justify-content: center;
+    }
+  }
+</style>

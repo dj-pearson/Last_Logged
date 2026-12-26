@@ -1,104 +1,119 @@
 import Foundation
 import LocalAuthentication
 
-@Observable
-final class BiometricService {
-    static let shared = BiometricService()
+/// How this device checks who is holding it.
+enum UnlockMethod: Equatable, Sendable {
+    case faceID, touchID, opticID
+    case passcode
+    /// No passcode is set, so there is nothing to check against.
+    case none
 
-    enum BiometricType {
-        case faceID
-        case touchID
-        case none
+    var name: String {
+        switch self {
+        case .faceID: return String(localized: "Face ID")
+        case .touchID: return String(localized: "Touch ID")
+        case .opticID: return String(localized: "Optic ID")
+        case .passcode, .none: return String(localized: "Passcode")
+        }
     }
 
-    private(set) var isUnlocked = false
-
-    var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "biometricLockEnabled") }
-        set { UserDefaults.standard.set(newValue, forKey: "biometricLockEnabled") }
+    var icon: String {
+        switch self {
+        case .faceID: return "faceid"
+        case .touchID: return "touchid"
+        case .opticID: return "opticid"
+        case .passcode, .none: return "lock.fill"
+        }
     }
+}
 
-    var availableBiometricType: BiometricType {
+@MainActor
+protocol DeviceAuthenticator {
+    var method: UnlockMethod { get }
+    func authenticate(reason: String) async -> Bool
+}
+
+struct SystemAuthenticator: DeviceAuthenticator {
+    var method: UnlockMethod {
         let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
-            return .none
+        // Biometrics or the passcode. A phone without Face ID can still be locked.
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return .none }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
+            return .passcode
         }
         switch context.biometryType {
         case .faceID: return .faceID
         case .touchID: return .touchID
-        case .opticID: return .faceID // Treat opticID like faceID for UI purposes
-        @unknown default: return .none
+        case .opticID: return .opticID
+        case .none: return .passcode
+        @unknown default: return .passcode
         }
     }
 
-    var biometricName: String {
-        switch availableBiometricType {
-        case .faceID: return "Face ID"
-        case .touchID: return "Touch ID"
-        case .none: return "Biometrics"
+    func authenticate(reason: String) async -> Bool {
+        // Offers the passcode by itself when biometrics fail.
+        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+}
+
+/// The app lock. `AppLockWindow` draws it.
+@MainActor
+@Observable
+final class BiometricService {
+    static let shared = BiometricService(authenticator: SystemAuthenticator(), defaults: .standard)
+
+    private static let key = "biometricLockEnabled"
+
+    private(set) var state: AppLockState {
+        didSet { onChange() }
+    }
+
+    var isEnabled: Bool { state.isEnabled }
+    /// Looked up each time: people change this in the Settings app.
+    var method: UnlockMethod { authenticator.method }
+
+    @ObservationIgnored var onChange: () -> Void = {}
+    @ObservationIgnored private let authenticator: any DeviceAuthenticator
+    @ObservationIgnored private let defaults: UserDefaults
+
+    init(authenticator: any DeviceAuthenticator, defaults: UserDefaults) {
+        self.authenticator = authenticator
+        self.defaults = defaults
+        state = AppLockState(isEnabled: defaults.bool(forKey: Self.key))
+    }
+
+    func didEnterBackground() {
+        state.didEnterBackground()
+    }
+
+    func didBecomeActive() async {
+        guard state.shouldAskOnActivation() else { return }
+        await unlock()
+    }
+
+    func unlock() async {
+        // If the passcode has since been removed, the phone itself is open to anyone,
+        // and staying locked would only shut the owner out of their data for good.
+        if authenticator.method == .none {
+            state.unlock()
+        } else if await authenticator.authenticate(reason: String(localized: "Unlock Last Logged")) {
+            state.unlock()
         }
     }
 
-    var biometricIcon: String {
-        switch availableBiometricType {
-        case .faceID: return "faceid"
-        case .touchID: return "touchid"
-        case .none: return "lock.fill"
+    /// Asks both ways: turning the lock off is exactly what someone holding another
+    /// person's unlocked phone would do.
+    func setEnabled(_ isEnabled: Bool) async {
+        guard isEnabled != state.isEnabled else { return }
+        guard authenticator.method != .none || !isEnabled else { return }
+        let reason = isEnabled
+            ? String(localized: "Turn on the app lock")
+            : String(localized: "Turn off the app lock")
+        if authenticator.method != .none {
+            guard await authenticator.authenticate(reason: reason) else { return }
         }
-    }
-
-    /// Whether the app should show the lock screen
-    var shouldShowLockScreen: Bool {
-        isEnabled && !isUnlocked
-    }
-
-    private init() {
-        // Start unlocked if biometric is not enabled
-        isUnlocked = !UserDefaults.standard.bool(forKey: "biometricLockEnabled")
-    }
-
-    /// Authenticate with biometrics or device passcode
-    @MainActor
-    func authenticate() async -> Bool {
-        let context = LAContext()
-        context.localizedFallbackTitle = "Use Passcode"
-
-        do {
-            let success = try await context.evaluatePolicy(
-                .deviceOwnerAuthentication, // Falls back to device passcode
-                localizedReason: "Unlock Last Logged to access your data"
-            )
-            if success {
-                isUnlocked = true
-            }
-            return success
-        } catch {
-            return false
-        }
-    }
-
-    /// Lock the app (called when going to background)
-    func lock() {
-        guard isEnabled else { return }
-        isUnlocked = false
-    }
-
-    /// Called when the setting is toggled — authenticate first to enable
-    @MainActor
-    func toggleEnabled() async -> Bool {
-        if isEnabled {
-            // Disabling — no auth needed
-            isEnabled = false
-            isUnlocked = true
-            return true
-        } else {
-            // Enabling — authenticate first to confirm identity
-            let success = await authenticate()
-            if success {
-                isEnabled = true
-            }
-            return success
-        }
+        defaults.set(isEnabled, forKey: Self.key)
+        state.isEnabled = isEnabled
+        state.unlock()
     }
 }

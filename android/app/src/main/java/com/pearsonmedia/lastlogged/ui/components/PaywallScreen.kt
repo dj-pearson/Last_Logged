@@ -1,461 +1,360 @@
 package com.pearsonmedia.lastlogged.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import android.app.Activity
-import android.content.ContextWrapper
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pearsonmedia.lastlogged.R
-import com.pearsonmedia.lastlogged.service.RevenueCatService
-import com.pearsonmedia.lastlogged.util.AccessibilityUtil
+import com.pearsonmedia.lastlogged.service.FreeTierLimits
+import com.pearsonmedia.lastlogged.service.PackageInfo
+import com.pearsonmedia.lastlogged.service.PlansState
+import com.pearsonmedia.lastlogged.service.PurchaseOutcome
 import com.pearsonmedia.lastlogged.util.UrlOpener
-import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Why the paywall opened. */
+enum class PaywallReason { BROWSING, TRACKER_LIMIT }
+
+/**
+ * @param offerFreePlan shows a "Continue with Free" button, for the end of onboarding
+ * where there is no screen to go back to.
+ */
 @Composable
 fun PaywallScreen(
-    isHardPaywall: Boolean = false,
     onDismiss: () -> Unit,
+    reason: PaywallReason = PaywallReason.BROWSING,
+    offerFreePlan: Boolean = false,
     viewModel: PaywallViewModel = hiltViewModel()
 ) {
-    val packages by viewModel.packages.collectAsState()
+    val plans by viewModel.plans.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
-    var selectedPackageId by remember { mutableStateOf(RevenueCatService.PRODUCT_ANNUAL) }
-    val reduceMotion = AccessibilityUtil.rememberReduceMotion()
+    val outcome by viewModel.outcome.collectAsState()
+    var chosenPackageId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Falls back to the preselected plan until the user picks one that exists.
+    val selected = (plans as? PlansState.Ready)?.let { state ->
+        state.plans.firstOrNull { it.identifier == chosenPackageId } ?: state.preselected
+    }
     val context = LocalContext.current
     val activity = context.findActivity()
+    val planText = PlanText(LocalResources.current)
+    val dismiss = {
+        viewModel.trackDismissed()
+        onDismiss()
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { },
-                actions = {
-                    if (!isHardPaywall) {
-                        IconButton(
-                            onClick = {
-                                viewModel.trackDismissed()
-                                onDismiss()
-                            }
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
-                        }
-                    }
-                }
-            )
+    LaunchedEffect(outcome) {
+        val message = when (outcome) {
+            PurchaseOutcome.PURCHASED -> R.string.purchase_success
+            PurchaseOutcome.RESTORED -> R.string.restore_success
+            else -> return@LaunchedEffect
         }
+        viewModel.consumeOutcome()
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        onDismiss()
+    }
+
+    PurchaseNotice(outcome, viewModel::consumeOutcome)
+
+    BackHandler(onBack = dismiss)
+    AppScaffold(
+        title = "",
+        onBack = dismiss,
+        navigationIcon = Icons.Default.Close,
+        navigationLabel = stringResource(R.string.close)
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = stringResource(R.string.paywall_title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.paywall_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Social proof row
-            SocialProofRow()
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Auto-advancing feature carousel
-            FeatureCarousel(reduceMotion = reduceMotion)
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Package cards
-            packages.forEach { pkg ->
-                val isSelected = selectedPackageId == pkg.identifier
-                val isRecommended = pkg.productId == RevenueCatService.PRODUCT_ANNUAL ||
-                    pkg.identifier.equals("$" + "rc_annual", ignoreCase = true)
-                PackageCard(
-                    title = pkg.title,
-                    description = pkg.description,
-                    price = pkg.price,
-                    isSelected = isSelected,
-                    isRecommended = isRecommended,
-                    reduceMotion = reduceMotion,
-                    onClick = { selectedPackageId = pkg.identifier }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Purchase button with press scale
-            var ctaPressed by remember { mutableStateOf(false) }
-            val ctaScale by animateFloatAsState(
-                targetValue = if (ctaPressed && !reduceMotion) 0.97f else 1f,
-                animationSpec = if (reduceMotion) tween(0) else spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "ctaScale"
-            )
-            Button(
-                onClick = {
-                    ctaPressed = true
-                    activity?.let { viewModel.purchase(it, selectedPackageId) }
-                },
-                enabled = !isLoading && activity != null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .scale(ctaScale)
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text(stringResource(R.string.subscribe), fontWeight = FontWeight.SemiBold)
-                }
-            }
-            LaunchedEffect(ctaPressed) {
-                if (ctaPressed) {
-                    delay(200)
-                    ctaPressed = false
-                }
-            }
-
-            // Restore purchases
-            TextButton(onClick = { viewModel.restorePurchases() }) {
-                Text(stringResource(R.string.restore_purchases))
-            }
-
-            // Continue with free (hard paywall only)
-            if (isHardPaywall) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.continue_with_free))
-                }
-            }
-
-            // Error
-            error?.let { errorMsg ->
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = errorMsg,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            // Legal links
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                TextButton(onClick = { UrlOpener.openTerms(context) }) {
-                    Text(stringResource(R.string.terms_short), style = MaterialTheme.typography.labelSmall)
-                }
-                TextButton(onClick = { UrlOpener.openPrivacy(context) }) {
-                    Text(stringResource(R.string.privacy_short), style = MaterialTheme.typography.labelSmall)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-        }
-    }
-}
-
-@Composable
-private fun SocialProofRow() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        repeat(5) {
-            Icon(
-                imageVector = Icons.Default.Star,
-                contentDescription = null,
-                tint = Color(0xFFF59E0B),
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.paywall_social_proof),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-private data class PaywallFeature(val title: String, val subtitle: String)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FeatureCarousel(reduceMotion: Boolean) {
-    val features = remember {
-        listOf(
-            PaywallFeature("Unlimited trackers", "No 3-tracker limit — track everything."),
-            PaywallFeature("Full completion history", "Every log preserved, forever."),
-            PaywallFeature("All widget sizes", "Small, medium, and large home-screen widgets."),
-            PaywallFeature("Cloud sync", "Seamless across all your devices."),
-            PaywallFeature("Priority notifications", "Never miss an overdue item.")
-        )
-    }
-    val pagerState = rememberPagerState(pageCount = { features.size })
-
-    LaunchedEffect(reduceMotion) {
-        if (reduceMotion) return@LaunchedEffect
-        while (true) {
-            delay(5000)
-            val next = (pagerState.currentPage + 1) % features.size
-            pagerState.animateScrollToPage(next)
-        }
-    }
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(110.dp)
-        ) { page ->
-            val feature = features[page]
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
+            Column(modifier = Modifier.widthIn(max = 480.dp)) {
                 Icon(
-                    imageVector = Icons.Default.CheckCircle,
+                    painterResource(R.drawable.ic_brand_mark),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(36.dp)
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(56.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.paywall_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = feature.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = feature.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(features.size) { index ->
-                val active = pagerState.currentPage == index
-                Box(
-                    modifier = Modifier
-                        .size(if (active) 8.dp else 6.dp)
-                        .background(
-                            color = if (active) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant,
-                            shape = CircleShape
+                    text = if (reason == PaywallReason.TRACKER_LIMIT) {
+                        pluralStringResource(
+                            R.plurals.paywall_limit_reached, FreeTierLimits.MAX_TRACKERS, FreeTierLimits.MAX_TRACKERS
                         )
+                    } else {
+                        pluralStringResource(
+                            R.plurals.paywall_subtitle, FreeTierLimits.MAX_TRACKERS, FreeTierLimits.MAX_TRACKERS
+                        )
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                Spacer(modifier = Modifier.height(24.dp))
+                Benefits()
+                Spacer(modifier = Modifier.height(24.dp))
+
+                when (val state = plans) {
+                    PlansState.Loading -> CircularProgressIndicator(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(24.dp)
+                    )
+                    PlansState.Unavailable -> PlansUnavailable(onRetry = viewModel::retryPlans)
+                    is PlansState.Ready -> PlanChoices(state.plans, selected, planText) {
+                        chosenPackageId = it.identifier
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        if (activity != null && selected != null) viewModel.purchase(activity, selected.identifier)
+                    },
+                    enabled = !isLoading && activity != null && selected != null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Text(planText.buttonLabel(selected))
+                    }
+                }
+
+                selected?.let {
+                    Text(
+                        text = planText.terms(it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                if (offerFreePlan) {
+                    OutlinedButton(
+                        onClick = dismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) { Text(stringResource(R.string.continue_with_free)) }
+                }
+
+                TextButton(
+                    onClick = viewModel::restorePurchases,
+                    enabled = !isLoading,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) { Text(stringResource(R.string.restore_purchases)) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    TextButton(onClick = { UrlOpener.openTerms(context) }) { Text(stringResource(R.string.terms_short)) }
+                    TextButton(onClick = { UrlOpener.openPrivacy(context) }) { Text(stringResource(R.string.privacy_short)) }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
 }
 
 @Composable
-private fun PackageCard(
-    title: String,
-    description: String,
-    price: String,
-    isSelected: Boolean,
-    isRecommended: Boolean,
-    reduceMotion: Boolean,
-    onClick: () -> Unit
-) {
-    // Shimmer border for recommended plan
-    val infinite = rememberInfiniteTransition(label = "shimmer")
-    val shimmerAlpha by infinite.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "shimmerAlpha"
-    )
-    val borderColor = when {
-        isSelected && isRecommended && !reduceMotion -> MaterialTheme.colorScheme.primary.copy(alpha = shimmerAlpha)
-        isSelected -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.outlineVariant
+private fun PurchaseNotice(outcome: PurchaseOutcome?, onDismiss: () -> Unit) {
+    val (title, body) = when (outcome) {
+        PurchaseOutcome.PENDING -> R.string.purchase_pending_title to R.string.purchase_pending_body
+        PurchaseOutcome.NOTHING_TO_RESTORE -> R.string.restore_nothing_title to R.string.restore_nothing_body
+        else -> return
     }
-    val borderWidth = if (isSelected) 2.dp else 1.dp
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(body)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } }
+    )
+}
 
-    // Read outside the semantics {} lambda — stringResource() is @Composable.
-    val packageA11y = stringResource(R.string.package_a11y, title, price)
+/** Every line here is enforced somewhere: the repository, the history list and the widget. */
+@Composable
+private fun Benefits() {
+    val free = FreeTierLimits
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Benefit(
+            stringResource(R.string.benefit_trackers),
+            stringResource(R.string.benefit_trackers_free, free.MAX_TRACKERS)
+        )
+        Benefit(
+            stringResource(R.string.benefit_history),
+            pluralStringResource(R.plurals.benefit_history_free, free.MAX_HISTORY_PER_ITEM, free.MAX_HISTORY_PER_ITEM)
+        )
+        Benefit(stringResource(R.string.benefit_widgets), stringResource(R.string.benefit_widgets_free))
+    }
+}
 
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Card(
-            onClick = onClick,
-            colors = CardDefaults.cardColors(
-                containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                                 else MaterialTheme.colorScheme.surface
-            ),
-            border = BorderStroke(borderWidth, borderColor),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .semantics { contentDescription = packageA11y }
-        ) {
-            Row(
+@Composable
+private fun Benefit(title: String, freePlan: String) {
+    Row(modifier = Modifier.semantics(mergeDescendants = true) {}) {
+        Icon(
+            imageVector = Icons.Default.Check,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                freePlan,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlanChoices(
+    plans: List<PackageInfo>,
+    selected: PackageInfo?,
+    planText: PlanText,
+    onSelect: (PackageInfo) -> Unit
+) {
+    Column(
+        modifier = Modifier.selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        plans.forEach { plan ->
+            val isSelected = plan == selected
+            val shape = RoundedCornerShape(16.dp)
+            Surface(
+                shape = shape,
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(
+                    if (isSelected) 2.dp else 1.dp,
+                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .clip(shape)
+                    .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(plan) }
             ) {
-                Column(modifier = Modifier.padding(end = 12.dp)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    text = price,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-        if (isRecommended) {
-            // Animated "Most popular" badge
-            val badgeScale by animateFloatAsState(
-                targetValue = 1f,
-                animationSpec = if (reduceMotion) tween(0) else spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
-                ),
-                label = "badgeScale"
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 16.dp)
-                    .scale(badgeScale)
-                    .background(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.tertiary
+                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = isSelected, onClick = null)
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        Text(planText.name(plan), style = MaterialTheme.typography.titleMedium)
+                        Text(planText.price(plan), style = MaterialTheme.typography.bodyLarge)
+                        planText.details(plan).forEach {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodyMedium
                             )
-                        ),
-                        shape = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
-                    )
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.most_popular),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-private fun android.content.Context.findActivity(): Activity? {
-    var ctx = this
-    while (ctx is ContextWrapper) {
-        if (ctx is Activity) return ctx
-        ctx = ctx.baseContext
+@Composable
+private fun PlansUnavailable(onRetry: () -> Unit) {
+    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+        Text(
+            text = stringResource(R.string.plans_unavailable),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+    }
+}
+
+internal fun Context.findActivity(): Activity? {
+    var current = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
     }
     return null
 }

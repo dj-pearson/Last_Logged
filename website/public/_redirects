@@ -1,0 +1,3 @@
+# App links opened where the app isn't installed. 200 keeps the address as it is.
+/tracker/* /open/ 200
+/share/* /open/ 200

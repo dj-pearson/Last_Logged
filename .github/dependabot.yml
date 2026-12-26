@@ -1,0 +1,54 @@
+version: 2
+
+# Weekly, grouped: one pull request per area for minor and patch updates.
+# Major versions arrive on their own so each can be read and tested.
+updates:
+  - package-ecosystem: npm
+    directory: /website
+    schedule: { interval: weekly, day: monday }
+    groups:
+      website:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /edge-functions
+    schedule: { interval: weekly, day: monday }
+    groups:
+      edge-functions:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /edge-functions
+    schedule: { interval: weekly, day: monday }
+    # The Node major is set in .nvmrc and must move everywhere at once.
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule: { interval: weekly, day: tuesday }
+    groups:
+      # KSP releases are tied to an exact Kotlin version.
+      kotlin:
+        patterns: ['org.jetbrains.kotlin*', 'com.google.devtools.ksp*']
+      android:
+        patterns: ['*']
+        exclude-patterns: ['org.jetbrains.kotlin*', 'com.google.devtools.ksp*']
+        update-types: [minor, patch]
+
+  # Reads LastLogged.xcodeproj and its committed Package.resolved.
+  - package-ecosystem: swift
+    directory: /
+    schedule: { interval: weekly, day: tuesday }
+    groups:
+      swift:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: wednesday }
+    groups:
+      actions:
+        patterns: ['*']

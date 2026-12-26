@@ -1,8 +1,8 @@
 package com.pearsonmedia.lastlogged.service
 
 import android.content.Context
-import android.util.Log
 import com.pearsonmedia.lastlogged.BuildConfig
+import com.pearsonmedia.lastlogged.util.AppLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.sentry.Sentry
 import io.sentry.SentryLevel
@@ -23,8 +23,9 @@ import javax.inject.Singleton
  */
 @Singleton
 class CrashReportingService @Inject constructor(
-    @ApplicationContext private val context: Context
-) {
+    @ApplicationContext private val context: Context,
+    private val analytics: AnalyticsService
+) : ErrorReporter {
     companion object {
         private const val TAG = "CrashReporting"
     }
@@ -36,7 +37,7 @@ class CrashReportingService @Inject constructor(
 
     fun configure() {
         if (!isConfigured) {
-            Log.d(TAG, "No SENTRY_DSN configured — crash reporting disabled")
+            AppLog.d(TAG, "No SENTRY_DSN configured; crash reporting is off")
             return
         }
 
@@ -59,6 +60,9 @@ class CrashReportingService @Inject constructor(
                 event.user = null
                 event.serverName = null
                 event.setExtras(emptyMap())
+                // supabase-kt puts the server's response in the message.
+                event.exceptions?.filter { it.module?.startsWith("io.github.jan") == true }
+                    ?.forEach { it.value = null }
                 event
             }
 
@@ -73,11 +77,12 @@ class CrashReportingService @Inject constructor(
     }
 
     /**
-     * Reports a handled error with a stable, developer-authored context label.
-     * Mirrors [AnalyticsService.trackError] so call sites can report to both.
+     * Reports a handled error with a stable, developer-authored context label, and counts it
+     * in analytics as iOS does.
      */
-    fun capture(throwable: Throwable, context: String) {
-        Log.e(TAG, "Captured error in $context: ${throwable.message}")
+    override fun capture(throwable: Throwable, context: String) {
+        AppLog.e(TAG, "Captured error in $context", throwable)
+        analytics.trackError(context, throwable)
         if (!isConfigured) return
 
         Sentry.withScope { scope ->

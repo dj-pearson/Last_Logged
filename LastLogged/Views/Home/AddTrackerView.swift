@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct AddTrackerView: View {
     @Environment(\.dismiss) private var dismiss
@@ -9,124 +9,55 @@ struct AddTrackerView: View {
     @State private var name: String
     @State private var selectedCategoryId: UUID?
     @State private var hasReminder: Bool
-    @State private var reminderValue: Int
-    @State private var reminderUnit: ReminderUnit
+    @State private var reminderInterval: ReminderInterval
     @State private var selectedIcon: String
-    @State private var showingIconPicker = false
+    @State private var sheet: FormSheet?
+    @FocusState private var isNameFocused: Bool
 
-    enum ReminderUnit: String, CaseIterable {
-        case days = "Days"
-        case weeks = "Weeks"
-        case months = "Months"
-
-        func toDays(_ value: Int) -> Int {
-            switch self {
-            case .days: return value
-            case .weeks: return value * 7
-            case .months: return value * 30
-            }
-        }
+    private enum FormSheet: Identifiable {
+        case paywall, newCategory
+        var id: Self { self }
     }
 
     init(viewModel: HomeViewModel, editingItem: TrackerItem? = nil) {
         self.viewModel = viewModel
         self.editingItem = editingItem
-        if let item = editingItem {
-            _name = State(initialValue: item.name)
-            _selectedCategoryId = State(initialValue: item.categoryId)
-            _selectedIcon = State(initialValue: item.iconName)
-            if let days = item.reminderIntervalDays, days > 0 {
-                _hasReminder = State(initialValue: true)
-                if days % 30 == 0 {
-                    _reminderValue = State(initialValue: days / 30)
-                    _reminderUnit = State(initialValue: .months)
-                } else if days % 7 == 0 {
-                    _reminderValue = State(initialValue: days / 7)
-                    _reminderUnit = State(initialValue: .weeks)
-                } else {
-                    _reminderValue = State(initialValue: days)
-                    _reminderUnit = State(initialValue: .days)
-                }
-            } else {
-                _hasReminder = State(initialValue: false)
-                _reminderValue = State(initialValue: 30)
-                _reminderUnit = State(initialValue: .days)
-            }
-        } else {
-            _name = State(initialValue: "")
-            _selectedCategoryId = State(initialValue: nil)
-            _selectedIcon = State(initialValue: "checkmark.circle")
-            _hasReminder = State(initialValue: false)
-            _reminderValue = State(initialValue: 30)
-            _reminderUnit = State(initialValue: .days)
-        }
+        _name = State(initialValue: editingItem?.name ?? "")
+        _selectedCategoryId = State(initialValue: editingItem?.categoryId)
+        _selectedIcon = State(initialValue: editingItem?.iconName ?? TrackerIcon.fallback)
+        // On for a new tracker: knowing when it's due again is why most are added.
+        _hasReminder = State(initialValue: editingItem.map { ($0.reminderIntervalDays ?? 0) > 0 } ?? true)
+        _reminderInterval = State(
+            initialValue: editingItem?.reminderIntervalDays.map(ReminderInterval.init(days:))
+                ?? ReminderInterval(value: 1, unit: .months)
+        )
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") {
-                    TextField("e.g. Oil Change, Haircut", text: $name)
+                if let error = viewModel.lastError {
+                    Section { ErrorNotice(message: error) { viewModel.lastError = nil } }
+                }
+                Section {
+                    TextField("Name", text: $name, prompt: Text("Oil change, haircut, dentist"))
+                        .focused($isNameFocused)
+                        .accessibilityIdentifier("tracker-name")
                         .onChange(of: name) { _, newValue in
                             if newValue.count > InputSanitizer.maxTrackerNameLength {
                                 name = String(newValue.prefix(InputSanitizer.maxTrackerNameLength))
                             }
                         }
+                    IconPickerRow(selectedIcon: $selectedIcon)
+                } footer: {
                     if name.count >= InputSanitizer.maxTrackerNameLength - 10 {
-                        Text("\(InputSanitizer.remainingCharacters(text: name, maxLength: InputSanitizer.maxTrackerNameLength)) characters remaining")
-                            .font(.caption2)
-                            .foregroundStyle(name.count >= InputSanitizer.maxTrackerNameLength ? .red : .secondary)
+                        Text("\(InputSanitizer.remainingCharacters(text: name, maxLength: InputSanitizer.maxTrackerNameLength)) characters left")
                     }
                 }
-
-                Section("Category") {
-                    Picker("Category", selection: $selectedCategoryId) {
-                        ForEach(viewModel.categories, id: \.id) { category in
-                            Label(category.name, systemImage: category.iconName)
-                                .tag(Optional(category.id))
-                        }
-                    }
-                    .pickerStyle(.menu)
-                }
-
-                Section("Reminder") {
-                    Toggle("Set reminder interval", isOn: $hasReminder)
-                    if hasReminder {
-                        HStack {
-                            TextField("Value", value: $reminderValue, format: .number)
-                                .keyboardType(.numberPad)
-                                .frame(width: 60)
-                            Picker("Unit", selection: $reminderUnit) {
-                                ForEach(ReminderUnit.allCases, id: \.self) { unit in
-                                    Text(unit.rawValue).tag(unit)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                        }
-                    }
-                }
-
-                Section("Icon") {
-                    Button {
-                        showingIconPicker = true
-                    } label: {
-                        HStack {
-                            Image(systemName: selectedIcon)
-                                .font(.title2)
-                                .foregroundStyle(.accent)
-                                .frame(width: 32)
-                            Text(selectedIcon)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("Icon: \(selectedIcon)")
-                    .accessibilityHint("Double-tap to choose a different icon")
-                }
+                categorySection
+                reminderSection
             }
-            .navigationTitle(editingItem != nil ? "Edit Tracker" : "New Tracker")
+            .navigationTitle(editingItem == nil ? "New Tracker" : "Edit Tracker")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -134,128 +65,132 @@ struct AddTrackerView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveTracker() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(!canSave)
                 }
             }
             .onAppear {
-                if selectedCategoryId == nil {
-                    selectedCategoryId = viewModel.categories.first?.id
+                selectAvailableCategory()
+                if editingItem == nil { isNameFocused = true }
+            }
+            .sheet(item: $sheet) { sheet in
+                switch sheet {
+                case .paywall: PaywallView()
+                case .newCategory: NewCategorySheet { selectedCategoryId = $0 }
                 }
             }
-            .sheet(isPresented: $showingIconPicker) {
-                SFSymbolPickerView(selectedIcon: $selectedIcon)
+        }
+    }
+
+    // MARK: - Category
+
+    private var categorySection: some View {
+        Section {
+            if viewModel.categories.isEmpty {
+                Text("Every tracker needs a category, and you don't have any.")
+                    .foregroundStyle(.secondary)
+                Button("Bring Back the Standard Categories") {
+                    viewModel.restoreDefaultCategories()
+                    selectAvailableCategory()
+                }
+            } else {
+                Picker("Category", selection: $selectedCategoryId) {
+                    ForEach(viewModel.categories, id: \.id) { category in
+                        Label(category.name, systemImage: SymbolName.drawable(category.iconName))
+                            .tag(Optional(category.id))
+                    }
+                }
+                .pickerStyle(.navigationLink)
             }
+            Button("New Category") { sheet = .newCategory }
+        }
+    }
+
+    // MARK: - Reminder
+
+    private var reminderSection: some View {
+        Section {
+            Toggle("Remind Me", isOn: $hasReminder.animation()).tint(Color.accentColor)
+            if hasReminder {
+                LabeledContent("Every") {
+                    TextField("Number", text: $reminderInterval.typedValue)
+                        .accessibilityIdentifier("reminder-number")
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityLabel("Every how many")
+                }
+                Picker("Unit", selection: $reminderInterval.unit) {
+                    ForEach(ReminderInterval.Unit.allCases) { Text($0.name).tag($0) }
+                }
+                .onChange(of: reminderInterval.unit) { reminderInterval = reminderInterval.clamped }
+            }
+        } header: {
+            Text("Reminder")
+        } footer: {
+            if hasReminder {
+                if reminderInterval == reminderInterval.clamped {
+                    Text("\(reminderInterval.text), counted from the last time you log it.")
+                } else {
+                    // Kept while typing, so that clearing the field to type a new number works.
+                    Text("Between 1 and \(reminderInterval.unit.largestValue). This will be saved as \(reminderInterval.clamped.lengthText).")
+                        .foregroundStyle(UrgencyLevel.overdue.color)
+                }
+            }
+        }
+    }
+
+    // MARK: - Saving
+
+    private var canSave: Bool {
+        !InputSanitizer.sanitizeTrackerName(name).isEmpty && selectedCategoryId != nil
+    }
+
+    /// The tracker's category may have been deleted on another device.
+    private func selectAvailableCategory() {
+        if !viewModel.categories.contains(where: { $0.id == selectedCategoryId }) {
+            selectedCategoryId = viewModel.categories.first?.id
         }
     }
 
     private func saveTracker() {
-        let trimmedName = InputSanitizer.sanitizeTrackerName(name)
-        guard !trimmedName.isEmpty, let categoryId = selectedCategoryId else { return }
-        let intervalDays = hasReminder ? reminderUnit.toDays(reminderValue) : nil
+        guard canSave, let categoryId = selectedCategoryId else { return }
+        let cleanName = InputSanitizer.sanitizeTrackerName(name)
+        let days = hasReminder ? reminderInterval.days : nil
         if let editingItem {
-            viewModel.updateItem(
-                editingItem,
-                name: trimmedName,
-                categoryId: categoryId,
-                reminderIntervalDays: intervalDays,
-                iconName: selectedIcon
-            )
-        } else {
-            viewModel.createItem(
-                name: trimmedName,
-                categoryId: categoryId,
-                reminderIntervalDays: intervalDays,
-                iconName: selectedIcon
-            )
+            guard viewModel.updateItem(
+                editingItem, name: cleanName, categoryId: categoryId, reminderIntervalDays: days, iconName: selectedIcon
+            ) else { return }
+            dismiss()
+            return
         }
-        dismiss()
+        switch viewModel.createItem(
+            name: cleanName, categoryId: categoryId, reminderIntervalDays: days, iconName: selectedIcon
+        ) {
+        case .created: dismiss()
+        // What was typed stays. It can be saved once there is room, or on a second try.
+        case .limitReached: sheet = .paywall
+        case .failed: break
+        }
     }
 }
 
-// MARK: - SF Symbol Picker
-
-struct SFSymbolPickerView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Binding var selectedIcon: String
-    @State private var searchText = ""
-
-    private static let commonSymbols: [String] = [
-        // General
-        "checkmark.circle", "star.fill", "heart.fill", "bell.fill", "flag.fill",
-        "bookmark.fill", "tag.fill", "pin.fill", "bolt.fill", "flame.fill",
-        // Home
-        "house.fill", "lightbulb.fill", "fan.fill", "drop.fill", "wrench.fill",
-        "hammer.fill", "paintbrush.fill", "leaf.fill", "trash.fill", "key.fill",
-        // Health
-        "heart.text.square.fill", "cross.case.fill", "pills.fill", "bandage.fill",
-        "stethoscope", "figure.walk", "figure.run", "dumbbell.fill", "bed.double.fill",
-        // Car
-        "car.fill", "fuelpump.fill", "gauge.open.with.lines.needle.33percent",
-        "engine.combustion.fill", "oilcan.fill", "tire.fill",
-        // Personal
-        "person.fill", "scissors", "tshirt.fill", "comb.fill", "shower.fill",
-        "washer.fill", "sparkles",
-        // Social
-        "person.2.fill", "phone.fill", "envelope.fill", "gift.fill", "party.popper.fill",
-        "hand.wave.fill", "bubble.left.fill", "calendar",
-        // Pet
-        "pawprint.fill", "hare.fill", "fish.fill", "ant.fill",
-        // Food
-        "fork.knife", "cup.and.saucer.fill", "takeoutbag.and.cup.and.straw.fill",
-        // Nature
-        "sun.max.fill", "cloud.fill", "snowflake", "wind",
-        // Tech
-        "desktopcomputer", "laptopcomputer", "iphone", "printer.fill", "wifi",
-        // Other
-        "doc.fill", "folder.fill", "tray.fill", "archivebox.fill", "clock.fill",
-        "alarm.fill", "stopwatch.fill", "camera.fill", "map.fill", "globe",
-    ]
-
-    private var filteredSymbols: [String] {
-        if searchText.isEmpty {
-            return Self.commonSymbols
-        }
-        let query = searchText.lowercased()
-        return Self.commonSymbols.filter { $0.lowercased().contains(query) }
-    }
+/// A category made on the way to a tracker, and picked for it at once.
+private struct NewCategorySheet: View {
+    let onCreate: (UUID) -> Void
+    @Environment(\.modelContext) private var modelContext
+    @State private var viewModel: CategoriesViewModel?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 5), spacing: 16) {
-                    ForEach(filteredSymbols, id: \.self) { symbol in
-                        Button {
-                            selectedIcon = symbol
-                            dismiss()
-                        } label: {
-                            Image(systemName: symbol)
-                                .font(.title2)
-                                .frame(width: 44, height: 44)
-                                .background(
-                                    selectedIcon == symbol
-                                        ? Color.accentColor.opacity(0.2)
-                                        : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 8)
-                                )
-                                .foregroundStyle(selectedIcon == symbol ? .accent : .primary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(symbol.replacingOccurrences(of: ".", with: " ").replacingOccurrences(of: "fill", with: "").trimmingCharacters(in: .whitespaces))
-                        .accessibilityHint("Double-tap to select this icon")
-                        .accessibilityAddTraits(selectedIcon == symbol ? .isSelected : [])
-                    }
+        Group {
+            if let viewModel {
+                CategoryFormView(viewModel: viewModel, category: nil) {
+                    if let newest = viewModel.categories.last { onCreate(newest.id) }
                 }
-                .padding()
-                .accessibilityLabel("Icon picker grid")
+            } else {
+                ProgressView()
             }
-            .searchable(text: $searchText, prompt: "Search symbols")
-            .navigationTitle("Choose Icon")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+        }
+        .onAppear {
+            if viewModel == nil { viewModel = CategoriesViewModel(modelContext: modelContext) }
         }
     }
 }

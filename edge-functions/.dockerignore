@@ -1,6 +1,7 @@
-node_modules
-dist
-.env
-.env.local
-*.md
-.dockerignore
+# Everything out, then only what the build needs in. A new secret file is
+# excluded without anyone having to remember it.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/

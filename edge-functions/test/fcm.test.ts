@@ -43,6 +43,12 @@ describe('buildDigestPayload', () => {
     expect(payload.body).toContain('B (5d)');
   });
 
+  it('words one day and a tracker that was never logged', () => {
+    const body = (days: number | null) => fcm.buildDigestPayload([{ name: 'Oil', daysSinceCompletion: days }]).body;
+    expect(body(1)).toBe("It's been 1 day since your last Oil. Time to log it!");
+    expect(body(null)).toBe("You haven't logged Oil yet. Time to log it!");
+  });
+
   it('truncates past five items with an ellipsis', () => {
     const items = Array.from({ length: 7 }, (_, i) => ({
       name: `Item${i}`,
@@ -156,6 +162,30 @@ describe('sendFcmNotification', () => {
     const result = await fcm.sendFcmNotification('dead', { title: 't', body: 'b' });
 
     expect(result.unregistered).toBe(true);
+  });
+
+  it.each([
+    ['the token', 'The registration token is not a valid FCM registration token', true],
+    ['the message', 'Invalid value at message.android.ttl', false],
+  ])('prunes on INVALID_ARGUMENT only when it blames %s', async (_label, message, unregistered) => {
+    mockTokenExchange();
+    fetchMock.mockImplementationOnce(async () =>
+      jsonResponse(
+        { error: { status: 'INVALID_ARGUMENT', message, details: [{ errorCode: 'INVALID_ARGUMENT' }] } },
+        400
+      )
+    );
+    const result = await fcm.sendFcmNotification('t', { title: 't', body: 'b' });
+    expect(result).toMatchObject({ ok: false, unregistered });
+  });
+
+  it('reports a network failure instead of throwing, and sets a timeout', async () => {
+    mockTokenExchange();
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+    await expect(fcm.sendFcmNotification('t', { title: 't', body: 'b' })).resolves.toEqual({
+      ok: false, unregistered: false, error: 'fetch failed',
+    });
+    for (const [, init] of fetchMock.mock.calls) expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('does NOT prune on a transient 500', async () => {

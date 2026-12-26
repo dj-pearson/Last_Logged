@@ -1,105 +1,87 @@
+import { readFileSync } from "node:fs";
 import apn from "@parse/node-apn";
 import type { PushResult } from "./fcm.js";
+import { readP8Key } from "./p8-key.js";
+import { DIGEST_TTL_SECONDS, digestMessage, OverdueItem } from "./digest-message.js";
 
-// APNs key can be provided as base64 content (preferred) or file path (fallback)
-const APNS_KEY_CONTENT = process.env.APNS_KEY_CONTENT;
-const APNS_KEY_PATH = process.env.APNS_KEY_PATH ?? "./certs/AuthKey.p8";
-const APNS_KEY_ID = process.env.APNS_KEY_ID!;
-const APNS_TEAM_ID = process.env.APNS_TEAM_ID!;
-const APNS_BUNDLE_ID = process.env.APNS_BUNDLE_ID ?? "com.pearsonmedia.lastlogged";
-const APNS_PRODUCTION = process.env.APNS_PRODUCTION === "true";
+export type ApnsEnvironment = "production" | "sandbox";
 
-function resolveApnsKey(): string | Buffer {
-  if (APNS_KEY_CONTENT) {
-    return Buffer.from(APNS_KEY_CONTENT, "base64");
-  }
-  return APNS_KEY_PATH;
+export function apnsEnvironment(): ApnsEnvironment {
+  return process.env.APNS_PRODUCTION === "true" ? "production" : "sandbox";
+}
+
+/**
+ * The .p8 key: base64 (or the PEM text itself) in APNS_KEY_CONTENT, else the
+ * file at APNS_KEY_PATH. Throws when it is missing or is not a private key, so
+ * that startup fails instead of the first digest.
+ */
+export function loadApnsKey(): string {
+  return readP8Key(
+    process.env.APNS_KEY_CONTENT || readFileSync(process.env.APNS_KEY_PATH || "./certs/AuthKey.p8", "utf8")
+  );
 }
 
 let provider: apn.Provider | null = null;
 
 export function getApnProvider(): apn.Provider {
-  if (!provider) {
-    provider = new apn.Provider({
-      token: {
-        key: resolveApnsKey(),
-        keyId: APNS_KEY_ID,
-        teamId: APNS_TEAM_ID,
-      },
-      production: APNS_PRODUCTION,
-    });
-  }
+  provider ??= new apn.Provider({
+    token: {
+      key: loadApnsKey(),
+      keyId: process.env.APNS_KEY_ID!,
+      teamId: process.env.APNS_TEAM_ID!,
+    },
+    production: apnsEnvironment() === "production",
+    requestTimeout: 10_000,
+  });
   return provider;
 }
 
-export interface OverdueItem {
-  name: string;
-  daysSinceCompletion: number;
+export async function closeApns(): Promise<void> {
+  await provider?.shutdown();
+  provider = null;
 }
 
-export function buildDigestNotification(
-  overdueItems: OverdueItem[]
-): apn.Notification {
+export function buildDigestNotification(items: OverdueItem[], total = items.length): apn.Notification {
   const notification = new apn.Notification();
-  notification.topic = APNS_BUNDLE_ID;
+  notification.topic = process.env.APNS_BUNDLE_ID || "com.pearsonmedia.lastlogged";
+  notification.pushType = "alert";
   notification.sound = "default";
-
-  if (overdueItems.length === 1) {
-    const item = overdueItems[0];
-    notification.alert = {
-      title: "Last Logged Reminder",
-      body: `It's been ${item.daysSinceCompletion} days since your last ${item.name}. Time to log it!`,
-    };
-  } else {
-    const itemList = overdueItems
-      .slice(0, 5)
-      .map((i) => `${i.name} (${i.daysSinceCompletion}d)`)
-      .join(", ");
-    notification.alert = {
-      title: `${overdueItems.length} Overdue Items`,
-      body: `You have overdue items: ${itemList}${overdueItems.length > 5 ? "..." : ""}`,
-    };
-  }
-
+  notification.expiry = Math.floor(Date.now() / 1000) + DIGEST_TTL_SECONDS;
+  notification.alert = digestMessage(items, total);
+  notification.payload = { type: "reminder_digest" };
   return notification;
 }
 
 /**
- * APNs reports a permanently dead token as `Unregistered` (HTTP 410) or
- * `BadDeviceToken` (HTTP 400 — commonly an FCM token stored against an iOS
- * row, or a sandbox token sent to production). Both mean stop sending.
+ * APNs says BadDeviceToken for a token from the other environment, and
+ * DeviceTokenNotForTopic when APNS_BUNDLE_ID is wrong. One bad setting would
+ * then delete every iPhone, so these count as dead only for a token that this
+ * environment has accepted before. `Unregistered` is unambiguous.
  */
-const DEAD_TOKEN_REASONS = new Set(["Unregistered", "BadDeviceToken", "DeviceTokenNotForTopic"]);
+const AMBIGUOUS_REASONS = new Set(["BadDeviceToken", "DeviceTokenNotForTopic"]);
 
-/**
- * Sends one notification and normalises the result into the same shape as
- * `sendFcmNotification`, so the digest can treat both platforms uniformly.
- */
+/** Sends one notification; the result has the same shape as sendFcmNotification's. */
 export async function sendApnsNotification(
   deviceToken: string,
-  notification: apn.Notification
+  notification: apn.Notification,
+  lastAcceptedBy: ApnsEnvironment | null = null
 ): Promise<PushResult> {
   try {
     const result = await getApnProvider().send(notification, deviceToken);
-
-    if (result.failed.length === 0) {
-      return { ok: true, unregistered: false };
-    }
+    if (result.failed.length === 0) return { ok: true, unregistered: false };
 
     const failure = result.failed[0];
     const reason = failure.response?.reason ?? failure.error?.message ?? "unknown";
     const status = Number(failure.status ?? 0);
-
     return {
       ok: false,
-      unregistered: status === 410 || DEAD_TOKEN_REASONS.has(reason),
+      unregistered:
+        status === 410 ||
+        reason === "Unregistered" ||
+        (AMBIGUOUS_REASONS.has(reason) && lastAcceptedBy === apnsEnvironment()),
       error: `APNs send failed (${status || "?"}): ${reason}`,
     };
   } catch (err) {
-    return {
-      ok: false,
-      unregistered: false,
-      error: err instanceof Error ? err.message : String(err),
-    };
+    return { ok: false, unregistered: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
