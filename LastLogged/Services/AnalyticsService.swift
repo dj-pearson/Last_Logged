@@ -2,10 +2,13 @@ import Foundation
 import TelemetryDeck
 
 /// Anonymous usage counts. Off means nothing is sent and the SDK isn't running.
+/// A build without a TelemetryDeck app ID never starts it at all.
 @MainActor
 @Observable
 final class AnalyticsService {
-    static let shared = AnalyticsService(defaults: .standard, sender: TelemetryDeckSender())
+    static let shared = AnalyticsService(
+        defaults: .standard, sender: TelemetryDeckSender(), isConfigured: AppSecrets.isAnalyticsConfigured
+    )
 
     private static let optOutKey = "analyticsOptedOut"
 
@@ -13,25 +16,29 @@ final class AnalyticsService {
         didSet {
             guard isEnabled != oldValue else { return }
             defaults.set(!isEnabled, forKey: Self.optOutKey)
+            guard isConfigured else { return }
             if isEnabled { sender.start() } else { sender.stop() }
         }
     }
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let sender: any AnalyticsSender
+    /// False when the build has no app ID: the switch still works, nothing runs.
+    @ObservationIgnored let isConfigured: Bool
 
-    init(defaults: UserDefaults, sender: any AnalyticsSender) {
+    init(defaults: UserDefaults, sender: any AnalyticsSender, isConfigured: Bool = true) {
         self.defaults = defaults
         self.sender = sender
+        self.isConfigured = isConfigured
         isEnabled = !defaults.bool(forKey: Self.optOutKey)
     }
 
     func configure() {
-        if isEnabled { sender.start() }
+        if isConfigured, isEnabled { sender.start() }
     }
 
     private func signal(_ name: String, _ parameters: [String: String] = [:]) {
-        guard isEnabled else { return }
+        guard isConfigured, isEnabled else { return }
         sender.send(name, parameters)
     }
 

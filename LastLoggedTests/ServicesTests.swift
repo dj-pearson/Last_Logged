@@ -182,3 +182,91 @@ final class ServicesTests: XCTestCase {
         XCTAssertNil(DeepLinkRouter.parse(URL(string: "https://lastlogged.com/premium")!))
     }
 }
+
+/// What a Release build refuses to launch with. `validate()` fatalErrors on any of
+/// `problems` outside DEBUG, so these are the release rules.
+final class AppSecretsTests: XCTestCase {
+    private let release = AppConfiguration(
+        supabaseURL: "https://project.supabase.co",
+        supabaseAnonKey: "anon",
+        revenueCatAPIKey: "appl_key",
+        telemetryDeckAppID: "B1A2C3D4-0000-0000-0000-000000000000",
+        sentryDSN: "https://key@o1.ingest.sentry.io/2",
+        edgeFunctionsURL: "https://functions.lastlogged.com"
+    )
+
+    func testARealConfigurationHasNoProblems() {
+        XCTAssertEqual(release.problems, [])
+    }
+
+    /// What xcconfig leaves of `https://host` when the '//' isn't escaped.
+    func testAURLCutAtItsSlashesIsRejected() {
+        XCTAssertNil(AppSecrets.serviceURL("https:"))
+        XCTAssertNil(AppSecrets.serviceURL("https://"))
+        XCTAssertNotNil(AppSecrets.serviceURL("https://project.supabase.co"))
+
+        for key in ["SUPABASE_URL", "EDGE_FUNCTIONS_URL", "SENTRY_DSN"] {
+            var cut = release
+            switch key {
+            case "SUPABASE_URL": cut.supabaseURL = "https:"
+            case "EDGE_FUNCTIONS_URL": cut.edgeFunctionsURL = "https:"
+            default: cut.sentryDSN = "https:"
+            }
+            XCTAssertEqual(cut.problems.count, 1, key)
+            XCTAssertTrue(cut.problems.first?.hasPrefix(key) == true, key)
+        }
+    }
+
+    func testNoAccountDeletionServerStopsARelease() {
+        var missing = release
+        missing.edgeFunctionsURL = ""
+        XCTAssertEqual(missing.problems.count, 1)
+        XCTAssertTrue(missing.problems[0].hasPrefix("EDGE_FUNCTIONS_URL"))
+    }
+
+    func testPlaceholdersStopARelease() {
+        var placeholders = release
+        placeholders.supabaseURL = "https://YOUR_PROJECT.supabase.co"
+        placeholders.supabaseAnonKey = "YOUR_SUPABASE_ANON_KEY"
+        placeholders.revenueCatAPIKey = ""
+        XCTAssertEqual(placeholders.problems.count, 3)
+    }
+
+    func testAnalyticsAndCrashReportingAreOptional() {
+        var bare = release
+        bare.telemetryDeckAppID = ""
+        bare.sentryDSN = "YOUR_SENTRY_DSN"
+        XCTAssertEqual(bare.problems, [])
+        XCTAssertFalse(bare.isAnalyticsConfigured)
+        XCTAssertFalse(bare.isCrashReportingConfigured)
+        XCTAssertTrue(release.isAnalyticsConfigured)
+        XCTAssertTrue(release.isCrashReportingConfigured)
+    }
+}
+
+@MainActor
+private final class CountingSender: AnalyticsSender {
+    private(set) var starts = 0
+    private(set) var sent: [String] = []
+    func start() { starts += 1 }
+    func stop() {}
+    func send(_ name: String, _ parameters: [String: String]) { sent.append(name) }
+}
+
+@MainActor
+final class UnconfiguredAnalyticsTests: XCTestCase {
+    func testNoAppIDMeansTelemetryDeckNeverStarts() {
+        let defaults = UserDefaults(suiteName: "analytics-\(UUID().uuidString)")!
+        let sender = CountingSender()
+        let analytics = AnalyticsService(
+            defaults: defaults, sender: sender,
+            isConfigured: AppConfiguration(telemetryDeckAppID: "").isAnalyticsConfigured
+        )
+        analytics.configure()
+        analytics.trackItemLogged()
+        analytics.isEnabled = false
+        analytics.isEnabled = true
+        XCTAssertEqual(sender.starts, 0)
+        XCTAssertEqual(sender.sent, [])
+    }
+}
