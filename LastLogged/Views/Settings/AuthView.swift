@@ -376,8 +376,10 @@ struct AuthView: View {
     }
 
     private func submit(_ viewModel: AuthViewModel) {
-        guard viewModel.isFormValid, !viewModel.isLoading, !viewModel.isLockedOut else { return }
+        // Return always puts the keyboard away: on a phone it covers the terms
+        // checkbox, which a new account still has to tick.
         focus = nil
+        guard viewModel.isFormValid, !viewModel.isLoading, !viewModel.isLockedOut else { return }
         viewModel.submitEmailForm()
     }
 

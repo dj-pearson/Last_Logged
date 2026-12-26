@@ -152,13 +152,19 @@ final class SmokeTests: UITestCase {
         if keep.exists {
             keep.tap()
         } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+            // Near the top: the keyboard from the name field covers the bottom.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
         }
         XCTAssertTrue(app.buttons["Discard Changes"].waitForNonExistence(timeout: 10))
         XCTAssertTrue(name.waitForExistence(timeout: 10))
 
-        // A swipe down asks too.
+        // A swipe down can't throw the edits away: the sheet springs back.
         app.navigationBars["New Tracker"].swipeDown(velocity: .fast)
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "the form is still there")
+        XCTAssertEqual(name.value as? String, "Aquarium Pump")
+
+        // Cancel, then Discard, throws them away.
+        tap(app.buttons["Cancel"])
         tap(app.buttons["Discard Changes"])
         XCTAssertTrue(name.waitForNonExistence(timeout: 10))
         XCTAssertFalse(row("Aquarium Pump").exists)
@@ -174,17 +180,23 @@ final class SmokeTests: UITestCase {
         let email = app.textFields["Email"]
         tap(email)
         email.typeText("someone@example.com\n")
-        // Return moved on to the password.
+        // Return moved on to the password; Return again puts the keyboard away.
         app.typeText("Correct7Horse")
+        let password = app.secureTextFields["Password"]
+        XCTAssertEqual((password.value as? String)?.count, "Correct7Horse".count, "Return moved on to the password")
 
         let terms = app.descendants(matching: .any)["terms-agreement"].firstMatch
         let create = app.buttons["Create account"]
+        app.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "Return on the password puts the keyboard away")
         XCTAssertTrue(create.waitForExistence(timeout: 10))
         XCTAssertFalse(create.isEnabled, "the terms aren't agreed to yet")
         // On the box: the middle of the row may be one of its links.
         XCTAssertTrue(terms.waitForExistence(timeout: 10))
+        // The keyboard can cover the row: scroll it clear first.
+        for _ in 0..<3 where !terms.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
         terms.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
-        XCTAssertTrue(create.isEnabled)
+        XCTAssertTrue(create.isEnabled, "terms \(terms.frame) hittable \(terms.isHittable), keyboard \(app.keyboards.firstMatch.frame), value \(terms.value ?? "-")")
         XCTAssertTrue(app.buttons["Done"].exists)
     }
 
