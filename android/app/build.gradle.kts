@@ -237,7 +237,7 @@ dependencies {
     implementation("com.revenuecat.purchases:purchases:9.29.1")
 
     // Firebase Cloud Messaging (remote push)
-    implementation(platform("com.google.firebase:firebase-bom:34.18.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
 
     // Google Sign-In via Credential Manager
