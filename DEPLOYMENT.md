@@ -275,10 +275,10 @@ Secrets, under Settings, Secrets and variables, Actions:
 | `ANDROID_KEY_ALIAS` | Android | Key alias |
 | `ANDROID_KEY_PASSWORD` | Android | Key password |
 | `PLAY_SERVICE_ACCOUNT_JSON` | Android | Service account allowed to release this one app |
-| `IOS_ASC_KEY_ID` | iOS | App Store Connect API key ID |
+| `IOS_ASC_KEY_ID` | iOS | App Store Connect API key ID. The key manages the profiles and uploads. Unless the certificate below is a distribution one, it also needs the Admin role, so export can use a cloud-managed distribution certificate |
 | `IOS_ASC_ISSUER_ID` | iOS | App Store Connect API issuer ID |
 | `IOS_ASC_KEY_BASE64` | iOS | Base64 of that key's `.p8` file |
-| `IOS_DEV_CERT_BASE64` | iOS | Base64 of the signing certificate `.p12` |
+| `IOS_DEV_CERT_BASE64` | iOS | Base64 of an Apple Development (or Apple Distribution) certificate `.p12`, with its private key |
 | `IOS_DEV_CERT_PASSWORD` | iOS | Password of that `.p12` |
 | `IOS_TEAM_ID` | iOS | Apple team ID |
 | `APPLE_TEAM_ID` | Website | Apple team ID again, for the association file |
@@ -294,7 +294,8 @@ Variables, on the Variables tab of the same page. None of them is secret:
 <!-- vars -->
 | Variable | Used by | What it is |
 |---|---|---|
-| `EDGE_FUNCTIONS_URL` | Android, Edge service | `https://` address of the edge service, no trailing slash |
+| `EDGE_FUNCTIONS_URL` | Android, iOS, Edge service | `https://` address of the edge service, no trailing slash. Both store releases refuse to build without it: Delete Account needs it |
+| `RUNNER_MACOS` | iOS | Runner label for the iOS release, for example the self-hosted Mac's. Blank uses GitHub's `macos-26` |
 | `PUBLIC_APP_STORE_URL` | Website | App Store listing. Blank until the app is live |
 | `PUBLIC_PLAY_STORE_URL` | Website | Play listing. Blank until the app is live |
 | `PUBLIC_APPLE_APP_ID` | Website | Numeric App Store ID, for the Safari banner |
@@ -304,16 +305,13 @@ The website is built in GitHub Actions, so variables set in the Cloudflare dashb
 support pages (hosting country, postal address, governing law and so on) go in `website/src/config/owner.ts`;
 `npm run check:launch` lists the ones still missing, and each deploy warns about them.
 
-The `IOS_` names belong to the shared Pearson Media release workflow on the `ios-shared-release` branch. Until that branch
-merges, `deploy-ios.yml` still reads its older names.
-
-**Fix two defects on `ios-shared-release` before the first iOS release.** Both are in the step that writes `Secrets.xcconfig`, in the
-workflow on `main` and in the one on that branch:
-
-1. `escape_url` turns `https://host` into `https:$()//host`. An xcconfig file treats `//` as the start of a comment, so the app gets
-   `https:`, which isn't an address, and sign-in and sync never reach the server. The slashes have to be split, as in `https:/$()/host`: `sed 's|//|/$()/|g'`.
-2. `EDGE_FUNCTIONS_URL` is never written, so account deletion and the sign-in limit say they aren't available. Pass the repository
-   variable `EDGE_FUNCTIONS_URL` to the step and write it, escaped the same way.
+**iOS release values.** `deploy-ios.yml` needs `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `REVENUECAT_IOS_API_KEY`, the six `IOS_`
+secrets and the `EDGE_FUNCTIONS_URL` variable, and stops before building, naming every one that is missing. `TELEMETRYDECK_APP_ID`
+and `SENTRY_DSN_IOS` are optional. It writes `Secrets.xcconfig` with each URL's slashes split as `https:/$()/host`, because xcconfig
+reads `//` as a comment and would leave the app `https:`, then checks that the Release build settings carry the real URLs. Signing is
+automatic: the API key fetches a profile for the app and one for the widget, so there are no profile secrets. A build without
+`EDGE_FUNCTIONS_URL`, or with a URL that lost its host, stops at launch in `AppSecrets.validate()` rather than reaching review with a
+Delete Account that can't work.
 
 ### Repository settings
 
@@ -342,7 +340,12 @@ an app's very first production release, so that one needs `user_fraction=1`. Rai
 look normal. `-f dry_run=true` builds without uploading and is the only kind of run that may be unsigned. The AAB and R8
 mapping are attached to each run; Play gets the mapping too.
 
-**iOS.** The tag archives and uploads to TestFlight. Submit for review in App Store Connect, with phased release on.
+**iOS.** The tag archives and uploads to TestFlight. Submit for review in App Store Connect, with phased release on. A dry run
+checks the secrets, signing and build settings without uploading, and keeps the IPA on the run:
+
+```bash
+gh workflow run deploy-ios.yml -f upload=false
+```
 
 **First release only.** Google wants the first AAB uploaded by hand in Play Console before its API accepts any, and while the app is
 still a *draft app* there, the API refuses finished releases ("Only releases with status draft may be created on draft app"). Take the
