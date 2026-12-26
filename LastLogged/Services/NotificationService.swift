@@ -61,9 +61,7 @@ final class NotificationService {
     func start(container: ModelContainer, onSettingsChange: @escaping () -> Void = {}) {
         self.container = container
         self.onSettingsChange = onSettingsChange
-        changes = NotificationCenter.default.publisher(for: .localDataDidChange).sink { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
+        changes = NotificationCenter.default.localDataChanges { [weak self] in self?.refresh() }
         refresh()
     }
 

@@ -5,7 +5,8 @@ import SwiftData
 protocol SyncableModel: PersistentModel {
     associatedtype Row: SyncRow
 
-    var id: UUID { get }
+    /// Only sync changes it, when the server says the id is another account's.
+    var id: UUID { get set }
     var syncStatusRaw: Int { get set }
     var updatedAt: Date { get set }
     var deletedAt: Date? { get set }

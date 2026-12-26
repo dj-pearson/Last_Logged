@@ -1,3 +1,4 @@
+import Supabase
 import SwiftData
 import XCTest
 @testable import LastLogged
@@ -147,7 +148,7 @@ final class AccountTests: XCTestCase {
         phone.service.networkDidChange(isAvailable: false)
 
         let asked = await phone.service.signOut()
-        XCTAssertEqual(asked, .unsentChanges(1))
+        XCTAssertEqual(asked, .unsentChanges(waiting: 1, refused: 0))
         XCTAssertTrue(phone.service.isSignedIn)
         XCTAssertEqual(try phone.trackers().count, 1)
 
@@ -357,6 +358,128 @@ final class AccountTests: XCTestCase {
         }
         XCTAssertTrue(phone.service.isSignedIn)
         XCTAssertEqual(try phone.trackers().count, 1)
+    }
+
+    /// The server deleted the account, and the answer never arrived.
+    func testADeletionWhoseAnswerWasLostEndsTheSession() async throws {
+        let account = Account()
+        let phone = try Phone(database, edge: edge(status: 504))
+        await phone.signIn(account)
+        _ = try phone.addTracker("Oil")
+        phone.gateway.deletedAccounts = [account.user.id]
+
+        try await phone.service.deleteAccount()
+        XCTAssertEqual(phone.service.session, .signedOut)
+        XCTAssertEqual(try phone.trackers().count, 0)
+        XCTAssertNil(try SyncState.existing(in: phone.context))
+    }
+
+    /// The same, when the deletion finishes only after the app has given up asking.
+    func testAnAccountFoundGoneAtTheNextSyncEndsTheSession() async throws {
+        let account = Account()
+        let phone = try Phone(database, edge: edge(status: 504))
+        await phone.signIn(account)
+        _ = try phone.addTracker("Oil")
+        do {
+            try await phone.service.deleteAccount()
+            XCTFail("should throw")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .server)
+        }
+        XCTAssertTrue(phone.service.isSignedIn)
+
+        phone.gateway.deletedAccounts = [account.user.id]
+        await phone.service.sync()
+        XCTAssertEqual(phone.service.session, .signedOut)
+        XCTAssertFalse(phone.service.showsExpiryNotice)
+        XCTAssertEqual(try phone.trackers().count, 0)
+        XCTAssertEqual(phone.gateway.calls.last, "signOut")
+    }
+
+    func testAMissingUserIsAGoneAccountNotAnExpiredSession() {
+        let response = HTTPURLResponse(
+            url: URL(string: "https://supabase.example.com")!, statusCode: 403, httpVersion: nil, headerFields: nil
+        )!
+        let missing = AuthError.api(message: "", errorCode: .userNotFound, underlyingData: Data(), underlyingResponse: response)
+        XCTAssertEqual(SupabaseGateway.failure(from: missing), .accountGone)
+        let revoked = AuthError.api(
+            message: "", errorCode: .refreshTokenNotFound, underlyingData: Data(), underlyingResponse: response
+        )
+        XCTAssertEqual(SupabaseGateway.failure(from: revoked), .unauthorized)
+    }
+
+    // MARK: - Refused changes
+
+    func testRefusedChangesAreTheirOwnStateAndCanBeSentAgain() async throws {
+        let phone = try Phone(database)
+        await phone.signIn(Account())
+        let item = try phone.addTracker("Oil")
+        database.refusedIds = [item.id]
+        await phone.service.sync()
+
+        XCTAssertNil(phone.service.lastFailure)
+        XCTAssertEqual(phone.service.refusedCount, 1)
+        XCTAssertEqual(phone.service.statusText, "1 change wasn't accepted")
+        XCTAssertEqual(phone.service.statusIcon, "xmark.icloud")
+        let settings = SettingsViewModel(modelContext: phone.context, account: phone.service)
+        XCTAssertEqual(settings.refusedCount, 1)
+
+        // The reason went away, say a limit was raised.
+        database.refusedIds = []
+        await settings.retryRefusedChanges().value
+        XCTAssertEqual(phone.service.refusedCount, 0)
+        XCTAssertEqual(phone.service.unsentCount, 0)
+        XCTAssertEqual(database.liveRows(.trackers).count, 1)
+        XCTAssertTrue(phone.service.statusText.hasPrefix("Synced"))
+    }
+
+    func testDiscardingRefusedChangesGoesBackToWhatTheServerHas() async throws {
+        let phone = try Phone(database)
+        await phone.signIn(Account())
+        let kept = try phone.addTracker("Oil")
+        await phone.service.sync()
+        kept.name = "Refused name"
+        kept.markEdited()
+        let fresh = try phone.addTracker("Never accepted")
+        try phone.context.save()
+        database.refusedIds = [kept.id, fresh.id]
+        await phone.service.sync()
+        XCTAssertEqual(phone.service.refusedCount, 2)
+
+        database.refusedIds = []
+        await SettingsViewModel(modelContext: phone.context, account: phone.service).discardRefusedChanges().value
+        XCTAssertEqual(phone.service.refusedCount, 0)
+        XCTAssertEqual(phone.service.unsentCount, 0)
+        XCTAssertEqual(try phone.trackers().map(\.name), ["Oil"])
+        XCTAssertEqual(database.liveRows(.trackers).map { $0["name"] as? String }, ["Oil"])
+        XCTAssertNil(phone.service.lastFailure)
+    }
+
+    func testSigningOutAfterARefusalSaysWhatWouldBeLost() async throws {
+        let phone = try Phone(database)
+        await phone.signIn(Account())
+        let refused = try phone.addTracker("Oil")
+        database.refusedIds = [refused.id]
+        await phone.service.sync()
+
+        let settings = SettingsViewModel(modelContext: phone.context, account: phone.service)
+        await settings.signOut().value
+        XCTAssertEqual(settings.unsentAtSignOut, .init(waiting: 0, refused: 1))
+        XCTAssertTrue(settings.signOutWarning.contains("didn't accept 1 change"), settings.signOutWarning)
+        XCTAssertTrue(phone.service.isSignedIn)
+
+        _ = try phone.addTracker("Haircut")
+        phone.service.networkDidChange(isAvailable: false)
+        let asked = await phone.service.signOut()
+        XCTAssertEqual(asked, .unsentChanges(waiting: 1, refused: 1))
+        settings.unsentAtSignOut = .init(waiting: 1, refused: 1)
+        XCTAssertTrue(settings.signOutWarning.contains("1 the server didn't accept"), settings.signOutWarning)
+        settings.unsentAtSignOut = .init(waiting: 2, refused: 0)
+        XCTAssertTrue(settings.signOutWarning.hasPrefix("2 changes haven't been backed up yet"), settings.signOutWarning)
+
+        await settings.signOut(discardingUnsent: true).value
+        XCTAssertFalse(phone.service.isSignedIn)
+        XCTAssertEqual(try phone.trackers().count, 0)
     }
 }
 

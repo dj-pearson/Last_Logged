@@ -118,6 +118,13 @@ final class FakeDatabase {
         pushes.append(Push(table: R.table, ids: rows.map(\.id)))
         if let failure = pushFailures[R.table]?.popFirst() { throw failure }
         if rows.contains(where: { refusedIds.contains($0.id) }) { throw SyncFailure.rowRejected("23514") }
+        // Row level security: an upsert can't take over another account's row.
+        if rows.contains(where: { row in
+            guard let owner = tables[R.table]?[row.id]?["user_id"] as? String else { return false }
+            return UUID(uuidString: owner) != row.userId
+        }) {
+            throw SyncFailure.rowRejected(SyncFailure.ownedElsewhere)
+        }
         try store(rows)
         duringPush?(R.table)
     }
@@ -144,6 +151,8 @@ final class FakeGateway: AccountGateway {
     private(set) var devices: [String] = []
     private(set) var reminderProfiles: [ReminderProfile] = []
     var profileFailure: SyncFailure?
+    /// Accounts whose deletion went through on the server.
+    var deletedAccounts: Set<UUID> = []
     private var profiles: [UUID: UUID] = [:]
 
     init(database: FakeDatabase) {
@@ -190,6 +199,7 @@ final class FakeGateway: AccountGateway {
     func signOut() async { calls.append("signOut") }
 
     func profileId(for authId: UUID) async throws -> UUID {
+        if deletedAccounts.contains(authId) { throw SyncFailure.accountGone }
         if let known = profiles[authId] { return known }
         let id = UUID()
         profiles[authId] = id

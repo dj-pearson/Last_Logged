@@ -85,7 +85,15 @@ enum SyncFailure: Error, Equatable, Sendable {
     case rowRejected(String)
     /// The request was refused for a reason retrying can't fix.
     case permanent(String)
+    /// The account no longer exists: deleted here with the answer lost, or from
+    /// another device. Its data is gone from the server too.
+    case accountGone
     case cancelled
+
+    /// What row level security says when an upsert hits a row of another account:
+    /// the id is taken. Every row a sync writes carries the signed-in user's id, so
+    /// for a sync table this is the only way to get it.
+    static let ownedElsewhere = "42501"
 
     var isRetryable: Bool {
         if case .transient = self { return true }
@@ -120,7 +128,7 @@ enum SyncFailure: Error, Equatable, Sendable {
         if code.hasPrefix("PGRST") { return .permanent(code) }
         // 42501 is row level security or a missing grant. It never means the
         // session is over, so it must not sign anyone out.
-        if code == "42501" || code == "P0001" { return .rowRejected(code) }
+        if code == ownedElsewhere || code == "P0001" { return .rowRejected(code) }
         switch code.prefix(2) {
         case "22", "23": return .rowRejected(code)
         case "08", "40", "53", "55", "57", "58", "XX": return .transient(code)
@@ -139,6 +147,7 @@ extension SyncFailure: LocalizedError {
         case .transient(let code): "transient \(code)"
         case .rowRejected(let code): "row rejected \(code)"
         case .permanent(let code): "permanent \(code)"
+        case .accountGone: "account gone"
         }
     }
 }

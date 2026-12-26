@@ -1,3 +1,4 @@
+import Sentry
 import SwiftUI
 import XCTest
 @testable import LastLogged
@@ -280,5 +281,16 @@ final class DisplayLogicTests: XCTestCase {
         ])
         XCTAssertEqual(release.name, "com.example.app@1.2+34")
         XCTAssertEqual(release.build, "34")
+    }
+
+    /// Sync's request URLs name the account, so requests are not reported at all.
+    func testSentryRecordsNoRequests() {
+        let options = Options()
+        CrashReportingService.keepPrivate(options)
+        XCTAssertFalse(options.enableNetworkTracking)
+        XCTAssertFalse(options.enableCaptureFailedRequests)
+        XCTAssertFalse(options.enableNetworkBreadcrumbs)
+        XCTAssertFalse(options.sendDefaultPii)
+        XCTAssertFalse(options.attachScreenshot)
     }
 }

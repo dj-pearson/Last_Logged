@@ -104,8 +104,21 @@ struct SettingsView: View {
                 viewModel?.signOut(discardingUnsent: true)
             }
             Button("Stay Signed In", role: .cancel) {}
-        } message: { count in
-            Text("\(count) changes haven't been backed up yet. Signing out removes your trackers from this device, so those changes would be lost.")
+        } message: { _ in
+            Text(viewModel?.signOutWarning ?? "")
+        }
+        .confirmationDialog(
+            "Discard Refused Changes?",
+            isPresented: Binding(
+                get: { viewModel?.asksToDiscardRefused ?? false },
+                set: { viewModel?.asksToDiscardRefused = $0 }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Discard Changes", role: .destructive) { viewModel?.discardRefusedChanges() }
+            Button("Keep Them", role: .cancel) {}
+        } message: {
+            Text("This phone goes back to what your account has saved. The changes the server didn't accept are lost.")
         }
         .alert(
             viewModel?.alertMessage ?? "",
@@ -210,6 +223,7 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder
     private func syncStatusRow(viewModel: SettingsViewModel) -> some View {
         HStack {
             Label(viewModel.syncStatusText, systemImage: viewModel.syncStatusIcon)
@@ -222,6 +236,17 @@ struct SettingsView: View {
             .disabled(SupabaseService.shared.isSyncing || !SupabaseService.shared.isNetworkAvailable)
         }
         .font(.subheadline)
+
+        if viewModel.refusedCount > 0 {
+            HStack {
+                Button("Try Again") { viewModel.retryRefusedChanges() }
+                Spacer()
+                Button("Discard", role: .destructive) { viewModel.asksToDiscardRefused = true }
+            }
+            .buttonStyle(.borderless)
+            .font(.subheadline)
+            .disabled(SupabaseService.shared.isSyncing)
+        }
     }
 
     // MARK: - Subscription Section

@@ -23,6 +23,8 @@ final class SettingsViewModel {
 
     var syncStatusText: String { account.statusText }
     var syncStatusIcon: String { account.statusIcon }
+    /// Changes the server turned down, which the user can send again or discard.
+    var refusedCount: Int { account.refusedCount }
 
     var subscriptionTierLabel: String {
         switch RevenueCatService.shared.subscriptionTier {
@@ -48,8 +50,17 @@ final class SettingsViewModel {
     /// Set when Apple's sheet gave no code, while asking whether to delete anyway.
     var asksToDeleteWithoutApple = false
     var isSigningOut = false
-    /// Set while asking whether to sign out and lose this many changes.
-    var unsentAtSignOut: Int?
+    /// What signing out would lose.
+    struct UnsentChanges: Equatable {
+        /// Not sent yet, for want of a connection or time.
+        let waiting: Int
+        /// Sent and turned down by the server.
+        let refused: Int
+    }
+    /// Set while asking whether to sign out and lose these changes.
+    var unsentAtSignOut: UnsentChanges?
+    /// Set while asking whether to discard the changes the server refused.
+    var asksToDiscardRefused = false
     /// Confirms something that already happened.
     var noticeMessage: String?
     var lastError: String?
@@ -88,15 +99,40 @@ final class SettingsViewModel {
     // MARK: - Actions
 
     /// Asks first when unsent changes would be lost.
-    func signOut(discardingUnsent: Bool = false) {
+    @discardableResult
+    func signOut(discardingUnsent: Bool = false) -> Task<Void, Never> {
         isSigningOut = true
-        Task {
+        return Task {
             switch await account.signOut(discardingUnsent: discardingUnsent) {
             case .done: noticeMessage = String(localized: "account.notice.signedOut")
-            case .unsentChanges(let count): unsentAtSignOut = count
+            case .unsentChanges(let waiting, let refused):
+                unsentAtSignOut = UnsentChanges(waiting: waiting, refused: refused)
             }
             isSigningOut = false
         }
+    }
+
+    /// Explains what signing out now would lose, and why.
+    var signOutWarning: String {
+        guard let unsent = unsentAtSignOut else { return "" }
+        switch (unsent.waiting, unsent.refused) {
+        case (let waiting, 0):
+            return String(localized: "\(waiting) changes haven't been backed up yet. Signing out removes your trackers from this device, so those changes would be lost.")
+        case (0, let refused):
+            return String(localized: "account.signOut.refused \(refused)")
+        case (let waiting, let refused):
+            return String(localized: "account.signOut.mixed \(waiting) \(refused)")
+        }
+    }
+
+    @discardableResult
+    func retryRefusedChanges() -> Task<Void, Never> {
+        Task { await account.retryRefusedChanges() }
+    }
+
+    @discardableResult
+    func discardRefusedChanges() -> Task<Void, Never> {
+        Task { await account.discardRefusedChanges() }
     }
 
     /// Shows Apple's sheet and returns its authorization code.

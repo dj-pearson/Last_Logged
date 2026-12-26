@@ -162,6 +162,50 @@ final class BackupTests: XCTestCase {
         )
     }
 
+    /// A file from someone else's account, imported before anyone signed in here.
+    /// Its ids belong to that account on the server, which refuses them to anyone else.
+    func testAnotherAccountsFileImportedSignedOutIsAllSentAfterSigningIn() async throws {
+        let database = FakeDatabase()
+        let a = Account(), b = Account()
+        let first = try Phone(database)
+        await first.signIn(a)
+        let garage = TrackerCategory(name: "Garage", iconName: "car", colorHex: "#0F5F55")
+        first.context.insert(garage)
+        let oil = TrackerItem(name: "Oil Change", categoryId: garage.id)
+        first.context.insert(oil)
+        let log = TrackerStore.logCompletion(for: oil, in: first.context)
+        try first.context.save()
+        await first.service.sync()
+        XCTAssertEqual(first.service.unsentCount, 0)
+        let file = try ExportDocument.read(try Backup.document(in: first.context).json())
+
+        let second = try Phone(database)
+        _ = try Backup.merge(file, isPremium: true, into: second.context)
+        try second.context.save()
+        await second.signIn(b)
+
+        XCTAssertNil(second.service.lastFailure)
+        XCTAssertEqual(second.service.unsentCount, 0)
+        XCTAssertEqual(second.service.refusedCount, 0)
+        func owner(_ row: FakeDatabase.Row?) -> UUID? { (row?["user_id"] as? String).flatMap(UUID.init) }
+        func names(_ table: SyncTable, of account: Account) -> [String] {
+            database.liveRows(table).filter { owner($0) == account.profileId }.compactMap { $0["name"] as? String }
+        }
+        XCTAssertEqual(names(.trackers, of: b), ["Oil Change"])
+        XCTAssertTrue(names(.categories, of: b).contains("Garage"))
+        XCTAssertEqual(database.liveRows(.logs).filter { owner($0) == b.profileId }.count, 1)
+        for (table, id) in [(SyncTable.categories, garage.id), (.trackers, oil.id), (.logs, log.id)] {
+            XCTAssertEqual(owner(database.row(table, id)), a.profileId, "A's rows stay A's")
+        }
+
+        // The ids an import into B's account picks, so importing the file again adds nothing.
+        let copy = try XCTUnwrap(second.trackers().first)
+        XCTAssertEqual(copy.id, ExportDocument.importedId(oil.id, owner: b.user.id))
+        XCTAssertEqual(try second.categories().first { $0.name == "Garage" }?.id, copy.categoryId)
+        XCTAssertEqual(try second.logs().map(\.trackerItemId), [copy.id])
+        XCTAssertEqual(try Backup.merge(file, isPremium: true, into: second.context), Backup.Report())
+    }
+
     // MARK: - docs/data-file.md
 
     private func sample() throws -> Data {
