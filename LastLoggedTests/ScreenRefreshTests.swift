@@ -46,6 +46,24 @@ final class ScreenRefreshTests: XCTestCase {
         XCTAssertEqual(Set(home.trackerItems.map(\.name)), ["Haircut", "Oil Change"])
     }
 
+    /// Used to stop the app: the screens assumed every announcement came on the main thread.
+    func testAChangeAnnouncedOffTheMainThreadReachesTheScreens() async throws {
+        let home = HomeViewModel(modelContext: phone.context)
+        _ = try phone.addTracker("Oil Change")
+        XCTAssertTrue(home.trackerItems.isEmpty)
+
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                NotificationCenter.default.post(name: .localDataDidChange, object: nil)
+                done.resume()
+            }
+        }
+        for _ in 0..<200 where home.trackerItems.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(home.trackerItems.map(\.name), ["Oil Change"])
+    }
+
     func testEveryWriteReloadsTheWidget() throws {
         let before = phone.device.widgetReloads
         phone.service.localDataChanged()

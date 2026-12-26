@@ -123,7 +123,9 @@ final class SupabaseGateway: AccountGateway {
                 .execute()
                 .value
         }
-        guard let profile = rows.first else { throw SyncFailure.permanent("profile_missing") }
+        // The server makes the profile with the account and deletes it with the
+        // account, in the same transaction. A token without one is a deleted account's.
+        guard let profile = rows.first else { throw SyncFailure.accountGone }
         return profile.id
     }
 
@@ -224,9 +226,10 @@ final class SupabaseGateway: AccountGateway {
             // Someone signed out or in while the refresh was running.
             return .cancelled
         case .api(_, let code, _, let response):
+            if code == .userNotFound { return .accountGone }
             let ended: Set<ErrorCode> = [
                 .refreshTokenNotFound, .refreshTokenAlreadyUsed, .sessionNotFound, .sessionExpired,
-                .userNotFound, .userBanned, .badJWT, .invalidJWT,
+                .userBanned, .badJWT, .invalidJWT,
             ]
             return ended.contains(code) ? .unauthorized : .from(httpStatus: response.statusCode)
         default:

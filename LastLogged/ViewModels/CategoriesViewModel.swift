@@ -16,9 +16,7 @@ final class CategoriesViewModel {
     init(modelContext: ModelContext) {
         writer = LocalWriter(context: modelContext)
         reload()
-        changes = NotificationCenter.default.publisher(for: .localDataDidChange).sink { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
-        }
+        changes = NotificationCenter.default.localDataChanges { [weak self] in self?.reload() }
     }
 
     func reload() {

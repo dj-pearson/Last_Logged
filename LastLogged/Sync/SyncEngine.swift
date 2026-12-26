@@ -13,6 +13,8 @@ final class SyncEngine {
         var pushed = 0
         /// Rows the server refused, with its reasons.
         var rejections: [String] = []
+        /// Trackers that had to take a new id, old to new.
+        var newTrackerIds: [UUID: UUID] = [:]
     }
 
     private let context: ModelContext
@@ -245,15 +247,26 @@ final class SyncEngine {
     /// The logs all survive, so the date is worked out from them. The server does the
     /// same, so there is nothing to send. A tracker with no log rows at all keeps the
     /// server's date: early Android versions sent it without the logs behind it.
-    private func refreshLastCompleted(trackerIds: Set<UUID>) throws {
+    ///
+    /// One fetch for all of them: a first pass can bring hundreds of trackers, and
+    /// this runs on the main thread.
+    func refreshLastCompleted(trackerIds: Set<UUID>) throws {
         guard !trackerIds.isEmpty else { return }
-        for tracker in try context.fetch(TrackerItem.withIds(Array(trackerIds))) where tracker.deletedAt == nil {
-            var newestLog = TrackerStore.liveLogs(for: tracker.id)
-            newestLog.fetchLimit = 1
-            let newest = try context.fetch(newestLog).first?.completedAt
-            guard !SyncPolicy.isSameMoment(newest, tracker.lastCompletedAt) else { continue }
-            if newest == nil, try context.fetchCount(CompletionLog.all(for: tracker.id)) == 0 { continue }
-            tracker.lastCompletedAt = newest
+        let ids = Array(trackerIds)
+        var logs = FetchDescriptor<CompletionLog>(predicate: #Predicate { ids.contains($0.trackerItemId) })
+        logs.propertiesToFetch = [\.trackerItemId, \.completedAt, \.deletedAt]
+        var newest: [UUID: Date] = [:]
+        var hasLogs: Set<UUID> = []
+        for log in try context.fetch(logs) {
+            hasLogs.insert(log.trackerItemId)
+            guard log.deletedAt == nil else { continue }
+            newest[log.trackerItemId] = max(newest[log.trackerItemId] ?? log.completedAt, log.completedAt)
+        }
+        for tracker in try context.fetch(TrackerItem.withIds(ids)) where tracker.deletedAt == nil {
+            let date = newest[tracker.id]
+            guard !SyncPolicy.isSameMoment(date, tracker.lastCompletedAt) else { continue }
+            if date == nil, !hasLogs.contains(tracker.id) { continue }
+            tracker.lastCompletedAt = date
         }
     }
 
@@ -267,7 +280,7 @@ final class SyncEngine {
         }
         for start in stride(from: 0, to: pending.count, by: SyncPolicy.pushBatchSize) {
             let batch = pending[start..<min(start + SyncPolicy.pushBatchSize, pending.count)]
-            try await send(batch, authId: authId, into: &report)
+            try await send(batch, authId: authId, userId: userId, into: &report)
         }
     }
 
@@ -277,7 +290,8 @@ final class SyncEngine {
     }
 
     private func send<Model: SyncableModel>(
-        _ batch: ArraySlice<Outgoing<Model>>, authId: UUID, into report: inout Report
+        _ batch: ArraySlice<Outgoing<Model>>, authId: UUID, userId: UUID,
+        mayTakeNewId: Bool = true, into report: inout Report
     ) async throws {
         let rows = batch.map(\.row)
         let backend = backend
@@ -290,6 +304,14 @@ final class SyncEngine {
         } catch SyncFailure.rowRejected(let reason) {
             _ = try ownedState(authId)
             guard batch.count > 1 else {
+                if reason == SyncFailure.ownedElsewhere, mayTakeNewId, let entry = batch.first,
+                   try tookNewId(entry, authId: authId, into: &report) {
+                    try context.save()
+                    guard entry.model.syncStatus == .pending else { return }
+                    let again = Outgoing(model: entry.model, row: entry.model.row(userId: userId))
+                    try await send([again][...], authId: authId, userId: userId, mayTakeNewId: false, into: &report)
+                    return
+                }
                 finish(batch, as: .rejected)
                 report.rejections.append("\(Model.Row.table.rawValue): \(reason)")
                 try context.save()
@@ -298,9 +320,61 @@ final class SyncEngine {
             // One bad row fails the whole request. Halve it until that row is alone,
             // so the others still get through.
             let middle = batch.startIndex + batch.count / 2
-            try await send(batch[..<middle], authId: authId, into: &report)
-            try await send(batch[middle...], authId: authId, into: &report)
+            try await send(batch[..<middle], authId: authId, userId: userId, into: &report)
+            try await send(batch[middle...], authId: authId, userId: userId, into: &report)
         }
+    }
+
+    /// The id belongs to another account. That happens to a row imported from that
+    /// account's file before anyone signed in here: the import kept the file's ids,
+    /// because the file might be this account's own backup.
+    ///
+    /// The row is not this account's on the server, so it can take a new id without
+    /// doubling anything up there. It takes the id an import into this account would
+    /// give it, so importing the same file again adds nothing. Returns false when the
+    /// row stays refused.
+    private func tookNewId<Model: SyncableModel>(
+        _ entry: Outgoing<Model>, authId: UUID, into report: inout Report
+    ) throws -> Bool {
+        let model = entry.model
+        guard SyncPolicy.isUnchanged(sentEdit: entry.row.clientUpdatedAt, currentEdit: model.updatedAt) else {
+            return false
+        }
+        // Deleting something this account never had needs nobody's agreement.
+        if model.deletedAt != nil {
+            model.syncStatus = .synced
+            return true
+        }
+        let oldId = model.id
+        let newId = ExportDocument.importedId(oldId, owner: authId)
+        let existing = try context.fetch(Model.withIds([newId])).first
+        let target = existing?.id ?? newId
+
+        switch model {
+        case is TrackerCategory:
+            let trackers = FetchDescriptor<TrackerItem>(predicate: #Predicate { $0.categoryId == oldId })
+            for tracker in try context.fetch(trackers) {
+                tracker.categoryId = target
+                tracker.markEdited()
+            }
+        case is TrackerItem:
+            for log in try context.fetch(CompletionLog.all(for: oldId)) {
+                log.trackerItemId = target
+                log.markEdited()
+            }
+            report.newTrackerIds[oldId] = target
+        default:
+            break
+        }
+
+        if existing != nil {
+            // Imported twice, once before signing in and once after.
+            discard(model, isKnownToServer: false)
+        } else {
+            model.id = newId
+            model.markEdited()
+        }
+        return true
     }
 
     /// Skips rows edited while the request was in flight; they stay pending.

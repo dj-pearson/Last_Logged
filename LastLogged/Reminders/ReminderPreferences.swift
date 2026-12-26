@@ -85,6 +85,20 @@ struct ReminderPreferences {
         for key in [Key.muted, Key.snoozed, Key.sentProfile] { defaults.removeObject(forKey: key) }
     }
 
+    /// Keeps a tracker muted or snoozed when sync gives it a new id.
+    func moveTracker(_ old: UUID, to new: UUID) {
+        var muted = mutedIds
+        if muted.remove(old) != nil {
+            muted.insert(new)
+            mutedIds = muted
+        }
+        var snoozes = snoozes
+        if let until = snoozes.removeValue(forKey: old) {
+            snoozes[new] = until
+            self.snoozes = snoozes
+        }
+    }
+
     /// Earlier versions kept the settings where only the app could read them.
     func importSettings(from old: UserDefaults) {
         for key in [Key.isEnabled, Key.hour, Key.minute] {

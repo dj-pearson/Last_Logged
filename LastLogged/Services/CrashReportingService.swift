@@ -38,25 +38,36 @@ enum CrashReportingService {
             options.tracesSampleRate = 0.2
             #endif
 
-            // Never attach IP addresses, usernames, or emails.
-            options.sendDefaultPii = false
+            keepPrivate(options)
+        }
+    }
 
-            // Screenshots and view hierarchies would capture a user's entire
-            // tracker list — exactly the content we promise not to collect.
-            options.attachScreenshot = false
-            options.attachViewHierarchy = false
+    /// What Sentry may collect. Separate so a test can check it.
+    static func keepPrivate(_ options: Options) {
+        // Never attach IP addresses, usernames, or emails.
+        options.sendDefaultPii = false
 
-            options.beforeSend = { event in
-                scrub(event)
-            }
+        // Screenshots and view hierarchies would capture a user's entire
+        // tracker list — exactly the content we promise not to collect.
+        options.attachScreenshot = false
+        options.attachViewHierarchy = false
 
-            options.beforeBreadcrumb = { crumb in
-                // Breadcrumb messages can contain view titles built from tracker
-                // names, so drop the message and keep only the category.
-                crumb.message = nil
-                crumb.data = nil
-                return crumb
-            }
+        // Request spans and failed-request events carry the URL, and sync's URLs
+        // name the account (`auth_id=eq...`) and the rows asked for.
+        options.enableNetworkTracking = false
+        options.enableCaptureFailedRequests = false
+        options.enableNetworkBreadcrumbs = false
+
+        options.beforeSend = { event in
+            scrub(event)
+        }
+
+        options.beforeBreadcrumb = { crumb in
+            // Breadcrumb messages can contain view titles built from tracker
+            // names, so drop the message and keep only the category.
+            crumb.message = nil
+            crumb.data = nil
+            return crumb
         }
     }
 

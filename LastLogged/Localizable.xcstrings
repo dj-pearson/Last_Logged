@@ -217,6 +217,40 @@
         }
       }
     },
+    "account.signOut.refused %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The server didn't accept %lld change, so it was never backed up. Signing out removes your trackers from this device, so that change would be lost."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The server didn't accept %lld changes, so they were never backed up. Signing out removes your trackers from this device, so those changes would be lost."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "account.signOut.mixed %lld %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not backed up yet: %1$lld changes still waiting to be sent, and %2$lld the server didn't accept. Signing out removes your trackers from this device, so all of them would be lost."
+          }
+        }
+      }
+    },
     "auth.error.appleCredentials": {
       "extractionState": "manual",
       "localizations": {
@@ -509,6 +543,29 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld changes waiting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sync.status.refused %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change wasn't accepted"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes weren't accepted"
                 }
               }
             }

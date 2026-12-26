@@ -27,6 +27,38 @@ final class SyncEngineTests: XCTestCase {
         )
     }
 
+    // MARK: - Last completed
+
+    /// A first pass on a big account works out every tracker's date on the main thread.
+    func testWorkingOutDatesForABigAccountStaysQuick() throws {
+        let phone = try Phone(database)
+        let category = try XCTUnwrap(phone.categories().first)
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var expected: [UUID: Date] = [:]
+        for index in 0..<200 {
+            let tracker = TrackerItem(name: "Tracker \(index)", categoryId: category.id)
+            phone.context.insert(tracker)
+            for day in 0..<100 {
+                let log = CompletionLog(trackerItemId: tracker.id, completedAt: start.addingTimeInterval(Double(day * 86_400 + index)))
+                // The newest one was deleted, so it must not count.
+                if day == 99 { log.deletedAt = log.completedAt } else { expected[tracker.id] = log.completedAt }
+                phone.context.insert(log)
+            }
+        }
+        try phone.context.save()
+        let engine = SyncEngine(context: phone.context, backend: phone.gateway)
+        let ids = Set(expected.keys)
+
+        let began = Date()
+        try engine.refreshLastCompleted(trackerIds: ids)
+        let took = Date().timeIntervalSince(began)
+
+        XCTAssertLessThan(took, 2, "200 trackers and 20,000 logs took \(took)s")
+        for tracker in try phone.trackers() {
+            XCTAssertEqual(tracker.lastCompletedAt, expected[tracker.id])
+        }
+    }
+
     // MARK: - Cursor
 
     func testReinstallBringsEverythingBack() async throws {

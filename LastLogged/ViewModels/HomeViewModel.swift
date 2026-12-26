@@ -48,11 +48,7 @@ final class HomeViewModel {
         sort = defaults.string(forKey: Self.sortKey).flatMap(HomeSort.init) ?? .mostOverdue
         filter = defaults.string(forKey: Self.filterKey).flatMap(HomeFilter.init) ?? .all
         reload()
-        // Delivered synchronously, so a wiped store is reread before SwiftUI can
-        // draw a row whose model is gone.
-        changes = NotificationCenter.default.publisher(for: .localDataDidChange).sink { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
-        }
+        changes = NotificationCenter.default.localDataChanges { [weak self] in self?.reload() }
     }
 
     func reload() {

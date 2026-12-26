@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftData
 
@@ -335,6 +336,53 @@ enum TrackerStore {
             + context.fetchCount(TrackerCategory.notSynced())
     }
 
+    /// Changes the server refused. Sending them again fails the same way.
+    static func refusedCount(in context: ModelContext) throws -> Int {
+        try context.fetchCount(TrackerItem.withStatus(.rejected))
+            + context.fetchCount(CompletionLog.withStatus(.rejected))
+            + context.fetchCount(TrackerCategory.withStatus(.rejected))
+    }
+
+    /// Queues refused changes to be sent again, for when the reason may have gone
+    /// away: a limit raised, a fix on the server.
+    static func retryRefused(in context: ModelContext) throws {
+        try retry(TrackerItem.self, in: context)
+        try retry(CompletionLog.self, in: context)
+        try retry(TrackerCategory.self, in: context)
+        if context.hasChanges { try context.save() }
+    }
+
+    private static func retry<Model: SyncableModel>(_: Model.Type, in context: ModelContext) throws {
+        for model in try context.fetch(Model.withStatus(.rejected)) { model.syncStatus = .pending }
+    }
+
+    /// Gives up on refused changes. Each refused row is put away here, and the next
+    /// sync reads the whole account again, so whatever the server has of them comes
+    /// back as the server has it. Rows the server never had stay gone.
+    static func discardRefused(in context: ModelContext) throws {
+        let found = try discard(TrackerItem.self, in: context)
+            + discard(CompletionLog.self, in: context)
+            + discard(TrackerCategory.self, in: context)
+        guard found > 0 else { return }
+        if let state = try SyncState.existing(in: context) {
+            state.categoryCursor = nil
+            state.trackerCursor = nil
+            state.logCursor = nil
+        }
+        try context.save()
+    }
+
+    /// A tombstone the server needn't hear about. Screens may still hold the object,
+    /// so it stays until the next launch.
+    private static func discard<Model: SyncableModel>(_: Model.Type, in context: ModelContext) throws -> Int {
+        let refused = try context.fetch(Model.withStatus(.rejected))
+        for model in refused {
+            model.deletedAt = model.deletedAt ?? Date()
+            model.syncStatus = .synced
+        }
+        return refused.count
+    }
+
     /// Run at launch, before any screen holds a model: drops tombstones the server
     /// already has, and gives refused rows one more chance.
     static func tidyAtLaunch(in context: ModelContext) throws {
@@ -346,7 +394,7 @@ enum TrackerStore {
 
     private static func tidy<Model: SyncableModel>(_: Model.Type, in context: ModelContext) throws {
         for model in try context.fetch(Model.finishedTombstones()) { context.delete(model) }
-        for model in try context.fetch(Model.withStatus(.rejected)) { model.syncStatus = .pending }
+        try retry(Model.self, in: context)
     }
 
     /// Removes every local row, including the owner and cursors, without telling
@@ -366,4 +414,18 @@ extension Notification.Name {
     /// screen, a sync, a sign-out, a reminder or the widget. Home, the detail screen
     /// and the reminder schedule all follow it.
     static let localDataDidChange = Notification.Name("LastLogged.localDataDidChange")
+}
+
+extension NotificationCenter {
+    /// Runs `action` on the main thread after every `.localDataDidChange`.
+    ///
+    /// Announced on the main thread, the change is handled at once, so a wiped store
+    /// is reread before SwiftUI can draw a row whose model is gone. Announced from
+    /// anywhere else, it waits for the main run loop rather than running off it.
+    func localDataChanges(_ action: @escaping @MainActor @Sendable () -> Void) -> AnyCancellable {
+        let changes = publisher(for: .localDataDidChange)
+        return changes.filter { _ in Thread.isMainThread }
+            .merge(with: changes.filter { _ in !Thread.isMainThread }.receive(on: RunLoop.main))
+            .sink { _ in MainActor.assumeIsolated { action() } }
+    }
 }

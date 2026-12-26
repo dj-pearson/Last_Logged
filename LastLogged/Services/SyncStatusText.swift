@@ -10,6 +10,8 @@ extension SupabaseService {
                 : String(localized: "sync.status.offlinePending \(unsentCount)")
         }
         if lastFailure != nil { return String(localized: "sync.status.failed") }
+        // Not "waiting": these won't go by themselves. Settings offers Try Again and Discard.
+        if refusedCount > 0 { return String(localized: "sync.status.refused \(refusedCount)") }
         if unsentCount > 0 { return String(localized: "sync.status.pending \(unsentCount)") }
         guard let date = lastSyncedAt else { return String(localized: "sync.status.never") }
         return String(localized: "sync.status.upToDate \(date.formatted(.relative(presentation: .named)))")
@@ -19,6 +21,7 @@ extension SupabaseService {
         if isSyncing { return "arrow.triangle.2.circlepath" }
         if !isNetworkAvailable || lastFailure == .offline { return "wifi.slash" }
         if lastFailure != nil { return "exclamationmark.icloud" }
+        if refusedCount > 0 { return "xmark.icloud" }
         return unsentCount > 0 ? "icloud.and.arrow.up" : "checkmark.icloud"
     }
 }

@@ -30,8 +30,9 @@ final class SupabaseService {
 
     enum SignOutResult: Equatable {
         case done
-        /// Signing out now would lose these. Nothing has changed yet.
-        case unsentChanges(Int)
+        /// Signing out now would lose these. Nothing has changed yet. `refused` are
+        /// the ones the server turned down, which no amount of waiting will send.
+        case unsentChanges(waiting: Int, refused: Int)
     }
 
     // MARK: - State
@@ -39,7 +40,11 @@ final class SupabaseService {
     private(set) var session = SessionState.unknown
     private(set) var isSyncing = false
     private(set) var lastSyncedAt: Date?
+    /// Every change the server hasn't accepted, refused ones included.
     private(set) var unsentCount = 0
+    /// Changes the server turned down. They wait for the user to try again or
+    /// discard them.
+    private(set) var refusedCount = 0
     private(set) var isNetworkAvailable = true
     /// Why the last pass stopped, or nil if it finished.
     private(set) var lastFailure: SyncFailure?
@@ -238,7 +243,9 @@ final class SupabaseService {
         } else {
             await sync()
             refreshCounts()
-            if unsentCount > 0 { return .unsentChanges(unsentCount) }
+            if unsentCount > 0 {
+                return .unsentChanges(waiting: unsentCount - refusedCount, refused: refusedCount)
+            }
         }
         await syncTask?.value
 
@@ -261,11 +268,31 @@ final class SupabaseService {
     /// Throws `AccountError`. Nothing local changes unless the server confirms.
     func deleteAccount(appleCode: String? = nil) async throws {
         guard edge.baseURL != nil, accountConflict == nil else { throw AccountError.notAvailable }
+        // From here on the account may be gone at any moment, and sync must ask.
+        if let user = session.user { profileIds[user.id] = nil }
         do {
             try await edge.deleteAccount(accessToken: try await gateway.accessToken(), appleCode: appleCode)
-        } catch let failure as SyncFailure {
-            throw AccountError(failure)
+        } catch {
+            // The deletion can finish on the server after the answer was lost.
+            guard await isAccountGone() else {
+                throw (error as? SyncFailure).map(AccountError.init) ?? error
+            }
         }
+        await endSessionOfDeletedAccount()
+    }
+
+    /// Asks the server once, after a deletion that didn't say how it went.
+    private func isAccountGone() async -> Bool {
+        guard let user = session.user else { return false }
+        do {
+            _ = try await gateway.profileId(for: user.id)
+            return false
+        } catch {
+            return error as? SyncFailure == .accountGone
+        }
+    }
+
+    private func endSessionOfDeletedAccount() async {
         debounceTask?.cancel()
         syncTask?.cancel()
         await syncTask?.value
@@ -307,6 +334,7 @@ final class SupabaseService {
         lastSyncedAt = nil
         lastFailure = nil
         unsentCount = 0
+        refusedCount = 0
         device.clear()
         reminders.forgetTrackers()
         announceChange()
@@ -401,6 +429,7 @@ final class SupabaseService {
             lastFailure = nil
             lastSyncedAt = try SyncState.existing(in: context)?.lastSyncedAt
             await sendReminderProfile(for: user)
+            for (old, new) in report.newTrackerIds { reminders.moveTracker(old, to: new) }
             for reason in report.rejections {
                 AnalyticsService.shared.trackError("sync_row_rejected", error: SyncFailure.rowRejected(reason))
             }
@@ -409,6 +438,12 @@ final class SupabaseService {
             lastFailure = failure
             switch failure {
             case .unauthorized: await handle(.signedOut)
+            case .accountGone:
+                // Deleted with the answer lost, or from another device. Nothing is
+                // left on the server to keep this data in step with.
+                needsAnotherPass = false
+                await endSession()
+                AnalyticsService.shared.trackError("sync_failed", error: error)
             case .cancelled, .offline: break
             default: AnalyticsService.shared.trackError("sync_failed", error: error)
             }
@@ -450,6 +485,38 @@ final class SupabaseService {
     private func refreshCounts() {
         guard let context = mainContext else { return }
         unsentCount = (try? TrackerStore.unsentCount(in: context)) ?? 0
+        refusedCount = (try? TrackerStore.refusedCount(in: context)) ?? 0
+    }
+
+    // MARK: - Refused changes
+
+    /// Sends refused changes again, for when what stood in their way has changed.
+    func retryRefusedChanges() async {
+        guard let context = mainContext else { return }
+        await syncTask?.value
+        do {
+            try TrackerStore.retryRefused(in: context)
+        } catch {
+            AnalyticsService.shared.trackError("refused_retry", error: error)
+        }
+        refreshCounts()
+        await sync()
+    }
+
+    /// Drops refused changes and reads the account again, so this phone shows what
+    /// the server has.
+    func discardRefusedChanges() async {
+        guard let context = mainContext else { return }
+        // A pass in flight would put its cursors back over the reset.
+        await syncTask?.value
+        do {
+            try TrackerStore.discardRefused(in: context)
+        } catch {
+            AnalyticsService.shared.trackError("refused_discard", error: error)
+        }
+        refreshCounts()
+        announceChange()
+        await sync()
     }
 
     private func announceChange() {
