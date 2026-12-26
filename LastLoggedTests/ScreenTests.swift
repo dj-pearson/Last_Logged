@@ -107,10 +107,12 @@ final class ScreenTests: XCTestCase {
     /// At their real sizes on a 6.1 inch iPhone, on a gray stand-in for the wallpaper.
     func testWidgets() async throws {
         func widget(
-            _ content: LastLoggedWidgetEntry.Content, _ family: WidgetFamily, _ width: CGFloat, _ height: CGFloat
+            _ content: LastLoggedWidgetEntry.Content, _ family: WidgetFamily, _ width: CGFloat, _ height: CGFloat,
+            badge: Bool = false
         ) -> some View {
             let isOnHomeScreen = [.systemSmall, .systemMedium, .systemLarge].contains(family)
-            return LastLoggedWidgetEntryView(entry: .init(date: Date(), content: content), testFamily: family)
+            let entry = LastLoggedWidgetEntry(date: Date(), content: content, showsPremiumBadge: badge)
+            return LastLoggedWidgetEntryView(entry: entry, testFamily: family)
                 .padding(isOnHomeScreen ? 16 : 0)
                 .frame(width: width, height: height)
                 .background(isOnHomeScreen ? AnyShapeStyle(.background) : AnyShapeStyle(.clear))
@@ -129,6 +131,22 @@ final class ScreenTests: XCTestCase {
                 widget(items, .accessoryRectangular, 160, 72)
             }
             widget(items, .accessoryInline, 260, 26)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.gray.opacity(0.35)))
+
+        // What a free user sees in the gallery, and the store's error states.
+        try await show("widgets-gallery", VStack(spacing: 12) {
+            widget(items, .systemMedium, 338, 158, badge: true)
+            widget(items, .systemLarge, 338, 354, badge: true)
+            HStack(spacing: 12) {
+                widget(.needsApp, .systemSmall, 158, 158)
+                widget(.unavailable, .systemSmall, 158, 158)
+            }
+            HStack(spacing: 20) {
+                widget(items, .accessoryCircular, 72, 72, badge: true)
+                widget(items, .accessoryRectangular, 160, 72, badge: true)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.gray.opacity(0.35)))

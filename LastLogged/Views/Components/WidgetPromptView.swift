@@ -39,9 +39,17 @@ struct WidgetSteps: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             row(1, "Touch and hold an empty spot on your Home Screen")
-            row(2, "Tap Edit, then Add Widget")
+            // iOS 18 moved Add Widget into an Edit menu. Before that it was a + button.
+            if #available(iOS 18, *) {
+                row(2, "Tap Edit, then Add Widget")
+            } else {
+                row(2, "Tap the + button in the top-left corner")
+            }
             row(3, "Search for Last Logged")
             row(4, "Pick a size and tap Add Widget")
+            Text("The small widget is free. Medium, large and Lock Screen widgets need Premium.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

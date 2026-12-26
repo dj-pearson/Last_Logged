@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftData
 
 struct OverdueItem: Sendable {
@@ -25,7 +26,14 @@ struct OverdueItem: Sendable {
 final class WidgetDataProvider: Sendable {
     static let shared = WidgetDataProvider()
 
-    private init() {}
+    private let url: URL?
+    /// One per process. A failure isn't kept, so the widget recovers once the app
+    /// has moved the database to this version.
+    private let container = OSAllocatedUnfairLock<ModelContainer?>(initialState: nil)
+
+    init(url: URL? = LocalStore.sharedURL) {
+        self.url = url
+    }
 
     /// Reads premium status from App Group UserDefaults (written by RevenueCatService)
     var isPremium: Bool {
@@ -33,10 +41,16 @@ final class WidgetDataProvider: Sendable {
         return defaults?.bool(forKey: "isPremium") ?? false
     }
 
-    func makeSharedModelContainer() -> ModelContainer? {
-        // Outside the app group there is nothing to share.
-        guard let url = LocalStore.sharedURL else { return nil }
-        return try? LocalStore.makeContainer(url: url)
+    /// nil outside the app group, where there is nothing to share. Never migrates:
+    /// throws `LocalStore.OpenError.needsApp` until the app has.
+    func sharedModelContainer() throws -> ModelContainer? {
+        guard let url else { return nil }
+        return try container.withLock { cached in
+            if let cached { return cached }
+            let opened = try LocalStore.openWithoutMigrating(url: url)
+            cached = opened
+            return opened
+        }
     }
 
     /// What a widget shows: everything, one category or one tracker.
@@ -46,9 +60,9 @@ final class WidgetDataProvider: Sendable {
         case tracker(UUID)
     }
 
-    func getTopOverdueItems(count: Int, scope: Scope = .all, now: Date = Date()) -> [OverdueItem] {
-        guard let container = makeSharedModelContainer() else { return [] }
-        return (try? Self.items(in: ModelContext(container), count: count, scope: scope, now: now)) ?? []
+    func getTopOverdueItems(count: Int, scope: Scope = .all, now: Date = Date()) throws -> [OverdueItem] {
+        guard let container = try sharedModelContainer() else { return [] }
+        return try Self.items(in: ModelContext(container), count: count, scope: scope, now: now)
     }
 
     static func items(
