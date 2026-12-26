@@ -14,7 +14,7 @@ Values marked **owner** aren't in this repository. Record where each one is kept
 |---|---|---|
 | Database and auth | Self-hosted Supabase | `supabase db push`, by hand, before the edge service |
 | Edge service (`edge-functions/`) | Coolify, one container | `deploy-edge-functions.yml` on a push to `main` |
-| Website (`website/`) | Cloudflare Pages, project `lastlogged-website` | `deploy-website.yml` on a push to `main` |
+| Website (`website/`) | Cloudflare Pages, project `lastlogged-website` | `deploy-website.yml` on a push to the default branch (`ralph/mvp-v1`) |
 | Android app (`android/`) | Google Play | `deploy-android.yml` on a `vX.Y.Z` tag |
 | iOS app (`LastLogged/`) | App Store Connect | `deploy-ios.yml` on a `vX.Y.Z` tag |
 
@@ -245,6 +245,12 @@ Both apps claim `https://lastlogged.com/tracker/<id>`, `/share/*` and `/open`. T
 files from `APPLE_TEAM_ID` and `ANDROID_SHA256_CERT`, and a deploy fails if either is missing. The certificate is the **app
 signing key** in Play Console (Test and release, App integrity), not the upload key.
 
+`deploy-website.yml` runs on a push to the repository's default branch (`ralph/mvp-v1` today, since `main` holds only the
+first commit) that touches `website/`, and by hand with `gh workflow run deploy-website.yml --ref ralph/mvp-v1`. Its first step
+fails unless the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `APPLE_TEAM_ID`, `ANDROID_SHA256_CERT`,
+`SUPABASE_URL` and `SUPABASE_ANON_KEY` are set; the `PUBLIC_` variables may stay blank until the store listings are live.
+See section 6.
+
 ```bash
 curl -fsS https://lastlogged.com/.well-known/apple-app-site-association
 curl -fsS https://lastlogged.com/.well-known/assetlinks.json
@@ -439,7 +445,7 @@ Phones push only what changed locally, so rows synced after the backup and lost 
 | Piece | How |
 |---|---|
 | Edge service | Coolify, the application, **Rollback**, pick the last good commit. Then `git revert` the bad one on `main`, or the next deploy brings it back |
-| Website | Cloudflare Pages, `lastlogged-website`, Deployments, **Rollback to this deployment**. Then revert on `main` |
+| Website | Cloudflare Pages, `lastlogged-website`, Deployments, **Rollback to this deployment**. Then revert on the default branch (`ralph/mvp-v1`) |
 | Android | Play Console, the release, **Halt rollout**. An installed version can't be taken back, so ship a fix with a higher `versionCode` |
 | iOS | App Store Connect, **Pause phased release**, then an expedited review for the fix |
 | Database | Don't reverse a migration by hand under pressure. Write a new one that repairs it; restore only when data is lost |

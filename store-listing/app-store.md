@@ -17,7 +17,7 @@ Limits are checked by `scripts/check-store-listing.py`, and so is guideline 2.3.
 | Account deletion page | https://lastlogged.com/delete-account (in the description; deletion itself is in the app) |
 | Marketing URL | https://lastlogged.com |
 | Privacy policy URL | https://lastlogged.com/privacy |
-| License agreement | https://lastlogged.com/terms |
+| License agreement | Apple's Standard EULA (leave the field at its default; the description links the Terms of Use) |
 | Copyright | 2026 Pearson Media LLC |
 
 ### Promotional text (170)
@@ -29,7 +29,7 @@ Furnace filter, oil change, flea tablet, the call you keep meaning to make. Log 
 ### Keywords (100)
 
 ```text
-reminder,tracker,habit,maintenance,chores,home,car,pet,recurring,routine,filter,log,household,days
+reminder,tracker,habit,maintenance,chores,home,car,pet,recurring,filter,household,upkeep,service
 ```
 
 ### Description (4000)
