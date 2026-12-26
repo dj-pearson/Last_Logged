@@ -1491,7 +1491,7 @@
 			repositoryURL = "https://github.com/TelemetryDeck/SwiftClient.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 2.0.0;
+				minimumVersion = 3.0.2;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
