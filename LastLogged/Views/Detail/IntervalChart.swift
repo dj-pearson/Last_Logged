@@ -26,6 +26,10 @@ struct IntervalChart: View {
                     BarMark(x: .value("Log", String(index)), y: .value("Days", gap.days), width: .ratio(0.62))
                         .foregroundStyle(isLate(gap) ? UrgencyLevel.overdue.color : Color.accentColor)
                         .cornerRadius(3)
+                        // Colour alone doesn't tell everyone which ones were late.
+                        .annotation(position: .top, spacing: 2) {
+                            if isLate(gap) { Self.lateMark }
+                        }
                 }
                 if let targetDays {
                     RuleMark(y: .value("Reminder", targetDays))
@@ -60,6 +64,13 @@ struct IntervalChart: View {
         .padding(.vertical, 6)
     }
 
+    private static var lateMark: some View {
+        Image(systemName: "exclamationmark.circle.fill")
+            .font(.caption2)
+            .foregroundStyle(UrgencyLevel.overdue.color)
+            .accessibilityHidden(true)
+    }
+
     private var labelled: [String] { gaps.count > 2 ? ["0", String(gaps.count - 1)] : ["0"] }
 
     private func isLate(_ gap: TrackerStats.Gap) -> Bool {
@@ -68,9 +79,18 @@ struct IntervalChart: View {
 
     private func key(targetDays: Int) -> some View {
         let late = gaps.filter(isLate).count
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("- - -").accessibilityHidden(true)
-            Text("Your reminder: \(targetDays) days. \(late) of \(gaps.count) came later.")
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("- - -").accessibilityHidden(true)
+                Text("Your reminder: \(targetDays) days. \(late) of \(gaps.count) came later.")
+            }
+            if late > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Self.lateMark
+                    Text("Later than the reminder")
+                }
+                .accessibilityHidden(true) // the line above says how many
+            }
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -94,6 +114,9 @@ struct IntervalChartDescriptor: AXChartDescriptorRepresentable {
             // The number keeps two logs of one day apart.
             "\(index + 1). \(gap.endedAt.formatted(date: .abbreviated, time: .omitted))"
         }
+        func isLate(_ gap: TrackerStats.Gap) -> Bool {
+            targetDays.map { gap.days.rounded() > Double($0) } ?? false
+        }
         let top = max(gaps.map(\.days).max() ?? 1, Double(targetDays ?? 1))
         return AXChartDescriptor(
             title: String(localized: "Days between logs"),
@@ -104,7 +127,9 @@ struct IntervalChartDescriptor: AXChartDescriptorRepresentable {
             ) { String(localized: "\(Int($0.rounded())) days") },
             series: [AXDataSeriesDescriptor(
                 name: String(localized: "Days between logs"), isContinuous: false,
-                dataPoints: zip(names, gaps).map { AXDataPoint(x: $0, y: $1.days) }
+                dataPoints: zip(names, gaps).map { name, gap in
+                    AXDataPoint(x: name, y: gap.days, label: isLate(gap) ? String(localized: "Later than the reminder") : nil)
+                }
             )]
         )
     }

@@ -136,6 +136,58 @@ final class SmokeTests: UITestCase {
             || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$24.99'")).firstMatch.exists)
     }
 
+    func testAnEditedFormAsksBeforeItIsThrownAway() {
+        launch("-demo", "trackers", "-demo-premium")
+        tap(app.buttons["Add Tracker"])
+        tap(app.buttons["New Tracker"])
+        let name = app.descendants(matching: .any)["tracker-name"].firstMatch
+        tap(name)
+        name.typeText("Aquarium Pump")
+
+        tap(app.buttons["Cancel"])
+        XCTAssertTrue(app.buttons["Discard Changes"].waitForExistence(timeout: 10))
+        // From iOS 26 the dialog is a popover without its cancel button: a tap outside it
+        // keeps editing.
+        let keep = app.buttons["Keep Editing"]
+        if keep.exists {
+            keep.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        }
+        XCTAssertTrue(app.buttons["Discard Changes"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+
+        // A swipe down asks too.
+        app.navigationBars["New Tracker"].swipeDown(velocity: .fast)
+        tap(app.buttons["Discard Changes"])
+        XCTAssertTrue(name.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(row("Aquarium Pump").exists)
+    }
+
+    func testSignUpCanBeFilledInFromTheKeyboard() {
+        launch("-demo", "trackers")
+        tap(app.buttons["Settings"])
+        tap(app.buttons["Sign In to Sync"])
+        tap(app.buttons["Continue with email"])
+        tap(app.buttons["Sign Up"])
+
+        let email = app.textFields["Email"]
+        tap(email)
+        email.typeText("someone@example.com\n")
+        // Return moved on to the password.
+        app.typeText("Correct7Horse")
+
+        let terms = app.descendants(matching: .any)["terms-agreement"].firstMatch
+        let create = app.buttons["Create account"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        XCTAssertFalse(create.isEnabled, "the terms aren't agreed to yet")
+        // On the box: the middle of the row may be one of its links.
+        XCTAssertTrue(terms.waitForExistence(timeout: 10))
+        terms.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+        XCTAssertTrue(create.isEnabled)
+        XCTAssertTrue(app.buttons["Done"].exists)
+    }
+
     func testADatabaseThatWontOpenStillShowsAWayOut() {
         launch("-demo", "broken")
         XCTAssertTrue(app.staticTexts["Your trackers can't be opened"].waitForExistence(timeout: 60))

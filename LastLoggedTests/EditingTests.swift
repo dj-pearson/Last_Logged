@@ -281,3 +281,55 @@ final class EditingTests: XCTestCase {
         XCTAssertFalse(missing)
     }
 }
+
+/// Whether leaving a form would lose something, so a swipe down asks first.
+final class FormDraftTests: XCTestCase {
+    private let month = ReminderInterval(value: 1, unit: .months)
+
+    private func tracker(
+        name: String = "", category: UUID? = nil, hasReminder: Bool = true,
+        reminder: ReminderInterval? = nil, icon: String = "star"
+    ) -> FormDraft.Tracker {
+        FormDraft.Tracker(name: name, categoryId: category, hasReminder: hasReminder, reminder: reminder ?? month, iconName: icon)
+    }
+
+    func testAnUntouchedFormHasNoChanges() {
+        let original = tracker()
+        XCTAssertFalse(FormDraft.hasChanges(from: original, to: tracker()))
+        XCTAssertFalse(FormDraft.hasChanges(from: nil, to: tracker(name: "Oil")), "not yet known what it started with")
+    }
+
+    func testTypingANameIsAChange() {
+        XCTAssertTrue(FormDraft.hasChanges(from: tracker(), to: tracker(name: "Oil")))
+        XCTAssertFalse(FormDraft.hasChanges(from: tracker(), to: tracker(name: "   ")), "only spaces would not be saved")
+        XCTAssertFalse(FormDraft.hasChanges(from: tracker(name: "Oil"), to: tracker(name: "Oil ")))
+    }
+
+    func testEachFieldOfATrackerCounts() {
+        let original = tracker(name: "Oil")
+        XCTAssertTrue(FormDraft.hasChanges(from: original, to: tracker(name: "Oil", category: UUID())))
+        XCTAssertTrue(FormDraft.hasChanges(from: original, to: tracker(name: "Oil", hasReminder: false)))
+        XCTAssertTrue(FormDraft.hasChanges(from: original, to: tracker(name: "Oil", reminder: ReminderInterval(value: 2, unit: .months))))
+        XCTAssertTrue(FormDraft.hasChanges(from: original, to: tracker(name: "Oil", icon: "car.fill")))
+    }
+
+    func testAHiddenReminderIsNotAChange() {
+        let off = tracker(hasReminder: false)
+        XCTAssertFalse(FormDraft.hasChanges(from: off, to: tracker(hasReminder: false, reminder: ReminderInterval(value: 3, unit: .weeks))))
+    }
+
+    func testNotesAndDateOfALog() {
+        let now = Date()
+        let original = FormDraft.Log(completedAt: now, notes: "")
+        XCTAssertFalse(FormDraft.hasChanges(from: original, to: FormDraft.Log(completedAt: now, notes: " \n")))
+        XCTAssertTrue(FormDraft.hasChanges(from: original, to: FormDraft.Log(completedAt: now, notes: "Brand X")))
+        XCTAssertTrue(FormDraft.hasChanges(from: original, to: FormDraft.Log(completedAt: now.addingTimeInterval(-86_400), notes: "")))
+    }
+
+    func testCategoryColorsCompareWithoutCase() {
+        let original = FormDraft.Category(name: "Garden", iconName: "leaf.fill", colorHex: "#4a90d9")
+        XCTAssertFalse(FormDraft.hasChanges(from: original, to: FormDraft.Category(name: "Garden", iconName: "leaf.fill", colorHex: "#4A90D9")))
+        XCTAssertTrue(FormDraft.hasChanges(from: original, to: FormDraft.Category(name: "Garden", iconName: "leaf.fill", colorHex: "#E74C3C")))
+        XCTAssertTrue(FormDraft.hasChanges(from: original, to: FormDraft.Category(name: "Yard", iconName: "leaf.fill", colorHex: "#4A90D9")))
+    }
+}

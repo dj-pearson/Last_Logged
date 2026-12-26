@@ -43,6 +43,13 @@ final class SettingsViewModel {
     var showClearDataConfirmation = false
     var showDeleteAccountConfirmation = false
     var deleteConfirmationText = ""
+
+    /// Typed to confirm deleting the account, in the user's language.
+    static let deleteWord = String(localized: "DELETE", comment: "Typed to confirm deleting the account. Keep it short and in capitals.")
+
+    var isDeleteWordTyped: Bool {
+        deleteConfirmationText.trimmingCharacters(in: .whitespaces).localizedUppercase == Self.deleteWord.localizedUppercase
+    }
     var isExporting = false
     var exportedFile: ExportedFile?
     var isClearingData = false
@@ -143,8 +150,8 @@ final class SettingsViewModel {
     /// user decides.
     @discardableResult
     func deleteAccount(requestAppleCode: @escaping AppleCodeRequest) -> Task<Void, Never>? {
-        guard deleteConfirmationText == "DELETE" else {
-            lastError = String(localized: "account.error.typeDelete")
+        guard isDeleteWordTyped else {
+            lastError = String(localized: "account.error.typeDelete \(Self.deleteWord)")
             return nil
         }
         deleteConfirmationText = ""
@@ -219,7 +226,7 @@ final class SettingsViewModel {
         return Task {
             await account.sync()
             if account.awaitsFirstSync {
-                lastError = String(localized: "Your account hasn't synced to this phone yet, so nothing was cleared. Check your connection and try again.")
+                lastError = String(localized: "Your account hasn't synced to this device yet, so nothing was cleared. Check your connection and try again.")
             } else {
                 deleteEverything()
             }
@@ -256,7 +263,7 @@ final class SettingsViewModel {
             exportedFile = ExportedFile(url: try Backup.write(try Backup.document(in: modelContext), as: format))
             lastError = nil
         } catch {
-            lastError = String(localized: "The export couldn't be made. Check that your phone has free space.")
+            lastError = String(localized: "The export couldn't be made. Check that your device has free space.")
             AnalyticsService.shared.trackError("export", error: error)
         }
     }

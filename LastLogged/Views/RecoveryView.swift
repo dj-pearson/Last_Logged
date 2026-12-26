@@ -16,10 +16,10 @@ struct RecoveryView: View {
                 Text("Your trackers can't be opened")
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
-                Text("They're still on this phone. Try again first: restarting the phone or freeing up some space often helps. If it doesn't, save a copy and send it to support before you reset.")
+                Text("They're still on this device. Try again first: restarting the device or freeing up some space often helps. If it doesn't, save a copy and send it to support before you reset.")
                     .foregroundStyle(.secondary)
                 if store.resetFailed {
-                    Text("The reset didn't work. Restart your phone and try again.")
+                    Text("The reset didn't work. Restart your device and try again.")
                         .foregroundStyle(UrgencyLevel.overdue.color)
                 }
                 VStack(spacing: 4) {
@@ -52,9 +52,9 @@ struct RecoveryView: View {
         }
         .sheet(isPresented: $isSharing) { ShareSheet(urls: store.files) }
         .confirmationDialog("Reset Last Logged?", isPresented: $isConfirmingReset, titleVisibility: .visible) {
-            Button("Delete Everything on This Phone", role: .destructive) { store.reset() }
+            Button("Delete Everything on This Device", role: .destructive) { store.reset() }
         } message: {
-            Text("This deletes every tracker and log on this phone. If you have an account, what was backed up comes back when you sign in again.")
+            Text("This deletes every tracker and log on this device. If you have an account, what was backed up comes back when you sign in again.")
         }
     }
 }

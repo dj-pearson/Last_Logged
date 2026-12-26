@@ -184,17 +184,6 @@
         }
       }
     },
-    "account.error.typeDelete": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type DELETE to confirm."
-          }
-        }
-      }
-    },
     "account.notice.deleted": {
       "extractionState": "manual",
       "localizations": {
@@ -1025,6 +1014,121 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Try again in %lld seconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Try again in %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Try again in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Resend in %lld seconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Resend in %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Resend in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Send again in %lld seconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Send again in %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Send again in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Available in %lld seconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Available in %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Available in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "account.error.typeDelete %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type %@ to confirm."
+          }
+        }
+      }
+    },
+    "DELETE": {
+      "comment": "Typed to confirm deleting the account. Keep it short and in capitals.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DELETE"
           }
         }
       }
