@@ -110,8 +110,8 @@ final class ServicesTests: XCTestCase {
         let item = TrackerItem(name: "Oil Change", categoryId: UUID())
         await manager.show(tracker: item, log: CompletionLog(trackerItemId: item.id))
         now += 400
-        for _ in 0..<50 where !host.active.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(host.active.isEmpty)
+        let ended = await eventually { host.active.isEmpty }
+        XCTAssertTrue(ended)
     }
 
     // MARK: - Toasts
@@ -119,16 +119,17 @@ final class ServicesTests: XCTestCase {
     func testToastsLeaveUnlessSomeoneNeedsMoreTime() async throws {
         let quick = ToastCenter(staysUntilDismissed: { false }, sleep: { _ in })
         quick.show("Logged")
-        for _ in 0..<50 where quick.current != nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertNil(quick.current)
+        XCTAssertTrue(quick.leavesByItself)
+        let left = await eventually { quick.current == nil }
+        XCTAssertTrue(left)
         quick.show("Not saved", kind: .failure)
-        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(quick.leavesByItself, "an error stays until it was read")
         XCTAssertEqual(quick.current?.message, "Not saved")
 
         let voiceOver = ToastCenter(staysUntilDismissed: { true }, sleep: { _ in })
         var undone = 0
         voiceOver.show("Logged") { undone += 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(voiceOver.leavesByItself)
         XCTAssertNotNil(voiceOver.current)
         voiceOver.undo()
         voiceOver.undo()

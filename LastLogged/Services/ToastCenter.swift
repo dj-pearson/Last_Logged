@@ -29,7 +29,10 @@ final class ToastCenter {
     ///   Undo in five seconds.
     init(
         staysUntilDismissed: @escaping () -> Bool = {
-            UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+            #if DEBUG
+            if DemoMode.current?.toastsStay == true { return true }
+            #endif
+            return UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
         },
         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     ) {
@@ -37,8 +40,12 @@ final class ToastCenter {
         self.sleep = sleep
     }
 
+    /// Whether the message on screen will go by itself.
+    var leavesByItself: Bool { timer != nil }
+
     func show(_ message: String, kind: Kind = .done, undo: (() -> Void)? = nil) {
         timer?.cancel()
+        timer = nil
         let toast = Toast(message: message, kind: kind, undo: undo)
         current = toast
         AccessibilityNotification.Announcement(message).post()

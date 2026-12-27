@@ -5,6 +5,19 @@ import XCTest
 
 let instantRetry = RetryPolicy(sleep: { _ in })
 
+/// Waits for something another task does: polls `condition` until it holds or
+/// `timeout` has passed, and says which.
+@MainActor
+func eventually(timeout: Duration = .seconds(10), _ condition: () -> Bool) async -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now + timeout
+    while !condition() {
+        guard clock.now < deadline else { return false }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return true
+}
+
 /// Stands in for Postgres behind PostgREST, following docs/platform-contract.md:
 /// it stamps `updated_at` with its own clock, drops upserts that are older than
 /// what it has, works `last_completed_at` out from the logs and leaves omitted columns alone. Rows are kept as JSON, so what

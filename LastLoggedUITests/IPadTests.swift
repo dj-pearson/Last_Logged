@@ -27,9 +27,8 @@ final class IPadTests: UITestCase {
     }
 
     private func save(_ name: String) throws {
-        Thread.sleep(forTimeInterval: 1.2)
         guard let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
-        try XCUIScreen.main.screenshot().pngRepresentation
+        try settledScreenshot().pngRepresentation
             .write(to: URL(filePath: directory).appending(path: "app-\(name).png"))
     }
 }

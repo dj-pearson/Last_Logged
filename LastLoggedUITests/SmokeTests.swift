@@ -9,11 +9,6 @@ final class SmokeTests: UITestCase {
         app.launch()
     }
 
-    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.firstMatch.waitForExistence(timeout: 30), "\(element) isn't there", file: file, line: line)
-        element.firstMatch.tap()
-    }
-
     private func row(_ name: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "tracker-row").matching(
             NSPredicate(format: "label == %@", name)
@@ -28,7 +23,8 @@ final class SmokeTests: UITestCase {
     }
 
     func testFromOnboardingToExport() {
-        launch("-demo", "empty")
+        // Undo goes after five seconds, which a busy simulator can take to find it.
+        launch("-demo", "empty", "-demo-toasts-stay")
 
         // Onboard
         tap(app.buttons["Get Started"])
@@ -60,7 +56,13 @@ final class SmokeTests: UITestCase {
         tap(app.buttons["Archive"])
         XCTAssertTrue(kettle.waitForNonExistence(timeout: 10))
         tap(app.buttons["Settings"])
-        tap(app.buttons["Archived Trackers"])
+        // On a busy iPad the sheet can still be arriving and swallow the first tap.
+        let archive = app.navigationBars["Archived Trackers"]
+        for _ in 0..<2 where !archive.exists {
+            tap(app.buttons["Archived Trackers"])
+            _ = archive.waitForExistence(timeout: 15)
+        }
+        XCTAssertTrue(archive.exists, "the archive didn't open")
         tap(app.buttons["Restore Descale Kettle"])
         XCTAssertTrue(app.staticTexts["No Archived Trackers"].waitForExistence(timeout: 10))
         tap(app.navigationBars.buttons.element(boundBy: 0))
@@ -92,10 +94,21 @@ final class SmokeTests: UITestCase {
         // The cursor lands before or after the 1 that was there.
         let typed = number.value as? String ?? ""
         XCTAssertTrue(["12", "21"].contains(typed), typed)
-        tap(app.buttons["Save"])
+        // On an iPad with the simulator's hardware keyboard, XCUITest counts the bar
+        // buttons as unhittable while the field has focus and its tap() goes nowhere.
+        // A tap at the button's own spot is what a finger does.
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 10), "Save didn't close the form")
 
+        // The form may still be on its way out and take the first tap.
         let search = app.searchFields.firstMatch
-        tap(search)
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<3 where !focused.evaluate(with: search) {
+            tap(search)
+            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: search)], timeout: 5)
+        }
         search.typeText("Aquarium")
         tap(row("Aquarium Pump"))
         let interval = app.descendants(matching: .any).matching(
@@ -106,7 +119,7 @@ final class SmokeTests: UITestCase {
     }
 
     func testHistoryCanBeCorrected() {
-        launch("-demo", "trackers")
+        launch("-demo", "trackers", "-demo-toasts-stay")
         tap(row("Haircut"))
         XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
         let entries = app.buttons.matching(identifier: "history-row")

@@ -9,6 +9,8 @@ import XCTest
 @MainActor
 final class ScreenTests: XCTestCase {
     private var phone: Phone!
+    /// The windows drawn so far, held weakly to see when UIKit has let them go.
+    private var windows: [WeakWindow] = []
 
     override func setUp() async throws {
         phone = try Phone(FakeDatabase())
@@ -16,8 +18,10 @@ final class ScreenTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        // Let the last screen go before its database does.
-        try await Task.sleep(for: .milliseconds(200))
+        // Let the last screen go before its database does. UIKit sometimes holds on to a
+        // hidden window for a while; that is no failure of the screen, so don't wait forever.
+        _ = await eventually(timeout: .seconds(3)) { self.windows.allSatisfy { $0.window == nil } }
+        windows = []
         phone = nil
     }
 
@@ -49,7 +53,7 @@ final class ScreenTests: XCTestCase {
     private func capture(
         _ name: String, _ view: some View, dark: Bool = false, size: DynamicTypeSize = .large
     ) async throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let scene = try await windowScene()
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = dark ? .dark : .light
         window.rootViewController = UIHostingController(
@@ -57,13 +61,13 @@ final class ScreenTests: XCTestCase {
         )
         window.windowLevel = .alert + 2
         window.isHidden = false
-        defer { window.isHidden = true }
-        try await Task.sleep(for: .milliseconds(700))
-
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        windows.append(WeakWindow(window: window))
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
         }
-        let data = try XCTUnwrap(image.pngData())
+
+        let data = await settledPicture(of: window)
         XCTAssertGreaterThan(data.count, 10_000, "\(name) looks empty")
         if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
             try data.write(to: URL(filePath: directory).appending(path: "\(name).png"))
@@ -212,7 +216,7 @@ final class ScreenTests: XCTestCase {
 
     /// Sheets and alerts are above anything drawn inside the app's own window.
     func testTheLockIsAWindowAboveEverything() async throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let scene = try await windowScene()
         let defaults = UserDefaults(suiteName: "screens-lock")!
         defaults.set(true, forKey: "biometricLockEnabled")
         let lock = BiometricService(authenticator: DenyingAuthenticator(), defaults: defaults)
@@ -224,12 +228,9 @@ final class ScreenTests: XCTestCase {
         XCTAssertGreaterThan(cover.windowLevel, .alert)
         XCTAssertTrue(cover.accessibilityViewIsModal)
         XCTAssertEqual(cover.bounds.size, scene.screen.bounds.size)
-        try await Task.sleep(for: .milliseconds(500))
-        let image = UIGraphicsImageRenderer(bounds: cover.bounds).image { _ in
-            cover.drawHierarchy(in: cover.bounds, afterScreenUpdates: true)
-        }
+        let data = await settledPicture(of: cover)
         if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
-            try image.pngData()?.write(to: URL(filePath: directory).appending(path: "locked.png"))
+            try data.write(to: URL(filePath: directory).appending(path: "locked.png"))
         }
 
         // Leave nothing over the other tests.
@@ -237,6 +238,41 @@ final class ScreenTests: XCTestCase {
         cover.isHidden = true
         withExtendedLifetime(windows) {}
     }
+}
+
+/// The test host's scene. On a simulator that has only just booted it can connect after
+/// the tests have started, or not at all until one is asked for.
+@MainActor
+private func windowScene() async throws -> UIWindowScene {
+    func first() -> UIWindowScene? { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first }
+    let connected = await eventually(timeout: .seconds(15)) { first() != nil }
+    if !connected {
+        UIApplication.shared.activateSceneSession(for: UISceneSessionActivationRequest(role: .windowApplication))
+        _ = await eventually(timeout: .seconds(30)) { first() != nil }
+    }
+    return try XCTUnwrap(first(), "the test host has no window scene")
+}
+
+/// Draws the window until three pictures in a row match, so that layout, `.task` loads
+/// and transitions are done. A spinner never stops, so after `timeout` the last one is it.
+@MainActor
+private func settledPicture(of window: UIWindow, timeout: Duration = .seconds(10)) async -> Data {
+    let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+    func draw() -> Data {
+        renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }.pngData() ?? Data()
+    }
+    var last = draw(), matches = 0
+    _ = await eventually(timeout: timeout) {
+        let next = draw()
+        matches = next == last ? matches + 1 : 0
+        last = next
+        return matches >= 2
+    }
+    return last
+}
+
+private struct WeakWindow {
+    weak var window: UIWindow?
 }
 
 private struct DenyingAuthenticator: DeviceAuthenticator {
