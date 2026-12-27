@@ -1621,8 +1621,8 @@
       "area": "build",
       "evidence": "deploy-ios.yml:110 escape_url sed 's|//|$()//|g' yields https:$()//host; xcconfig treats the rest as a comment so SUPABASE_URL becomes 'https:' and SupabaseService.swift:15 falls back to https://supabase.invalid. Sign-in and sync silently fail in every TestFlight/App Store build.",
       "priority": 84,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). deploy-ios.yml writes URLs as https:/$()/host; AppConfiguration.problems rejects host-less SUPABASE_URL / EDGE_FUNCTIONS_URL / SENTRY_DSN and validate() stops a Release build on any problem; the workflow asserts the Release build settings carry the real URLs. Tests: AppSecretsTests. Verified -showBuildSettings: old form gives 'https:', new form the full URL."
     },
     {
       "id": "BLD-004",
@@ -1639,8 +1639,8 @@
       "area": "build",
       "evidence": "deploy-ios.yml pins Xcode_16.2 on macos-15, installs one profile for com.pearsonmedia.lastlogged only (widget unsigned), ends archive/export with || true, never writes EDGE_FUNCTIONS_URL (account deletion then reports 'not available', guideline 5.1.1(v)).",
       "priority": 85,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). deploy-ios.yml rewritten: vars.RUNNER_MACOS (fallback macos-26) with Xcode 26, automatic signing with the App Store Connect API key for app and widget (codesign check step), no '|| true', EDGE_FUNCTIONS_URL written and required, upload=false dry-run input; DEPLOYMENT.md lists every secret/variable; actionlint + check-deployment-doc.py pass. Owner: add SUPABASE_URL, SUPABASE_ANON_KEY, REVENUECAT_IOS_API_KEY secrets, EDGE_FUNCTIONS_URL and RUNNER_MACOS variables, then run `gh workflow run deploy-ios.yml -f upload=false` before the first upload."
     },
     {
       "id": "IOS-024",
@@ -1655,8 +1655,8 @@
       "area": "ios",
       "evidence": "EdgeFunctions.swift:30 throws .notAvailable when EDGE_FUNCTIONS_URL is blank; AppSecrets.swift:74 only prints. App Review's deletion path fails.",
       "priority": 86,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). A missing EDGE_FUNCTIONS_URL is a configuration problem that stops a Release build (Debug prints it). AppSecretsTests."
     },
     {
       "id": "IOS-025",
@@ -1671,8 +1671,8 @@
       "area": "ios",
       "evidence": "AppSecrets.swift:55-70 fatalErrors in Release on an empty TELEMETRYDECK_APP_ID while both deploy workflows treat it as optional, so a missing secret ships a build that crashes on launch (guideline 2.1).",
       "priority": 87,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). TELEMETRYDECK_APP_ID is optional: blank means analytics off (AnalyticsService isConfigured), never a fatalError. UnconfiguredAnalyticsTests."
     },
     {
       "id": "IOS-026",
@@ -1686,8 +1686,8 @@
       "area": "ios",
       "evidence": "Info.plist declares remote-notification but nothing handles silent pushes; apns.ts:51 sends visible alerts. Guideline 2.5.4 question risk.",
       "priority": 88,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). UIBackgroundModes remote-notification removed from Info.plist; visible alert pushes unaffected."
     },
     {
       "id": "IOS-027",
@@ -1701,8 +1701,8 @@
       "area": "ios",
       "evidence": "Backup.swift:53-54 only remaps ids when the device has an owner; a file from another account then hits 42501 on every push (SyncPolicy.swift:123) and the user is stuck with 'N not sent'.",
       "priority": 89,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). Solved differently from the wording, on purpose: re-iding imports or never-synced rows would duplicate every tracker when someone restores their own backup before signing in. Instead SyncEngine re-ids a row the server refuses with 42501 (owned by another account) using importedId(old, owner:), moves its children (trackers, logs, mutes, snoozes) with it and resends once; refused tombstones are marked synced. BackupTests: import signed out, sign in as B, everything pushed, unsent and refused counts 0, re-import adds nothing."
     },
     {
       "id": "IOS-028",
@@ -1717,8 +1717,8 @@
       "area": "ios",
       "evidence": "SyncEngine.swift:290-296 and SupabaseService.swift:404 send refusals to analytics only; SyncStatusText.swift:13 shows 'N not sent' forever; signOut always returns .unsentChanges.",
       "priority": 90,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). SupabaseService.refusedCount: status reads 'N changes weren't accepted' with Try Again and Discard (Discard asks, then rereads the account); sign-out says what is waiting and what was refused. AccountTests."
     },
     {
       "id": "IOS-029",
@@ -1734,8 +1734,8 @@
       "area": "ios",
       "evidence": "WidgetDataProvider.swift:36-40 and TrackerEntity.swift:57-66 open the store with the migration plan while the app opens it in App.init; try? turns any failure into an empty widget (LastLoggedWidget.swift:49-50).",
       "priority": 91,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). LocalStore.openWithoutMigrating for the widget/intents (needsApp on a missing or old store, never migrates); one cached container per widget process; widget shows 'Open Last Logged' / 'Can't show trackers' instead of an empty list. SharedStoreTests (5 new, incl. concurrent open)."
     },
     {
       "id": "IOS-030",
@@ -1751,8 +1751,8 @@
       "area": "ios",
       "evidence": "HomeViewModel.swift:53 and peers use assumeIsolated; EdgeFunctions.swift:31 60s timeout can lose a completed deletion; CrashReportingService.swift:35-38 traces HTTP spans with auth_id query strings; SyncEngine.swift:248-258 does per-tracker fetches on the main actor.",
       "priority": 92,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). localDataChanges helper delivers on the main thread (receive(on:) for off-main posts); SyncFailure.accountGone ends the session after a lost deletion reply; Sentry network tracking/failed-request capture/network breadcrumbs off (keepPrivate, tested); refreshLastCompleted batched (200 trackers / 20k logs in 0.78 s, budget 2 s)."
     },
     {
       "id": "IOS-031",
@@ -1768,8 +1768,8 @@
       "area": "ios",
       "evidence": "LastLoggedWidget.swift:26-28,44-46 returns sample data in previews so free users add sizes that then say 'Premium widget'; WidgetPromptView.swift:41-44 uses iOS 18 wording on an iOS 17 target; button 40pt (line 300); LastLoggedLiveActivity.swift:66 ticks every second.",
       "priority": 93,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). Premium-only widget sizes show a Premium badge in the gallery for free users, description and how-to say which sizes need Premium with iOS 17 and 18+ wording, Log button 44pt, Live Activity shows 'Logged at <time>' with a labelled compact icon. Device check: gallery badge on a free account, Dynamic Island label with VoiceOver."
     },
     {
       "id": "IOS-032",
@@ -1785,8 +1785,8 @@
       "area": "ios",
       "evidence": "AuthView.swift:198-204,414-420,530-535 errors below the fold, not announced; 285-302 28pt image checkbox with Text+Text sentence; 228-252 no submit flow; 317,389,462,498 'Try again in \\(n)s'.",
       "priority": 94,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). Auth errors sit above the submit button, scroll into view and are announced; terms row is one checkbox Toggle (44pt, one localized string); email Return moves to the password, Return on the password puts the keyboard away (on iPhone it covered the terms checkbox); countdowns say 'seconds'. UI test testSignUpCanBeFilledInFromTheKeyboard passes on iPhone and iPad."
     },
     {
       "id": "IOS-033",
@@ -1802,8 +1802,8 @@
       "area": "ios",
       "evidence": "CategoryTemplates.swift:12-52 and TemplatePickerView.swift:11-16 match on English names; renaming 'Car Care' hides its templates and the picker can open blank.",
       "priority": 95,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). Templates keyed to stable seed ids, localized names, empty state in the picker; renaming a seeded category keeps its templates (CategoryTemplatesTests 16/16)."
     },
     {
       "id": "IOS-034",
@@ -1823,7 +1823,7 @@
       "evidence": "TrackerRowView.swift:43; AuthView.swift:54,124,360,434,473; SettingsView.swift:33,159,175-186,263,408; AddTrackerView/QuickLogSheet/CategoryFormView; OnboardingView.swift:35,111,165; RecoveryView.swift:19-57; SettingsView.swift:70-83; IntervalChart.swift:27.",
       "priority": 96,
       "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "notes": "From the App Store readiness audit 2026-12-26. Partial 2026-12-26: decorative icons hidden, headers marked, Done as confirmation action, Sign Out confirmation, edited forms can't be swiped away and Cancel asks first (DiscardGuard, UI test passes on iPhone and iPad), onboarding progress and Reduce Motion, 'device' not 'phone', 'another device' instead of Android/Google Play, localized DELETE word, late chart bars marked by more than colour. Still open: reaching the row's Log button with Voice Control / Full Keyboard Access. Splitting the row (children .contain) broke VoiceOver's single row element with its custom actions and every UI test that finds rows by name, so it was backed out; VoiceOver users log through the row's 'Log now' action. Needs a design that keeps one VoiceOver element (e.g. accessibilityInputLabels or a separate focusable control)."
     },
     {
       "id": "IOS-035",
@@ -1853,8 +1853,8 @@
       "area": "ios",
       "evidence": "store-listing/screenshots.md:3 says none exist in store sizes; the app targets iPhone and iPad (TARGETED_DEVICE_FAMILY 1,2), so both sets are required (guideline 2.3.3).",
       "priority": 98,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). StoreScreenshotTests (skips unless TEST_RUNNER_LL_SCREENSHOTS=1) captures 01-home, 02-logged, 03-detail, 04-templates, 05-onboarding, 06-home-dark; scripts/export-screenshots.sh exports them from the .xcresult into store-listing/screenshots/iphone-6.9 (1320x2868) and ipad-13 (2064x2752) and checks sizes; widget and lock-screen shots are listed as manual in store-listing/screenshots.md."
     },
     {
       "id": "WEB-021",
@@ -1870,8 +1870,8 @@
       "area": "website",
       "evidence": "deploy-website.yml:4-5,23 only run on main, which has no website; gh shows zero runs; privacy.astro:95-96 device-name example; delete-account.astro:69-71 vs delete-account.ts:33; app-store.md:20 License agreement URL; app-store.md:32 keywords.",
       "priority": 99,
-      "passes": false,
-      "notes": "From the App Store readiness audit 2026-12-26."
+      "passes": true,
+      "notes": "From the App Store readiness audit 2026-12-26. Done 2026-12-26 (App Store readiness audit, branch agent/appstore-audit). deploy-website.yml deploys from the default branch (ralph/mvp-v1); privacy page says no platform sends a personal device name; deletion page says the RevenueCat customer is deleted (production must set REVENUECAT_SECRET_API_KEY); License agreement = Apple's Standard EULA; keywords refreshed (96 chars). astro check, build and check:plans pass."
     }
   ],
   "previousStories": [
