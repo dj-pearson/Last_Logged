@@ -1,8 +1,31 @@
 # Screenshots
 
-None exist in store sizes yet. CI's UI tests save pictures of the iOS app at 1206 x 2622, which the 6.9 inch slot doesn't accept; the
-website uses some of them. Store shots have to come from a real build on each platform, because both stores require screenshots that show the app
-as it is. Sizes were checked against Apple's and Google's own pages in December 2026.
+The App Store set is made by a UI test from the debug build's demo data, so it always shows the app as it is:
+
+```sh
+xcrun simctl create "LL iPhone 6.9" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max
+xcrun simctl create "LL iPad" com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB
+scripts/export-screenshots.sh            # or: scripts/export-screenshots.sh iphone
+```
+
+The script builds, runs `StoreScreenshotTests` (in `LastLoggedUITests/ScreenshotTests.swift`) on each simulator in
+turn with the status bar at 9:41, exports the test's attachments from the `.xcresult` and checks every picture is
+1320 x 2868 (iPhone) or 2064 x 2752 (iPad). The test skips itself unless `TEST_RUNNER_LL_SCREENSHOTS=1` is set, which
+the script does, so CI's UI tests don't take them.
+
+| File in `screenshots/iphone-6.9/` and `screenshots/ipad-13/` | Screen |
+|---|---|
+| `01-home.png` | Home with Premium demo trackers, Oil Change overdue (on iPad, with Oil Change open beside the list) |
+| `02-logged.png` | Home straight after Log Now, with the Undo message |
+| `03-detail.png` | HVAC Filter's page: its note and seven logs |
+| `04-templates.png` | Add from Templates, two picked |
+| `05-onboarding.png` | The first run's starter list, two picked |
+| `06-home-dark.png` | Home in dark mode |
+
+The widget (shot 4 below) and the lock screen reminder (shot 6) need the Home Screen and a notification, which a UI test
+can't set up. Capture those by hand as described under *Capturing*, or leave them out. Captions are added outside the
+app. CI's other UI tests still save pictures at 1206 x 2622 for the website; those aren't store sizes. Sizes were
+checked against Apple's and Google's own pages in December 2026.
 
 ## Shots, in this order
 

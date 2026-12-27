@@ -7,15 +7,14 @@ final class ScreenshotTests: UITestCase {
     private var isDark = false
     private func launch(_ arguments: [String]) {
         app.terminate()
-        app.launchArguments = arguments + (isDark ? ["-demo-dark"] : [])
+        // Messages stay, so the Undo after a log is still there when the test looks.
+        app.launchArguments = arguments + ["-demo-toasts-stay"] + (isDark ? ["-demo-dark"] : [])
         app.launch()
     }
 
     private func save(_ name: String) throws {
-        // Let sheets and pushes settle.
-        Thread.sleep(forTimeInterval: 1.2)
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
-        let picture = XCUIScreen.main.screenshot()
+        let picture = settledScreenshot()
         let attachment = XCTAttachment(screenshot: picture)
         attachment.name = "\(device)-\(name)"
         attachment.lifetime = .keepAlways
@@ -23,11 +22,6 @@ final class ScreenshotTests: UITestCase {
         if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
             try picture.pngRepresentation.write(to: URL(filePath: directory).appending(path: "app-\(device)-\(name).png"))
         }
-    }
-
-    private func tap(_ element: XCUIElement) {
-        XCTAssertTrue(element.firstMatch.waitForExistence(timeout: 30), "\(element) isn't there")
-        element.firstMatch.tap()
     }
 
     private func row(_ name: String) -> XCUIElement {
@@ -99,5 +93,85 @@ final class ScreenshotTests: UITestCase {
         tap(row("Oil Change"))
         XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
         try save("detail-xxxl")
+    }
+}
+
+/// The App Store's screenshots, in the order store-listing/screenshots.md gives them. Run
+/// by scripts/export-screenshots.sh on a 6.9 inch iPhone and a 13 inch iPad, and skipped
+/// everywhere else: set TEST_RUNNER_LL_SCREENSHOTS=1 to take them.
+@MainActor
+final class StoreScreenshotTests: UITestCase {
+    private var count = 0
+
+    override func setUp() async throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["LL_SCREENSHOTS"] == "1",
+            "Store screenshots are taken by scripts/export-screenshots.sh"
+        )
+        try await super.setUp()
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    func testStoreScreenshots() throws {
+        // Messages stay, so the one after a log is still there for its picture.
+        let trackers = ["-demo", "trackers", "-demo-premium", "-demo-toasts-stay"]
+
+        launch(trackers)
+        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 60), app.debugDescription)
+        // An iPad has room for a tracker beside the list, which is emptier without one.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            tap(row("Oil Change"))
+            XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
+        }
+        shoot("home")
+
+        row("Haircut").press(forDuration: 1.2)
+        tap(app.buttons["Log Now"])
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 10))
+        shoot("logged")
+
+        launch(trackers)
+        tap(row("HVAC Filter"))
+        XCTAssertTrue(app.buttons["Log Now"].waitForExistence(timeout: 10))
+        shoot("detail")
+
+        launch(trackers)
+        tap(app.buttons["Add Tracker"])
+        tap(app.buttons["Add from Templates"])
+        for name in ["Gutter Cleaning", "Water Heater Flush"] { tap(button(startingWith: name)) }
+        shoot("templates")
+
+        launch(["-demo", "empty"])
+        tap(app.buttons["Get Started"])
+        for name in ["HVAC Filter", "Gutter Cleaning"] { tap(button(startingWith: name)) }
+        shoot("onboarding")
+
+        launch(trackers + ["-demo-dark"])
+        XCTAssertTrue(row("HVAC Filter").waitForExistence(timeout: 60))
+        shoot("home-dark")
+    }
+
+    private func launch(_ arguments: [String]) {
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+    }
+
+    private func row(_ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "tracker-row")
+            .matching(NSPredicate(format: "label == %@", name)).firstMatch
+    }
+
+    private func button(startingWith name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    /// Named "01-home" and so on; the script files them by that name.
+    private func shoot(_ screen: String) {
+        count += 1
+        let attachment = XCTAttachment(screenshot: settledScreenshot())
+        attachment.name = String(format: "%02d-%@", count, screen)
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

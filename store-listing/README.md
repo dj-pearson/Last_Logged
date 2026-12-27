@@ -10,6 +10,7 @@ What goes into App Store Connect and Play Console, kept here so it's reviewed li
 | [app-privacy.md](app-privacy.md) | App Privacy and Data safety answers |
 | [age-rating.md](age-rating.md) | Age rating answers |
 | [screenshots.md](screenshots.md) | What to capture, and in which sizes |
+| `screenshots/` | App Store screenshots, made by `scripts/export-screenshots.sh` |
 | [whats-new.md](whats-new.md) | Release notes |
 | `graphics/` | Play icon and feature graphic, made by `scripts/make-store-graphics.mjs` |
 
@@ -37,7 +38,7 @@ List prices: $3.99 a month, $24.99 a year, $59.99 once.
 
 Only the owner can do these:
 
-- [ ] Screenshots from real builds, in the sizes in [screenshots.md](screenshots.md)
+- [ ] Upload the iOS screenshots in `screenshots/` after regenerating them from the release build's code; take the Play ones as [screenshots.md](screenshots.md) says
 - [ ] A review account, its password kept in the password manager and typed into the consoles
 - [ ] Legal review of the privacy policy and terms, then of the answers in [app-privacy.md](app-privacy.md)
 - [ ] Paid apps agreements, tax and bank details in both consoles
