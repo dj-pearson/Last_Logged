@@ -94,6 +94,6 @@ EOF
             failed=1
         fi
     done
-    echo "$(ls "$out" | wc -l | tr -d ' ') screenshots in $out"
+    echo "$(find "$out" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ') screenshots in $out"
 done
 exit $failed
