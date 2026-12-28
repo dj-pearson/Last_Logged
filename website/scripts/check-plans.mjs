@@ -42,7 +42,7 @@ const published = new Set(categories.flatMap((c) => c.templates.map((t) => `${t.
 const apps = {
   iOS: templates(
     read('../../LastLogged/Utilities/CategoryTemplates.swift'),
-    /TemplateItem\(name: "(.*?)",.*?reminderIntervalDays: (\d+)\)/g
+    /item\("[^"]+", String\(localized: "(.*?)", comment: "[^"]*"\), "[^"]*", (\d+)\)/g
   ),
   Android: templates(
     read('../../android/app/src/main/java/com/pearsonmedia/lastlogged/util/CategoryTemplates.kt'),
