@@ -5,12 +5,16 @@ on:
     paths:
       - 'supabase/**'
       - 'edge-functions/**'
+      - 'scripts/apply-migrations.sh'
+      - 'scripts/schema-fingerprint.sql'
       - '.github/workflows/backend-ci.yml'
   push:
     branches: [main, develop]
     paths:
       - 'supabase/**'
       - 'edge-functions/**'
+      - 'scripts/apply-migrations.sh'
+      - 'scripts/schema-fingerprint.sql'
       - '.github/workflows/backend-ci.yml'
   workflow_dispatch:
 
@@ -51,7 +55,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Apply all migrations and run the SQL tests
+      # What Supabase has before any migration: the API roles, auth.users and
+      # auth.uid(). Then connect as `postgres`, as a deploy does.
+      - name: Create an empty database with the Supabase stand-ins
+        run: |
+          supabase/tests/setup/create-db.sh lastlogged_fresh
+          psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "ALTER ROLE postgres PASSWORD 'ci-only'"
+      - name: Apply all migrations with the runner
+        env:
+          DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/lastlogged_fresh
+        run: scripts/apply-migrations.sh
+      - name: Run it again; nothing may be pending
+        env:
+          DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/lastlogged_fresh
+        run: |
+          out="$(scripts/apply-migrations.sh)"
+          echo "$out"
+          [[ "$out" == "Applied 0 migrations"* ]] || { echo "::error::The second run applied something"; exit 1; }
+      - name: Re-run every migration and compare the schema before and after
+        env:
+          DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/lastlogged_fresh
+        run: |
+          scripts/apply-migrations.sh --verify-idempotent
+          scripts/apply-migrations.sh --status
+      - name: Upgrade from the older migrations, then run the SQL tests
         run: supabase/tests/run.sh
 
   edge-functions:

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Applies every migration to a throwaway database and runs the SQL tests.
+# Applies every migration to a throwaway database with scripts/apply-migrations.sh,
+# the way a deploy does, and runs the SQL tests.
 #
 #   supabase/tests/run.sh                 starts a temporary Postgres 16
 #   PGHOST=... PGUSER=... PGPASSWORD=... supabase/tests/run.sh
@@ -18,6 +19,7 @@ UPGRADE_FROM="20261222000001"
 export PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning"
 TMP=""
 SERVER_USER=""
+OLDER="$(mktemp -d)"
 
 as_server_user() {
   if [ -n "$SERVER_USER" ]; then runuser -u "$SERVER_USER" -- "$@"; else "$@"; fi
@@ -25,6 +27,7 @@ as_server_user() {
 
 cleanup() {
   local status=$?
+  rm -rf "$OLDER"
   if [ -n "$TMP" ]; then
     as_server_user "$BIN/pg_ctl" -D "$TMP/data" -m immediate -w stop >/dev/null 2>&1 || true
     rm -rf "$TMP"
@@ -60,30 +63,45 @@ fi
 
 run() { psql -X -q -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
 
-apply() { # apply <file>, as the non-superuser that owns the schema on Supabase
-  run -1 -c "SET ROLE postgres" -f "$1" >/dev/null \
-    || { echo "FAILED migration: $(basename "$1")" >&2; exit 1; }
+# As the non-superuser that owns the schema on Supabase.
+migrate() {
+  PGDATABASE="$DB" PGOPTIONS="${PGOPTIONS} -c role=postgres" "$HERE/../../scripts/apply-migrations.sh" "$@"
 }
 
-psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "CREATE DATABASE $DB"
-run -f "$HERE/setup/supabase_stub.sql"
-psql -X -q -v ON_ERROR_STOP=1 -d postgres \
-  -c "ALTER DATABASE $DB SET search_path = \"\$user\", public, extensions"
+# Prints the last line of a command's output, or all of it when it fails.
+summary() {
+  local out
+  out="$("$@" 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }
+  printf '%s\n' "$out" | tail -1
+}
 
-NEW=()
+"$HERE/setup/create-db.sh" "$DB"
+
+# An upgrade: the older migrations, rows as they could be under the old rules,
+# then the rest. The runner has to apply only the new files.
 for file in "$MIGRATIONS"/*.sql; do
   version="$(basename "$file" | cut -d_ -f1)"
-  if [[ "$version" < "$UPGRADE_FROM" ]]; then
-    apply "$file"
-  else
-    NEW+=("$file")
-  fi
+  if [[ "$version" < "$UPGRADE_FROM" ]]; then cp "$file" "$OLDER/"; fi
 done
+MIGRATIONS_DIR="$OLDER" migrate >/dev/null
 run -f "$HERE/fixtures/legacy.sql"
-for file in "${NEW[@]}"; do apply "$file"; done
-# Each of these claims to be safe to run again. Hold them to it.
-for file in "${NEW[@]}"; do apply "$file"; done
-echo "Migrations applied: $(ls "$MIGRATIONS"/*.sql | wc -l | tr -d ' ')"
+summary migrate
+
+# A second run finds nothing to do.
+again="$(migrate)"
+if [[ "$again" != "Applied 0 migrations"* ]]; then
+  echo "A second run was not a no-op:" >&2
+  echo "$again" >&2
+  exit 1
+fi
+
+# Every file claims to be safe to run again. Hold them to it: once for real,
+# committed, then each in a rolled-back transaction compared before and after.
+for file in "$MIGRATIONS"/*.sql; do
+  run -1 -c "SET ROLE postgres" -f "$file" >/dev/null \
+    || { echo "FAILED to re-run: $(basename "$file")" >&2; exit 1; }
+done
+summary migrate --verify-idempotent
 
 run -f "$HERE/setup/helpers.sql"
 

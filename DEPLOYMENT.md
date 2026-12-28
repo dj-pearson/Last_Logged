@@ -12,7 +12,7 @@ Values marked **owner** aren't in this repository. Record where each one is kept
 
 | Piece | Runs on | Released by |
 |---|---|---|
-| Database and auth | Self-hosted Supabase | `supabase db push`, by hand, before the edge service |
+| Database and auth | Self-hosted Supabase | `scripts/migrate-push.sh`, by hand, before the edge service |
 | Edge service (`edge-functions/`) | Coolify, one container | `deploy-edge-functions.yml` on a push to `main` |
 | Website (`website/`) | Cloudflare Pages, project `lastlogged-website` | `deploy-website.yml` on a push to the default branch (`ralph/mvp-v1`) |
 | Android app (`android/`) | Google Play | `deploy-android.yml` on a `vX.Y.Z` tag |
@@ -29,9 +29,30 @@ goes with them is deployed: its jobs call functions the migrations create, and a
 migrate from the branch, then merge.
 
 ```bash
-supabase db push --db-url "$DATABASE_URL" --dry-run   # lists what would run
-supabase db push --db-url "$DATABASE_URL"
+scripts/migrate-push.sh "$DATABASE_URL"        # or a file with a DATABASE_URL= line, or no argument and DATABASE_URL set
 ```
+
+It prints the database it reached, lists what is pending (a dry run), applies only that, and runs the two access checks below.
+`DATABASE_URL` connects as `postgres`, the role that owns the schema, never as `supabase_admin`. It is an **owner** value, kept with the
+database host in the [owner's sheet](#owners-sheet). No workflow migrates, so it is not a GitHub secret.
+
+**The ledger.** `public.schema_migrations` has a row per applied file: `filename`, `checksum` (SHA-256 of the file), `applied_at`,
+`applied_by`. It has row level security and no grants for `anon` or `authenticated`, so the API can't read it. The runner underneath,
+`scripts/apply-migrations.sh`, reads it:
+
+| Command | Does |
+|---|---|
+| `scripts/apply-migrations.sh` | Applies what the ledger doesn't have. Each file and its ledger row commit together; the first failure stops the run |
+| `--dry-run` | Lists what is pending and changes nothing |
+| `--status` | Every file: applied (when, by whom), pending, or changed since it was applied |
+| `--baseline` | Records every pending file as applied without running it, for a database built before the ledger existed |
+| `--verify-idempotent` | Re-runs every applied file in a rolled-back transaction and fails if one errors or changes the schema or data. Takes the migrations' locks: scratch databases and CI only |
+
+It connects with `DATABASE_URL` or the `PG*` variables and holds an advisory lock, so two runs can't interleave. It refuses to run when
+an applied file has changed: don't edit an applied migration, add a new one. Every migration has to be safe to run twice (`IF NOT EXISTS`,
+`CREATE OR REPLACE`, `DROP ... IF EXISTS` before `CREATE`, guarded constraints and data repairs); backend CI re-runs each one and
+compares the schema before and after. The database needs Supabase's `auth` schema first (`auth.users`, `auth.uid()`); CI stands it in
+with `supabase/tests/setup/supabase_stub.sql`.
 
 Then check that nothing is open that shouldn't be. Both queries must return no rows:
 
@@ -426,11 +447,13 @@ tables without row level security, prints how long it took, and drops the databa
 1. Stop writes: stop the edge service and the Supabase API gateway. The apps keep working offline and sync later.
 2. Dump the damaged database as well. It may hold rows the backup doesn't.
 3. Bring up an **empty** Supabase stack at the same version, with the same `JWT_SECRET`, so existing sessions stay valid.
-4. Check out the commit that was live when the backup was made and run `supabase db push`. That rebuilds the schema, the
-   policies and the sign-up trigger from the migrations.
-5. Load the rows as `supabase_admin`. Triggers have to stay off, or the sign-up trigger creates every profile a second time:
+4. Check out the commit that was live when the backup was made and run `scripts/migrate-push.sh`. That rebuilds the schema,
+   the policies and the sign-up trigger from the migrations.
+5. Load the rows as `supabase_admin`. Triggers have to stay off, or the sign-up trigger creates every profile a second time. The
+   backup has its own copy of the migration ledger, so empty the one step 4 wrote:
 
    ```bash
+   psql "$DATABASE_URL" -c 'TRUNCATE public.schema_migrations'
    pg_restore --dbname="$DATABASE_URL" --data-only --disable-triggers --single-transaction \
      --schema=auth --table=users --table=identities lastlogged-<timestamp>.dump
    pg_restore --dbname="$DATABASE_URL" --data-only --disable-triggers --single-transaction \
@@ -438,7 +461,7 @@ tables without row level security, prints how long it took, and drops the databa
    ```
 
 6. Compare the row counts: `psql "$DATABASE_URL" -XqAt -f scripts/db-row-counts.sql` against the backup's `.counts` file.
-7. Return to `main` and run `supabase db push` for anything newer than the backup.
+7. Return to `main` and run `scripts/migrate-push.sh` for anything newer than the backup.
 8. Start the services, run the checks in section 2, and [replay](#replay-webhooks) the webhooks sent since the backup.
 
 Phones push only what changed locally, so rows synced after the backup and lost with the server don't come back by themselves.
@@ -496,6 +519,7 @@ Kept outside this public repository, in the company password manager. It needs:
 
 - On-call person and backup, with phone numbers
 - Coolify URL, database host and its provider and region, edge service URL
+- `DATABASE_URL` for migrations, as `postgres`
 - Where backups go, who holds the decryption key, date and duration of the last restore drill
 - Owner of each account: Apple Developer, Google Play, RevenueCat, Cloudflare, Firebase, Google Cloud, Sentry, TelemetryDeck,
   mail provider, domain registrar
