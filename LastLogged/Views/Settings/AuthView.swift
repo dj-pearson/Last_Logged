@@ -283,7 +283,7 @@ struct AuthView: View {
             }
 
             SecureField("Password", text: Bindable(viewModel).password)
-                .textContentType(viewModel.isSignUp ? .newPassword : .password)
+                .textContentType(passwordContentType(isSignUp: viewModel.isSignUp))
                 .textFieldStyle(.roundedBorder)
                 .focused($focus, equals: .password)
                 .submitLabel(viewModel.isSignUp ? .join : .go)
@@ -373,6 +373,17 @@ struct AuthView: View {
                 .accessibilityHint("Send a password reset link to your email")
             }
         }
+    }
+
+    /// A new password gets the system's strong password offer, except in the UI
+    /// tests: on the simulator that sheet takes the keyboard's place, so the
+    /// characters typed after the first one go nowhere.
+    private func passwordContentType(isSignUp: Bool) -> UITextContentType? {
+        guard isSignUp else { return .password }
+        #if DEBUG
+        if DemoMode.current != nil { return nil }
+        #endif
+        return .newPassword
     }
 
     private func submit(_ viewModel: AuthViewModel) {
