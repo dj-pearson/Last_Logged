@@ -32,10 +32,13 @@ jobs:
       - name: Lint shell scripts
         run: shellcheck scripts/*.sh
 
+      # Runs after a lint failure too, or the checks below fall back to the
+      # system Python without these packages.
       - name: Set up Python packages
+        if: success() || failure()
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.3 pillow==12.0.0
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.3
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
       # Each check runs even if an earlier one failed, so one push shows

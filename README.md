@@ -91,7 +91,7 @@ npm run check && npm run build && npm run check:browser
 **Repository checks.** What `repo-checks.yml` runs on every pull request:
 
 ```bash
-pip install pyyaml pillow
+pip install pyyaml
 scripts/check-workflows.py
 scripts/check-deployment-doc.py
 scripts/check-store-listing.py
