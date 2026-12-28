@@ -11,10 +11,9 @@ PrivacyInfo.xcprivacy, and the size and format of the graphics.
 """
 import plistlib
 import re
+import struct
 import sys
 from pathlib import Path
-
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 LISTING = ROOT / "store-listing"
@@ -155,6 +154,20 @@ if manifest["NSPrivacyTracking"] or manifest.get("NSPrivacyTrackingDomains"):
     fail("PrivacyInfo.xcprivacy declares tracking; app-privacy.md says there is none")
 
 # --- Graphics.
+# Pillow's names for 8-bit PNG colour types 2 and 6, the two the stores take here.
+PNG_MODES = {(8, 2): "RGB", (8, 6): "RGBA"}
+
+
+def png_header(path: Path) -> "tuple[tuple[int, int], str] | None":
+    """Size and mode from the IHDR chunk, or None if the file isn't a PNG."""
+    with path.open("rb") as f:
+        head = f.read(26)
+    if len(head) < 26 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    width, height, depth, colour = struct.unpack(">IIBB", head[16:26])
+    return (width, height), PNG_MODES.get((depth, colour), f"{depth}-bit type {colour}")
+
+
 for file, size, mode, limit in (
     ("play-icon-512.png", (512, 512), "RGBA", 1024 * 1024),
     ("play-feature-graphic.png", (1024, 500), "RGB", 15 * 1024 * 1024),
@@ -163,8 +176,7 @@ for file, size, mode, limit in (
     if not path.exists():
         fail(f"graphics/{file} is missing")
         continue
-    with Image.open(path) as image:
-        if (image.size, image.mode, image.format) != (size, mode, "PNG") or path.stat().st_size > limit:
+    if png_header(path) != (size, mode) or path.stat().st_size > limit:
             fail(f"graphics/{file} must be a {size[0]}x{size[1]} {mode} PNG of at most {limit} bytes")
 
 for problem in problems:
