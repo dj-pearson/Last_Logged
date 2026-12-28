@@ -1,5 +1,7 @@
 -- Server-side auth rate limiting table
 -- Tracks auth attempts per IP to prevent brute force even if client is bypassed
+--
+-- Safe to run more than once.
 
 CREATE TABLE IF NOT EXISTS auth_rate_limits (
     ip_address TEXT NOT NULL,

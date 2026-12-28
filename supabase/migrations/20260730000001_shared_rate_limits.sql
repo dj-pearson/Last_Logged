@@ -7,6 +7,8 @@
 --
 -- Mirrors the existing `auth_rate_limits` pattern: service-role access only,
 -- no RLS policies, pruned on a schedule.
+--
+-- Safe to run more than once.
 
 CREATE TABLE IF NOT EXISTS rate_limits (
     -- "<keyPrefix>:<client ip>"

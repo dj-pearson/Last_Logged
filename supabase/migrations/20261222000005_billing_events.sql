@@ -67,7 +67,12 @@ AS $$
 $$;
 
 -- First id in the list that is one of our auth users.
-CREATE OR REPLACE FUNCTION public.billing_find_user(p_app_user_ids TEXT[])
+-- 20261222000009_billing_replay replaces this. Created only when missing, so
+-- running this file again cannot put the older version back.
+DO $guard$
+BEGIN
+IF to_regprocedure('public.billing_find_user(text[])') IS NULL THEN
+CREATE FUNCTION public.billing_find_user(p_app_user_ids TEXT[])
 RETURNS UUID
 LANGUAGE sql
 STABLE
@@ -79,6 +84,9 @@ AS $$
     ORDER BY a.position
     LIMIT 1;
 $$;
+END IF;
+END;
+$guard$;
 
 CREATE OR REPLACE FUNCTION public.billing_refresh_tier(
     p_user_id UUID, p_event_id TEXT, p_event_type TEXT, p_event_at TIMESTAMPTZ
@@ -164,7 +172,12 @@ $$;
 --   purchase_key, is_lifetime, expires_at    grant and revoke only
 --
 -- Returns {"outcome": applied|stale|unknown_user|duplicate, "tier": ..., "replayed": n}
-CREATE OR REPLACE FUNCTION public.apply_billing_event(p_request JSONB)
+-- 20261222000009_billing_replay replaces this. Created only when missing, so
+-- running this file again cannot put the older version back.
+DO $guard$
+BEGIN
+IF to_regprocedure('public.apply_billing_event(jsonb)') IS NULL THEN
+CREATE FUNCTION public.apply_billing_event(p_request JSONB)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -285,10 +298,18 @@ BEGIN
         'outcome', v_outcome, 'tier', v_tier, 'replayed', v_replayed);
 END;
 $$;
+END IF;
+END;
+$guard$;
 
 -- For support: applies every stored event that now matches an account.
 -- Run as the service role: SELECT public.replay_unmatched_billing_events();
-CREATE OR REPLACE FUNCTION public.replay_unmatched_billing_events()
+-- 20261222000009_billing_replay replaces this. Created only when missing, so
+-- running this file again cannot put the older version back.
+DO $guard$
+BEGIN
+IF to_regprocedure('public.replay_unmatched_billing_events()') IS NULL THEN
+CREATE FUNCTION public.replay_unmatched_billing_events()
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -309,6 +330,9 @@ BEGIN
     RETURN v_count;
 END;
 $$;
+END IF;
+END;
+$guard$;
 
 -- Tiers stored before this migration stay as they are until the customer's next
 -- event. They were written by the apps, not by RevenueCat (every webhook was

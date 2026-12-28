@@ -1,5 +1,7 @@
 -- Add agreed_to_terms_at column to users table
 -- Records when the user agreed to Terms of Service and Privacy Policy
+--
+-- Safe to run more than once.
 
 ALTER TABLE users
 ADD COLUMN IF NOT EXISTS agreed_to_terms_at TIMESTAMPTZ;

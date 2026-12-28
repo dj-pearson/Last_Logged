@@ -42,9 +42,16 @@ GRANT ALL ON public.digest_deliveries TO service_role;
 -- for a dead token and for a sandbox token sent to production, so the token may
 -- be deleted only when it is known to have worked on the host that refuses it.
 ALTER TABLE public.user_devices ADD COLUMN IF NOT EXISTS apns_environment TEXT;
-ALTER TABLE public.user_devices DROP CONSTRAINT IF EXISTS user_devices_apns_environment_known;
-ALTER TABLE public.user_devices ADD CONSTRAINT user_devices_apns_environment_known
-    CHECK (apns_environment IN ('production', 'sandbox'));
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'public.user_devices'::regclass
+                     AND conname = 'user_devices_apns_environment_known') THEN
+        ALTER TABLE public.user_devices ADD CONSTRAINT user_devices_apns_environment_known
+            CHECK (apns_environment IN ('production', 'sandbox'));
+    END IF;
+END;
+$$;
 
 -- Claims up to p_limit users and returns what to send them. Call it until it
 -- returns nothing. The claim is written before anything is sent: after a crash

@@ -1,6 +1,10 @@
 -- Last Logged MVP - Initial Supabase Schema
 -- Migration: 20260324000001_initial_schema
 -- Self-contained migration for Supabase PostgreSQL
+--
+-- Safe to run more than once, before or after the later migrations. Where a
+-- later migration replaces something, this file creates the final version (or,
+-- if a later one drops it, nothing), so running it again cannot undo them.
 
 -- =============================================================================
 -- EXTENSIONS
@@ -10,8 +14,18 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- =============================================================================
 -- TYPES
 -- =============================================================================
-CREATE TYPE sync_status AS ENUM ('synced', 'pending', 'conflict');
-CREATE TYPE subscription_tier AS ENUM ('free', 'premium', 'lifetime');
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_type
+                   WHERE typname = 'sync_status' AND typnamespace = 'public'::regnamespace) THEN
+        CREATE TYPE public.sync_status AS ENUM ('synced', 'pending', 'conflict');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_type
+                   WHERE typname = 'subscription_tier' AND typnamespace = 'public'::regnamespace) THEN
+        CREATE TYPE public.subscription_tier AS ENUM ('free', 'premium', 'lifetime');
+    END IF;
+END;
+$$;
 
 -- =============================================================================
 -- TABLES
@@ -87,26 +101,24 @@ CREATE INDEX IF NOT EXISTS idx_tracker_categories_user
 -- =============================================================================
 -- UPDATED_AT TRIGGER FUNCTION
 -- =============================================================================
+-- search_path as 20261222000002_access_hardening sets it.
 CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+SET search_path = ''
+AS $$
 BEGIN
     NEW.updated_at = now();
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
--- Apply updated_at trigger to tables with updated_at column
+DROP TRIGGER IF EXISTS set_updated_at_users ON users;
 CREATE TRIGGER set_updated_at_users
     BEFORE UPDATE ON users
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
-CREATE TRIGGER set_updated_at_tracker_categories
-    BEFORE UPDATE ON tracker_categories
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE TRIGGER set_updated_at_tracker_items
-    BEFORE UPDATE ON tracker_items
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+-- tracker_categories and tracker_items get their updated_at from sync_stamp
+-- (20261222000003_sync), which replaced the triggers that used to be here.
 
 -- =============================================================================
 -- ROW LEVEL SECURITY
@@ -118,64 +130,80 @@ ALTER TABLE tracker_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tracker_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE completion_logs ENABLE ROW LEVEL SECURITY;
 
+-- The policies below are the ones 20261222000001_profiles and
+-- 20261222000002_access_hardening settled on. Clients never insert or delete
+-- a profile, and never hard-delete synced rows (deletions are tombstones).
+
 -- Users: users can only access their own row
+DROP POLICY IF EXISTS users_select_own ON users;
 CREATE POLICY users_select_own ON users
-    FOR SELECT USING (auth_id = auth.uid());
+    FOR SELECT TO authenticated
+    USING (auth_id = (SELECT auth.uid()));
 
-CREATE POLICY users_insert_own ON users
-    FOR INSERT WITH CHECK (auth_id = auth.uid());
-
+DROP POLICY IF EXISTS users_update_own ON users;
 CREATE POLICY users_update_own ON users
-    FOR UPDATE USING (auth_id = auth.uid())
-    WITH CHECK (auth_id = auth.uid());
+    FOR UPDATE TO authenticated
+    USING (auth_id = (SELECT auth.uid()))
+    WITH CHECK (auth_id = (SELECT auth.uid()));
 
-CREATE POLICY users_delete_own ON users
-    FOR DELETE USING (auth_id = auth.uid());
-
--- Helper function to get the user's internal ID from auth.uid()
-CREATE OR REPLACE FUNCTION get_user_id()
-RETURNS UUID AS $$
-    SELECT id FROM users WHERE auth_id = auth.uid() LIMIT 1;
-$$ LANGUAGE sql SECURITY DEFINER STABLE;
+-- The caller's profile id, as 20261222000002_access_hardening defines it.
+CREATE OR REPLACE FUNCTION public.get_user_id()
+RETURNS UUID
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT id FROM public.users WHERE auth_id = (SELECT auth.uid());
+$$;
 
 -- Tracker categories: users can only access their own categories
+DROP POLICY IF EXISTS tracker_categories_select_own ON tracker_categories;
 CREATE POLICY tracker_categories_select_own ON tracker_categories
-    FOR SELECT USING (user_id = get_user_id());
+    FOR SELECT TO authenticated
+    USING (user_id = (SELECT public.get_user_id()));
 
+DROP POLICY IF EXISTS tracker_categories_insert_own ON tracker_categories;
 CREATE POLICY tracker_categories_insert_own ON tracker_categories
-    FOR INSERT WITH CHECK (user_id = get_user_id());
+    FOR INSERT TO authenticated
+    WITH CHECK (user_id = (SELECT public.get_user_id()));
 
+DROP POLICY IF EXISTS tracker_categories_update_own ON tracker_categories;
 CREATE POLICY tracker_categories_update_own ON tracker_categories
-    FOR UPDATE USING (user_id = get_user_id())
-    WITH CHECK (user_id = get_user_id());
-
-CREATE POLICY tracker_categories_delete_own ON tracker_categories
-    FOR DELETE USING (user_id = get_user_id());
+    FOR UPDATE TO authenticated
+    USING (user_id = (SELECT public.get_user_id()))
+    WITH CHECK (user_id = (SELECT public.get_user_id()));
 
 -- Tracker items: users can only access their own items
+DROP POLICY IF EXISTS tracker_items_select_own ON tracker_items;
 CREATE POLICY tracker_items_select_own ON tracker_items
-    FOR SELECT USING (user_id = get_user_id());
+    FOR SELECT TO authenticated
+    USING (user_id = (SELECT public.get_user_id()));
 
+DROP POLICY IF EXISTS tracker_items_insert_own ON tracker_items;
 CREATE POLICY tracker_items_insert_own ON tracker_items
-    FOR INSERT WITH CHECK (user_id = get_user_id());
+    FOR INSERT TO authenticated
+    WITH CHECK (user_id = (SELECT public.get_user_id()));
 
+DROP POLICY IF EXISTS tracker_items_update_own ON tracker_items;
 CREATE POLICY tracker_items_update_own ON tracker_items
-    FOR UPDATE USING (user_id = get_user_id())
-    WITH CHECK (user_id = get_user_id());
-
-CREATE POLICY tracker_items_delete_own ON tracker_items
-    FOR DELETE USING (user_id = get_user_id());
+    FOR UPDATE TO authenticated
+    USING (user_id = (SELECT public.get_user_id()))
+    WITH CHECK (user_id = (SELECT public.get_user_id()));
 
 -- Completion logs: users can only access their own logs
+DROP POLICY IF EXISTS completion_logs_select_own ON completion_logs;
 CREATE POLICY completion_logs_select_own ON completion_logs
-    FOR SELECT USING (user_id = get_user_id());
+    FOR SELECT TO authenticated
+    USING (user_id = (SELECT public.get_user_id()));
 
+DROP POLICY IF EXISTS completion_logs_insert_own ON completion_logs;
 CREATE POLICY completion_logs_insert_own ON completion_logs
-    FOR INSERT WITH CHECK (user_id = get_user_id());
+    FOR INSERT TO authenticated
+    WITH CHECK (user_id = (SELECT public.get_user_id()));
 
+DROP POLICY IF EXISTS completion_logs_update_own ON completion_logs;
 CREATE POLICY completion_logs_update_own ON completion_logs
-    FOR UPDATE USING (user_id = get_user_id())
-    WITH CHECK (user_id = get_user_id());
-
-CREATE POLICY completion_logs_delete_own ON completion_logs
-    FOR DELETE USING (user_id = get_user_id());
+    FOR UPDATE TO authenticated
+    USING (user_id = (SELECT public.get_user_id()))
+    WITH CHECK (user_id = (SELECT public.get_user_id()));

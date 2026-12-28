@@ -126,27 +126,43 @@ DELETE FROM public.completion_logs l
 USING public.tracker_items i
 WHERE i.id = l.tracker_item_id AND i.user_id <> l.user_id;
 
-ALTER TABLE public.completion_logs DROP CONSTRAINT IF EXISTS completion_logs_own_tracker_fkey;
-ALTER TABLE public.tracker_items DROP CONSTRAINT IF EXISTS tracker_items_own_category_fkey;
-ALTER TABLE public.tracker_items DROP CONSTRAINT IF EXISTS tracker_items_user_id_id_key;
-ALTER TABLE public.tracker_categories DROP CONSTRAINT IF EXISTS tracker_categories_user_id_id_key;
+-- Each added only when missing, so a re-run neither rebuilds nor rescans them.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'public.tracker_categories'::regclass
+                     AND conname = 'tracker_categories_user_id_id_key') THEN
+        ALTER TABLE public.tracker_categories
+            ADD CONSTRAINT tracker_categories_user_id_id_key UNIQUE (user_id, id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'public.tracker_items'::regclass
+                     AND conname = 'tracker_items_user_id_id_key') THEN
+        ALTER TABLE public.tracker_items
+            ADD CONSTRAINT tracker_items_user_id_id_key UNIQUE (user_id, id);
+    END IF;
 
-ALTER TABLE public.tracker_categories
-    ADD CONSTRAINT tracker_categories_user_id_id_key UNIQUE (user_id, id);
-ALTER TABLE public.tracker_items
-    ADD CONSTRAINT tracker_items_user_id_id_key UNIQUE (user_id, id);
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'public.tracker_items'::regclass
+                     AND conname = 'tracker_items_own_category_fkey') THEN
+        ALTER TABLE public.tracker_items
+            ADD CONSTRAINT tracker_items_own_category_fkey
+            FOREIGN KEY (user_id, category_id)
+            REFERENCES public.tracker_categories (user_id, id) ON DELETE CASCADE NOT VALID;
+        ALTER TABLE public.tracker_items VALIDATE CONSTRAINT tracker_items_own_category_fkey;
+    END IF;
 
-ALTER TABLE public.tracker_items
-    ADD CONSTRAINT tracker_items_own_category_fkey
-    FOREIGN KEY (user_id, category_id)
-    REFERENCES public.tracker_categories (user_id, id) ON DELETE CASCADE NOT VALID;
-ALTER TABLE public.tracker_items VALIDATE CONSTRAINT tracker_items_own_category_fkey;
-
-ALTER TABLE public.completion_logs
-    ADD CONSTRAINT completion_logs_own_tracker_fkey
-    FOREIGN KEY (user_id, tracker_item_id)
-    REFERENCES public.tracker_items (user_id, id) ON DELETE CASCADE NOT VALID;
-ALTER TABLE public.completion_logs VALIDATE CONSTRAINT completion_logs_own_tracker_fkey;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'public.completion_logs'::regclass
+                     AND conname = 'completion_logs_own_tracker_fkey') THEN
+        ALTER TABLE public.completion_logs
+            ADD CONSTRAINT completion_logs_own_tracker_fkey
+            FOREIGN KEY (user_id, tracker_item_id)
+            REFERENCES public.tracker_items (user_id, id) ON DELETE CASCADE NOT VALID;
+        ALTER TABLE public.completion_logs VALIDATE CONSTRAINT completion_logs_own_tracker_fkey;
+    END IF;
+END;
+$$;
 
 -- The composite keys replace these.
 ALTER TABLE public.tracker_items DROP CONSTRAINT IF EXISTS tracker_items_category_id_fkey;

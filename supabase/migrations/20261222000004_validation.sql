@@ -84,8 +84,11 @@ BEGIN
             ('user_devices', 'user_devices_name_length', 'char_length(device_name) <= 200')
         ) AS c (table_name, constraint_name, expression)
     LOOP
-        EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT IF EXISTS %I',
-            v_check.table_name, v_check.constraint_name);
+        -- Already there: a re-run leaves it, and skips the table scan.
+        CONTINUE WHEN EXISTS (
+            SELECT 1 FROM pg_catalog.pg_constraint
+            WHERE conrelid = pg_catalog.format('public.%I', v_check.table_name)::regclass
+              AND conname = v_check.constraint_name);
         -- NOT VALID, then VALIDATE: the scan runs without blocking writers.
         EXECUTE format('ALTER TABLE public.%I ADD CONSTRAINT %I CHECK (%s) NOT VALID',
             v_check.table_name, v_check.constraint_name, v_check.expression);

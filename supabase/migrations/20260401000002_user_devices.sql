@@ -1,6 +1,8 @@
 -- Last Logged - User Devices Table for Multi-Device Push
 -- Migration: 20260401000002_user_devices
 -- Separates device tokens from users table for multi-device support
+--
+-- Safe to run more than once.
 
 -- =============================================================================
 -- USER_DEVICES TABLE
@@ -27,19 +29,9 @@ CREATE INDEX IF NOT EXISTS idx_user_devices_last_seen
 -- =============================================================================
 ALTER TABLE user_devices ENABLE ROW LEVEL SECURITY;
 
--- Users can read their own device entries
+-- Users can read their own device entries. They write them only through
+-- register_device() and unregister_device() (20261222000002_access_hardening).
+DROP POLICY IF EXISTS user_devices_select_own ON user_devices;
 CREATE POLICY user_devices_select_own ON user_devices
-    FOR SELECT USING (user_id = get_user_id());
-
--- Users can insert their own device entries
-CREATE POLICY user_devices_insert_own ON user_devices
-    FOR INSERT WITH CHECK (user_id = get_user_id());
-
--- Users can update their own device entries
-CREATE POLICY user_devices_update_own ON user_devices
-    FOR UPDATE USING (user_id = get_user_id())
-    WITH CHECK (user_id = get_user_id());
-
--- Users can delete their own device entries
-CREATE POLICY user_devices_delete_own ON user_devices
-    FOR DELETE USING (user_id = get_user_id());
+    FOR SELECT TO authenticated
+    USING (user_id = (SELECT public.get_user_id()));

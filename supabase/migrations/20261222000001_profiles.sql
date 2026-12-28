@@ -14,9 +14,15 @@ ALTER TABLE public.users
     ADD COLUMN IF NOT EXISTS reminder_hour SMALLINT NOT NULL DEFAULT 9,
     ADD COLUMN IF NOT EXISTS reminders_enabled BOOLEAN NOT NULL DEFAULT true;
 
-ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_reminder_hour_range;
-ALTER TABLE public.users
-    ADD CONSTRAINT users_reminder_hour_range CHECK (reminder_hour BETWEEN 0 AND 23);
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'public.users'::regclass AND conname = 'users_reminder_hour_range') THEN
+        ALTER TABLE public.users
+            ADD CONSTRAINT users_reminder_hour_range CHECK (reminder_hour BETWEEN 0 AND 23);
+    END IF;
+END;
+$$;
 
 COMMENT ON COLUMN public.users.timezone IS 'IANA name, for example America/Chicago';
 
