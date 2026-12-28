@@ -39,13 +39,18 @@ class CategoryTemplatesTest {
 
     @Test
     fun `the templates are the ones iOS has, in the same order`() {
+        // iOS keys its templates by CategorySeed case; seedName is the category name both apps sync.
+        val seeder = repoFile("LastLogged/Utilities/DataSeeder.swift").readText()
+        val seedNames = Regex("var seedName: String \\{(.*?)\n {4}\\}", RegexOption.DOT_MATCHES_ALL)
+            .find(seeder)!!.groupValues[1]
+            .let { body -> Regex("case \\.(\\w+): \"([^\"]+)\"").findAll(body).associate { it.groupValues[1] to it.groupValues[2] } }
         val swift = repoFile("LastLogged/Utilities/CategoryTemplates.swift").readText()
-        val groups = Regex("^ {8}\"([^\"]+)\": \\[\n(.*?)\n {8}\\]", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE))
-        val row = Regex("name: \"(.*?)\", iconName: \"(.*?)\", reminderIntervalDays: (\\d+)")
-        val ios = groups.findAll(swift).associate { group ->
-            group.groupValues[1] to row.findAll(group.groupValues[2]).map { it.groupValues.drop(1) }.toList()
-        }
-        assertEquals(CategoryTemplates.defaultCategories.map { it.name }.toSet(), ios.keys)
+        val groups = Regex("^ {8}\\.(\\w+): \\[\n(.*?)\n {8}\\]", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE))
+        val row = Regex("item\\(\"[^\"]+\", String\\(localized: \"(.*?)\", comment: \"[^\"]*\"\\), \"(.*?)\", (\\d+)\\)")
+        val ios = groups.findAll(swift).map { group ->
+            seedNames.getValue(group.groupValues[1]) to row.findAll(group.groupValues[2]).map { it.groupValues.drop(1) }.toList()
+        }.toList().toMap()
+        assertEquals(CategoryTemplates.defaultCategories.map { it.name }, ios.keys.toList())
         assertEquals(23, ios.values.sumOf { it.size })
         for ((category, templates) in ios) {
             assertEquals(
