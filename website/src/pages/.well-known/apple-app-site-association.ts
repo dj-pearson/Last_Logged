@@ -3,7 +3,7 @@ import {
   APP_LINK_PATHS,
   BUNDLE_ID,
   appleTeamId,
-  warnIfPlaceholders,
+  warnIfMissing,
 } from '../../config/app-association';
 
 export const prerender = true;
@@ -13,7 +13,7 @@ export const prerender = true;
  * requires). `_headers` sets the `application/json` content type.
  */
 export const GET: APIRoute = () => {
-  warnIfPlaceholders();
+  warnIfMissing();
 
   const appID = `${appleTeamId}.${BUNDLE_ID}`;
 

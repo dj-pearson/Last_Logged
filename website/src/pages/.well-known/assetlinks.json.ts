@@ -2,16 +2,17 @@ import type { APIRoute } from 'astro';
 import {
   ANDROID_PACKAGE,
   androidCertFingerprint,
-  warnIfPlaceholders,
+  warnIfMissing,
 } from '../../config/app-association';
 
 export const prerender = true;
 
 /** Served at `/.well-known/assetlinks.json` for Android App Links verification. */
 export const GET: APIRoute = () => {
-  warnIfPlaceholders();
+  warnIfMissing();
 
-  const body = [
+  // An empty list is valid and claims nothing, which is right until the app is in Play.
+  const body = androidCertFingerprint === null ? [] : [
     {
       relation: ['delegate_permission/common.handle_all_urls'],
       target: {

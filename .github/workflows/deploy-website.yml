@@ -39,12 +39,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          ANDROID_SHA256_CERT: ${{ secrets.ANDROID_SHA256_CERT }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           scripts/require-env.sh CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID \
-            APPLE_TEAM_ID ANDROID_SHA256_CERT SUPABASE_URL SUPABASE_ANON_KEY
+            APPLE_TEAM_ID SUPABASE_URL SUPABASE_ANON_KEY
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -67,9 +66,10 @@ jobs:
         working-directory: website
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # May be blank until PUBLIC_PLAY_STORE_URL is set; the build checks that.
           ANDROID_SHA256_CERT: ${{ secrets.ANDROID_SHA256_CERT }}
           # Turns a placeholder into a build failure instead of an association
-          # file that both platforms reject.
+          # file that the phone rejects.
           REQUIRE_APP_LINKS: 'true'
           PUBLIC_APP_STORE_URL: ${{ vars.PUBLIC_APP_STORE_URL }}
           PUBLIC_PLAY_STORE_URL: ${{ vars.PUBLIC_PLAY_STORE_URL }}
@@ -91,7 +91,7 @@ jobs:
         run: |
           for f in dist/.well-known/apple-app-site-association dist/.well-known/assetlinks.json; do
             test -f "$f" || { echo "::error::$f was not generated"; exit 1; }
-            if grep -qE 'TEAMID|REPLACE_WITH_YOUR_SHA256_FINGERPRINT' "$f"; then
+            if grep -qE 'TEAMID' "$f"; then
               echo "::error::$f still contains placeholder values"; exit 1
             fi
           done

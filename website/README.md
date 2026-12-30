@@ -51,7 +51,7 @@ on a tap, not on load, because mail scanners open links.
 ## Going live in a store
 
 1. Set `PUBLIC_APP_STORE_URL` or `PUBLIC_PLAY_STORE_URL` (see `.env.example`). A value that isn't a real
-   listing URL fails the build.
+   listing URL fails the build. The deploy also needs `ANDROID_SHA256_CERT` once `PUBLIC_PLAY_STORE_URL` is set.
 2. Set `PUBLIC_APPLE_APP_ID` for the Safari banner.
 3. Download the official badges and save them as `public/badges/app-store.svg` and
    `public/badges/google-play.svg`. Without them the site uses a plain text button.

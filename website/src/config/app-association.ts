@@ -10,7 +10,9 @@
  *   APPLE_TEAM_ID        Apple Developer -> Membership -> Team ID (10 chars)
  *   ANDROID_SHA256_CERT  SHA-256 fingerprint of the Play App Signing cert,
  *                        colon-separated uppercase hex. Play Console ->
- *                        Release -> Setup -> App signing.
+ *                        Release -> Setup -> App signing. Exists only once the
+ *                        app is in Play Console, so it may stay blank until
+ *                        PUBLIC_PLAY_STORE_URL is set.
  */
 
 export const BUNDLE_ID = 'com.pearsonmedia.lastlogged';
@@ -20,43 +22,47 @@ export const ANDROID_PACKAGE = 'com.pearsonmedia.lastlogged';
 export const APP_LINK_PATHS = ['/tracker/*', '/open', '/share/*'];
 
 export const PLACEHOLDER_TEAM_ID = 'TEAMID';
-export const PLACEHOLDER_FINGERPRINT = 'REPLACE_WITH_YOUR_SHA256_FINGERPRINT';
 
 export const appleTeamId = process.env.APPLE_TEAM_ID?.trim() || PLACEHOLDER_TEAM_ID;
-export const androidCertFingerprint =
-  process.env.ANDROID_SHA256_CERT?.trim() || PLACEHOLDER_FINGERPRINT;
+export const androidCertFingerprint = process.env.ANDROID_SHA256_CERT?.trim() || null;
 
 // A typo here looks fine to a crawler and is rejected by the phone, so stop it now.
 if (appleTeamId !== PLACEHOLDER_TEAM_ID && !/^[A-Z0-9]{10}$/.test(appleTeamId)) {
   throw new Error('APPLE_TEAM_ID must be the 10-character Team ID.');
 }
 if (
-  androidCertFingerprint !== PLACEHOLDER_FINGERPRINT &&
+  androidCertFingerprint !== null &&
   !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(androidCertFingerprint)
 ) {
   throw new Error('ANDROID_SHA256_CERT must be 32 uppercase hex pairs separated by colons.');
 }
 
 export const isAppleConfigured = appleTeamId !== PLACEHOLDER_TEAM_ID;
-export const isAndroidConfigured = androidCertFingerprint !== PLACEHOLDER_FINGERPRINT;
 
 /**
- * Build-time guard. Placeholders are tolerated for local/preview builds but must
- * never reach production silently — a deploy with them serves association files
- * that look valid to a crawler and are rejected by both platforms.
+ * Build-time guard. Missing values are tolerated for local/preview builds but must
+ * never reach production silently: the association files would look valid to a
+ * crawler and be rejected by the phone.
  *
  * Set `REQUIRE_APP_LINKS=true` in the production deploy to make this fatal.
  */
-export function warnIfPlaceholders(): void {
+export function warnIfMissing(): void {
   const missing: string[] = [];
   if (!isAppleConfigured) missing.push('APPLE_TEAM_ID (apple-app-site-association)');
-  if (!isAndroidConfigured) missing.push('ANDROID_SHA256_CERT (assetlinks.json)');
+  if (androidCertFingerprint === null) {
+    if (process.env.PUBLIC_PLAY_STORE_URL?.trim()) {
+      missing.push('ANDROID_SHA256_CERT (assetlinks.json), needed because PUBLIC_PLAY_STORE_URL is set');
+    } else {
+      console.warn(
+        '[app-association] ANDROID_SHA256_CERT is not set, so assetlinks.json is empty and links open the ' +
+          'website on Android. Set it before the Android app ships.'
+      );
+    }
+  }
 
   if (missing.length === 0) return;
 
-  const message =
-    `App association files are using PLACEHOLDER values: ${missing.join(', ')}. ` +
-    'Universal Links and App Links will NOT work with this build.';
+  const message = `Not set: ${missing.join(', ')}. Links will NOT open the app with this build.`;
 
   if (process.env.REQUIRE_APP_LINKS === 'true') {
     throw new Error(message);

@@ -263,19 +263,20 @@ Check it: sign in on a device, allow notifications, and look for a new row in `u
 ## 5. App links
 
 Both apps claim `https://lastlogged.com/tracker/<id>`, `/share/*` and `/open`. The website build writes the two association
-files from `APPLE_TEAM_ID` and `ANDROID_SHA256_CERT`, and a deploy fails if either is missing. The certificate is the **app
-signing key** in Play Console (Test and release, App integrity), not the upload key.
+files from `APPLE_TEAM_ID` and `ANDROID_SHA256_CERT`. A deploy fails without the team ID. The certificate exists only once the
+app is in Play Console, so it may stay blank until `PUBLIC_PLAY_STORE_URL` is set; until then the deploy warns and
+`assetlinks.json` is an empty list. It is the **app signing key** (Test and release, App integrity), not the upload key.
 
 `deploy-website.yml` runs on a push to the repository's default branch (`ralph/mvp-v1` today, since `main` holds only the
 first commit) that touches `website/`, and by hand with `gh workflow run deploy-website.yml --ref ralph/mvp-v1`. Its first step
-fails unless the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `APPLE_TEAM_ID`, `ANDROID_SHA256_CERT`,
+fails unless the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `APPLE_TEAM_ID`,
 `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set; the `PUBLIC_` variables may stay blank until the store listings are live.
 See section 6.
 
 ```bash
 curl -fsS https://lastlogged.com/.well-known/apple-app-site-association
 curl -fsS https://lastlogged.com/.well-known/assetlinks.json
-adb shell pm get-app-links com.pearsonmedia.lastlogged    # must say "verified"
+adb shell pm get-app-links com.pearsonmedia.lastlogged    # must say "verified", once Android ships
 ```
 
 The path list exists in `website/src/config/app-association.ts`, `android/.../util/DeepLinks.kt` and
@@ -309,7 +310,7 @@ Secrets, under Settings, Secrets and variables, Actions:
 | `IOS_DEV_CERT_PASSWORD` | iOS | Password of that `.p12` |
 | `IOS_TEAM_ID` | iOS | Apple team ID |
 | `APPLE_TEAM_ID` | Website | Apple team ID again, for the association file |
-| `ANDROID_SHA256_CERT` | Website | SHA-256 of the Play app signing key |
+| `ANDROID_SHA256_CERT` | Website | SHA-256 of the Play app signing key. Blank until the app is in Play; needed once `PUBLIC_PLAY_STORE_URL` is set |
 | `CLOUDFLARE_API_TOKEN` | Website | Token limited to editing Cloudflare Pages |
 | `CLOUDFLARE_ACCOUNT_ID` | Website | Cloudflare account ID |
 | `COOLIFY_WEBHOOK_URL` | Edge service | The application's deploy webhook URL |
